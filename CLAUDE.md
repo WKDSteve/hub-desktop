@@ -84,7 +84,9 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
 - Katalog, Erkennung, Start: `catalog.rs` (feste Tabelle), `paths.rs` (Platzhalter + Wurzelprüfung; neben den festen
   Wurzeln nur `{$<APP>_INSTALL_DIR}`, z. B. `STREAMTAP_INSTALL_DIR`, vor dem Standardort), `probe.rs`
   (Loopback, 300 ms), `detect.rs`, `launch.rs` (argv je Startart, Single-Flight), `webserve.rs` (Listener 17611: nur der
-  exakte Pfad `/<repo>/<datei>` eines Katalog-Eintrags, Host-Prüfung, CSP als Header). Neue Startart = neue Variante in
+  exakte Pfad `/<repo>/<datei>` eines Katalog-Eintrags, Host-Prüfung, CSP als Header). Start und Erkennung lesen die
+  Variablen aus derselben Quelle: `userenv::UserEnv` (Registry wie Explorer, nach einem `setx` neu), vor jedem Start
+  und vor jedem Blick (`Detector::with_user_env`, `Detector::env`); ist sie nicht lesbar, das `Env` vom Start. Neue Startart = neue Variante in
   `catalog::Native` plus ein Zweig in `launch.rs` mit Test, dass nur die dort geschriebenen argv-Listen vorkommen.
 - Tests starten Programme nur über `crates/fake-app` (schreibt argv und cwd in `fake-app.log` neben sich); der Browser ist
   im Test eine Datei (`Browser::Log`, im Binary `HUB_DESKTOP_BROWSER_LOG`). `HUB_DESKTOP_WEB_PORT` setzt den Port des

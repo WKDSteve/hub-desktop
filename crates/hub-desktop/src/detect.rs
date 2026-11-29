@@ -21,6 +21,7 @@ use crate::config::Env;
 use crate::overlay::Overlay;
 use crate::paths::{self, Candidate};
 use crate::probe::{self, Probe};
+use crate::userenv::UserEnv;
 
 /// How long an answer is held before the machine is looked at again.
 pub const CACHE_TTL: Duration = Duration::from_secs(10);
@@ -203,7 +204,11 @@ impl AppState {
 
 /// Looks at the machine, and remembers the answer for [`CACHE_TTL`].
 pub struct Detector {
+    /// The environment of the hub at its start: what is read when the variables of now cannot be.
     env: Arc<Env>,
+    /// The variables of the user and the machine as they are now, the same source a start uses (`userenv`); none:
+    /// the environment of the start is read.
+    user_env: Option<Arc<UserEnv>>,
     /// The folder with the checkouts of the web variants, from the settings; none: the usual places.
     web_root: Option<PathBuf>,
     ttl: Duration,
@@ -225,6 +230,7 @@ impl Detector {
     pub fn with_ttl(env: Env, web_root: Option<PathBuf>, ttl: Duration) -> Self {
         Self {
             env: Arc::new(env),
+            user_env: None,
             web_root,
             ttl,
             modes: RwLock::new(BTreeMap::new()),
@@ -234,10 +240,37 @@ impl Detector {
         }
     }
 
-    /// The environment the detection reads (the launcher finds the config folder of a server in it).
+    /// Read the variables as they are now before each look, from the source the starts of the apps use: a `setx`
+    /// of a port, `REPOS_DIR`, an `<APP>_INSTALL_DIR` or a vault while the hub runs is seen where the app now is.
     #[must_use]
-    pub fn env(&self) -> &Env {
-        &self.env
+    pub fn with_user_env(mut self, user_env: Option<Arc<UserEnv>>) -> Self {
+        self.user_env = user_env;
+        self
+    }
+
+    /// The source of the variables of now that the detection reads, if it has one (the launcher starts with it).
+    #[must_use]
+    pub fn user_env(&self) -> Option<Arc<UserEnv>> {
+        self.user_env.clone()
+    }
+
+    /// The environment the detection reads now (the launcher finds the config folder of a server in it): the
+    /// variables of the user and the machine as they are now, else, when they cannot be read, the hub's at its
+    /// start.
+    #[must_use]
+    pub fn env(&self) -> Arc<Env> {
+        self.user_env
+            .as_ref()
+            .and_then(|user| user.current().ok())
+            .map_or_else(
+                || Arc::clone(&self.env),
+                |now| {
+                    Arc::new(Env::from_pairs(
+                        now.into_iter()
+                            .filter_map(|(k, v)| Some((k.into_string().ok()?, v))),
+                    ))
+                },
+            )
     }
 
     /// The chosen modes, from the settings.
@@ -315,8 +348,9 @@ impl Detector {
     /// seconds old. The login entry is not
     /// read (a start does not need it, and it costs a program run).
     pub async fn look_one(&self, entry: &'static Entry) -> AppState {
-        let roots = web_roots(self.web_root.as_deref(), &self.env);
-        let mut state = detect(entry, &self.env, &roots, no_autostart()).await;
+        let env = self.env();
+        let roots = web_roots(self.web_root.as_deref(), &env);
+        let mut state = detect(entry, &env, &roots, no_autostart()).await;
         state.chosen = self.chosen(entry.id);
         self.invalidate();
         state
@@ -326,13 +360,14 @@ impl Detector {
     /// now: the program and whether its hub answers, without the login entries (no program is run, so
     /// it may be asked often: the icon in the notification area does) and without touching the cache.
     pub async fn kit_hubs(&self) -> Vec<AppState> {
-        let roots = web_roots(self.web_root.as_deref(), &self.env);
+        let env = self.env();
+        let roots = web_roots(self.web_root.as_deref(), &env);
         let mut found = Vec::new();
         for entry in CATALOG
             .iter()
             .filter(|e| e.is_kit_hub() && !self.overlay.hides(e.id))
         {
-            let state = detect(entry, &self.env, &roots, no_autostart()).await;
+            let state = detect(entry, &env, &roots, no_autostart()).await;
             if state.native.is_some() {
                 found.push(state);
             }
@@ -347,13 +382,14 @@ impl Detector {
 
     /// All apps at once: the files are looked at first, then every port at the same time.
     async fn look(&self) -> Vec<AppState> {
-        let roots = web_roots(self.web_root.as_deref(), &self.env);
+        let now = self.env();
+        let roots = web_roots(self.web_root.as_deref(), &now);
         let mut tasks = JoinSet::new();
         for (index, entry) in CATALOG.iter().enumerate() {
             if self.overlay.hides(entry.id) {
                 continue;
             }
-            let env = Arc::clone(&self.env);
+            let env = Arc::clone(&now);
             let web = roots.clone();
             let chosen = self.chosen(entry.id);
             let autostart = Arc::clone(&self.autostart);
@@ -647,6 +683,90 @@ mod tests {
         ] {
             assert_eq!(code_of(&value).as_deref(), want, "{value}");
         }
+    }
+
+    /// A machine with ai-desktop installed below `LOCALAPPDATA`, its port and `REPOS_DIR` in the variables of the
+    /// user, and the hub's environment that Explorer built from them.
+    fn ai_machine(
+        scratch: &appkit_scratch::Scratch,
+    ) -> (
+        crate::userenv::tests::FakeRegistry,
+        Vec<(std::ffi::OsString, std::ffi::OsString)>,
+    ) {
+        use crate::userenv::USER_KEY;
+        let local = scratch.path().join("local");
+        let program = local.join("Programs/ai-desktop/app/ai-desktop.exe");
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        std::fs::write(&program, b"").unwrap();
+        let reg = crate::userenv::tests::FakeRegistry::default();
+        reg.set(USER_KEY, "AI_DESKTOP_PORT", "47991", false);
+        reg.set(USER_KEY, "REPOS_DIR", "old-repos", false);
+        let process = [
+            ("LOCALAPPDATA", local.to_string_lossy().into_owned()),
+            ("AI_DESKTOP_PORT", "47991".to_owned()),
+            ("REPOS_DIR", "old-repos".to_owned()),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect();
+        (reg, process)
+    }
+
+    fn start_env(process: &[(std::ffi::OsString, std::ffi::OsString)]) -> Env {
+        Env::from_pairs(
+            process
+                .iter()
+                .map(|(k, v)| (k.to_string_lossy().into_owned(), v.clone())),
+        )
+    }
+
+    fn ai_entry() -> &'static Entry {
+        CATALOG.iter().find(|e| e.id == "ai").unwrap()
+    }
+
+    /// The acceptance of the task: a `setx AI_DESKTOP_PORT` while the hub runs is seen at the next look, without a
+    /// new start of the hub (the start of the app already gets the new port, `userenv`).
+    #[tokio::test]
+    async fn a_setx_while_the_hub_runs_reaches_the_next_look() {
+        let scratch = appkit_scratch::Scratch::new("hub-detect-setx");
+        let (reg, process) = ai_machine(&scratch);
+        let detector = Detector::new(start_env(&process), None)
+            .with_user_env(Some(Arc::new(UserEnv::new(Box::new(reg.clone()), process))));
+        assert_eq!(detector.look_one(ai_entry()).await.port, Some(47991));
+
+        // `setx AI_DESKTOP_PORT 47992`, `setx REPOS_DIR new-repos`.
+        reg.set(crate::userenv::USER_KEY, "AI_DESKTOP_PORT", "47992", false);
+        reg.set(crate::userenv::USER_KEY, "REPOS_DIR", "new-repos", false);
+        let state = detector.look_one(ai_entry()).await;
+        assert!(state.native.is_some(), "{state:?}");
+        assert_eq!(state.port, Some(47992));
+        let ai = detector.apps().await;
+        let ai = ai.iter().find(|a| a.entry.id == "ai").unwrap();
+        assert_eq!(ai.port, Some(47992));
+        assert_eq!(
+            detector.env().get("REPOS_DIR"),
+            Some(&std::ffi::OsString::from("new-repos"))
+        );
+    }
+
+    /// Where the variables of now cannot be read, the detection reads the environment of the hub's start.
+    #[tokio::test]
+    async fn without_the_registry_the_look_reads_the_start() {
+        struct Broken;
+        impl crate::userenv::Source for Broken {
+            fn values(&self, _key: &str) -> Result<Vec<crate::userenv::Var>, String> {
+                Err("denied".to_owned())
+            }
+        }
+        let scratch = appkit_scratch::Scratch::new("hub-detect-no-registry");
+        let (_, process) = ai_machine(&scratch);
+        let detector = Detector::new(start_env(&process), None)
+            .with_user_env(Some(Arc::new(UserEnv::new(Box::new(Broken), process))));
+        assert_eq!(detector.look_one(ai_entry()).await.port, Some(47991));
+        assert_eq!(
+            detector.env().get("REPOS_DIR"),
+            Some(&std::ffi::OsString::from("old-repos"))
+        );
     }
 
     #[test]

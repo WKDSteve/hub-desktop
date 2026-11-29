@@ -156,6 +156,8 @@ pub async fn serve_until(
     let writing = env.clone();
     let detector = Arc::new(
         Detector::new(env.clone(), web_root)
+            // The variables as they are now, read before each look as before each start (`userenv`).
+            .with_user_env(crate::userenv::UserEnv::system().map(Arc::new))
             .with_modes(chosen)
             .with_overlay(overlay)
             .with_autostart(move |identity| {

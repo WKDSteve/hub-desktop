@@ -180,11 +180,15 @@ fn child_env(
 impl Launcher {
     #[must_use]
     pub fn new(detector: Arc<Detector>, cfg: LaunchConfig) -> Self {
+        // The source the detection reads, so that a start and the look after it see the same variables.
+        let user_env = detector
+            .user_env()
+            .or_else(|| UserEnv::system().map(Arc::new));
         Self {
             detector,
             cfg,
             inflight: Arc::new(Inflight::default()),
-            user_env: UserEnv::system().map(Arc::new),
+            user_env,
         }
     }
 
@@ -410,7 +414,7 @@ impl Launcher {
     async fn open_page(&self, login: Option<TicketLogin>, port: u16) -> Result<(), LaunchError> {
         let mut url = format!("http://127.0.0.1:{port}/");
         if let Some(login) = login
-            && let Ok(ticket) = ticket(&login, self.detector.env(), port).await
+            && let Ok(ticket) = ticket(&login, &self.detector.env(), port).await
         {
             url.push_str("#ticket=");
             url.push_str(&ticket);
