@@ -6,12 +6,20 @@
 // `index.html` and the files directly in `assets/`, plain names, a short
 // list of types, none over 4 MiB.
 //
-// Cargo decides by modification times whether to run a build script again.
-// A folder that was moved back into place keeps an old time, and the binary
-// would then carry the interface of an earlier build. So this script is run
-// by every build (it names a path that is never there, which cargo counts as
-// changed), and what it writes holds a hash of the files: the crate is built
-// again exactly when the interface differs.
+// Cargo decides by modification times whether to run a build script again,
+// and every run makes it compile the crate again, whatever the script wrote.
+// So the script names the one folder whose change matters:
+//
+// - With `ui/dist` it watches that folder (cargo looks at every file and
+//   folder in it): a new build of the page, a changed or added file.
+// - Without it, it watches `ui`, the folder `ui/dist` appears in. A folder
+//   that is moved back into place keeps the old times of its files, but
+//   moving it in changes the time of `ui`, so the next build sees it.
+//
+// What it writes holds a hash of the files and is written only when it
+// differs. One case is left: `ui/dist` swapped for another folder with no
+// build in between; `cargo clean -p hub-desktop` builds it again.
+// `tools/check-hub-rebuild.py` runs these cases through cargo.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -54,8 +62,18 @@ fn main() {
     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest dir"));
     let dist = manifest.join("..").join("..").join("ui").join("dist");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("out dir")).join("ui_embedded.rs");
-    // A path that is not there: always "changed", so always run (see above).
-    println!("cargo:rerun-if-changed=ui-dist-is-looked-at-by-every-build");
+    // Watch `ui/dist`, or `ui` while there is none (see above). A path that
+    // is not there counts as changed on every build, so without `ui` (the
+    // crate built on its own) the script itself is watched.
+    let ui = manifest.join("..").join("..").join("ui");
+    let watched = if dist.is_dir() {
+        dist.clone()
+    } else if ui.is_dir() {
+        ui
+    } else {
+        manifest.join("build.rs")
+    };
+    println!("cargo:rerun-if-changed={}", watched.display());
 
     // The icon of the program, which Explorer shows and a link takes from its target. The file is
     // the compiled resource the icon generator writes; the linker of MSVC takes it as it is.
