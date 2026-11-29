@@ -100,7 +100,7 @@ test('the hub itself: the button asks about its own build too, and the options n
 
   await openTab(page, 'Apps');
   await page.getByRole('button', { name: 'Check for updates' }).click();
-  await expect(page.getByRole('status')).toContainText('1 update is available.');
+  await expect(page.getByRole('status')).toContainText('The hub itself has a newer build (see Options).');
   expect(asked).toEqual(['https://api.github.com/repos/WKDSteve/hub-desktop/releases/tags/latest']);
   await openTab(page, 'Options');
   await expect(page.locator('[data-hub-update]')).toContainText('GitHub has a newer build of the hub: 1234567.');

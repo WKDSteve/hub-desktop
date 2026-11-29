@@ -437,10 +437,14 @@ export class App {
       }
       const round = await this.checker.check(candidates);
       this.available = { ...this.available, ...round.available };
-      const newer = askedAbout.filter((a) => round.states[a.id] === 'available').length;
+      // The count is of tiles (they carry the badge); the hub itself is named apart, its hint is under Options.
+      const newer = askedAbout.filter((a) => a.id !== SELF_ID && round.states[a.id] === 'available').length;
+      const hubNewer = round.states[SELF_ID] === 'available';
       const unknown = askedAbout.filter((a) => round.states[a.id] === 'unknown').length;
+      const tiles = newer === 1 ? t('1 update is available.') : t('{n} updates are available.', { n: newer });
+      const hub = t('The hub itself has a newer build (see Options).');
       if (round.failed) this.say('error', t('GitHub did not answer. Try again later.'));
-      else if (newer > 0) this.say('ok', newer === 1 ? t('1 update is available.') : t('{n} updates are available.', { n: newer }));
+      else if (newer > 0 || hubNewer) this.say('ok', [newer > 0 ? tiles : '', hubNewer ? hub : ''].filter(Boolean).join(' '));
       else if (unknown > 0) {
         const apps = unknown === 1 ? t('1 app') : t('{n} apps', { n: unknown });
         this.say('ok', t('GitHub names no build for {apps}; the others are up to date.', { apps }));

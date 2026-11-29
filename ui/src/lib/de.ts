@@ -141,6 +141,7 @@ export const DE: Record<string, string> = {
   '{version} (build {build}, with uncommitted changes)': '{version} (Build {build}, mit nicht committeten Änderungen)',
   'GitHub has a newer build of the hub: {build}.': 'GitHub hat einen neueren Build des Hubs: {build}.',
   'Rolling release of the hub': 'Rolling-Release des Hubs',
+  'The hub itself has a newer build (see Options).': 'Der Hub selbst hat einen neueren Build (siehe Optionen).',
 
   // Tiles
   'Not checked': 'Nicht geprüft',

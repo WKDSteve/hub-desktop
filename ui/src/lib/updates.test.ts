@@ -387,7 +387,19 @@ describe('App and the update check', () => {
     ]);
     expect(state.hubUpdate).toBe('1234567');
     expect(state.hasUpdate('tasks')).toBe(false);
-    expect(state.toast?.text).toBe('1 update is available.');
+    // No tile carries a badge, so the sentence names the hub, not "1 update".
+    expect(state.toast?.text).toBe('The hub itself has a newer build (see Options).');
+  });
+
+  it('names the tiles and the hub apart when both have a newer build', async () => {
+    const { Hub } = await import('./api');
+    const g = github(() => ok('Rolling build (1234567)'));
+    const state = new App(new Hub(hubWith([app()], 'abc1234')), session, undefined, null, new UpdateChecker(g.fetchFn, memory()));
+    await state.start('code');
+    await state.checkUpdates();
+    expect(state.hasUpdate('tasks')).toBe(true);
+    expect(state.hubUpdate).toBe('1234567');
+    expect(state.toast?.text).toBe('1 update is available. The hub itself has a newer build (see Options).');
   });
 
   it('is quiet about the hub when it runs the build GitHub names', async () => {
