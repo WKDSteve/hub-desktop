@@ -6,8 +6,9 @@
 //! (`HKLM\...\Session Manager\Environment`) and of the user (`HKCU\Environment`) anew and applies what changed in them
 //! since its own start to its own environment: a changed variable has its new value, a removed one is gone, a new one
 //! is there. A variable whose value in the hub differed from the registry at its start was set for the hub alone (a
-//! terminal, a test's `HUB_DESKTOP_*`) and stays as it is; so do the variables Windows sets per session and that are
-//! not in those keys (`USERPROFILE`, `APPDATA`).
+//! terminal, a test's `HUB_DESKTOP_*`) and stays as it is; one that was in the registry at its start but not in the
+//! hub was taken away for the hub alone (a test that empties the environment) and stays away; so do the variables
+//! Windows sets per session and that are not in those keys (`USERPROFILE`, `APPDATA`).
 //!
 //! Built as Windows does: the machine's values, then the user's (the user's wins), `REG_EXPAND_SZ` expanded against
 //! what is built so far and the session's own variables, and `Path` as the machine's `;` the user's.
@@ -146,9 +147,13 @@ fn apply(
             out.push((name.clone(), OsString::from(fresh)));
         }
     }
-    // New in the registry since the start (or a variable the hub did not have): there now. In the order of the
-    // names, so that the list does not depend on the order of a map.
-    let mut added: Vec<_> = now.iter().filter(|(k, _)| !seen.contains(*k)).collect();
+    // New in the registry since the start: there now. One the registry had at the start and the hub did not was
+    // taken away for the hub alone and stays away. In the order of the names, so that the list does not depend on
+    // the order of a map.
+    let mut added: Vec<_> = now
+        .iter()
+        .filter(|(k, _)| !seen.contains(*k) && !at_start.contains_key(*k))
+        .collect();
     added.sort_by(|a, b| a.0.cmp(b.0));
     for (_, (name, value)) in added {
         out.push((OsString::from(name), OsString::from(value)));
@@ -380,6 +385,21 @@ pub mod tests {
         reg.set(USER_KEY, "ANTHROPIC_API_KEY", "new", false);
         let now = env.current().unwrap();
         assert_eq!(get(&now, "ANTHROPIC_API_KEY"), Some("from-the-terminal"));
+    }
+
+    /// A variable taken away from the hub (a test empties its environment) does not come back from the registry,
+    /// not even after a `setx` of it; one that is new in the registry since the start does come.
+    #[test]
+    fn a_variable_taken_away_from_the_hub_stays_away() {
+        let (reg, mut process) = machine();
+        process.retain(|(k, _)| k != "ANTHROPIC_API_KEY");
+        let env = UserEnv::new(Box::new(reg.clone()), process);
+        assert_eq!(get(&env.current().unwrap(), "ANTHROPIC_API_KEY"), None);
+        reg.set(USER_KEY, "ANTHROPIC_API_KEY", "new", false);
+        reg.set(USER_KEY, "FRESH", "1", false);
+        let now = env.current().unwrap();
+        assert_eq!(get(&now, "ANTHROPIC_API_KEY"), None);
+        assert_eq!(get(&now, "FRESH"), Some("1"));
     }
 
     #[test]
