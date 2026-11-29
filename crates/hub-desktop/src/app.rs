@@ -323,8 +323,8 @@ pub async fn serve_until(
     for watching in [watching, watching_runners].into_iter().flatten() {
         watching.abort();
     }
-    registry::remove_record(&dir);
-    registry::remove_secret(&dir);
+    // Only this hub's files: a next hub that a `start` brought up while this one ends has written its own.
+    registry::remove_own(&dir, &record.instance);
     running.shutdown().await;
     stop_web(web).await;
     Ok(())
