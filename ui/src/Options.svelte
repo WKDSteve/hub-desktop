@@ -3,6 +3,7 @@
   // of its rounds). The hub writes them into `config.json`; the watcher reads them before its next round, without a
   // new start. A page of a file (the web hub) has no watcher and shows nothing.
   import { tick, untrack } from 'svelte';
+  import { aboutHub } from './lib/about';
   import { type CiSettings, intervalProblem } from './lib/ci';
   import { focusFirstInvalid } from 'appkit-ui/formErrors';
   import { warnBeforeUnload } from 'appkit-ui/unsaved';
@@ -22,6 +23,7 @@
     theme = 'system',
     onTheme = () => {},
     version = '',
+    build = null,
     langChoice = 'system',
     onLang = () => {},
     saving = false,
@@ -33,6 +35,8 @@
     onTheme?: (theme: Theme) => void;
     /** The version of the hub, as it said hello. */
     version?: string;
+    /** The commit the hub was built from; `null` for a release. */
+    build?: string | null;
     /** The language the person picked (`system`: the browser's), and what happens when they pick another. */
     langChoice?: LangChoice;
     onLang?: (choice: LangChoice) => void;
@@ -141,7 +145,7 @@
   {/if}
   <div class="group" data-about>
     <h3>{t('About')}</h3>
-    <p class="help">{t('Hub')}{version ? ` ${version}` : ''}</p>
+    <p class="help">{t('Hub')}{version ? ` ${aboutHub(version, build)}` : ''}</p>
   </div>
 </section>
 

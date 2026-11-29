@@ -2,6 +2,7 @@
 // kit's; this file is the routes of the hub.
 
 import { ApiError, HubClient, type Hello } from 'appkit-ui/client';
+import { cleanBuild } from './about';
 import { type CiView, isCiView } from './ci';
 import type { CasesReading, MonitorReading } from './monitor';
 
@@ -125,6 +126,22 @@ export interface HubApi {
 export class Hub extends HubClient implements HubApi {
   constructor(fetchFn: typeof fetch, base = '') {
     super(fetchFn, '/api/hub', base);
+  }
+
+  /** The kit's hello, with the build the hub was made from (the kit's client leaves `build` out). */
+  override async hello(): Promise<Hello> {
+    const doc = await this.json<{
+      instance: string;
+      version: string;
+      build?: unknown;
+      engine: { ready: boolean; problem: string | null; capabilities?: string[] | null };
+    }>(this.route('hello'));
+    return {
+      instance: doc.instance,
+      version: doc.version,
+      build: cleanBuild(doc.build),
+      engine: { ready: doc.engine.ready, problem: doc.engine.problem, capabilities: doc.engine.capabilities ?? null },
+    };
   }
 
   apps(): Promise<Apps> {

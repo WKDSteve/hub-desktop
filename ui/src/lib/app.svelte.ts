@@ -109,6 +109,8 @@ function refusal(name: string, e: unknown): string {
 export class App {
   phase = $state<Phase>('starting');
   version = $state('');
+  /** The commit the hub was built from, as it said hello; `null` for a release or a hub that does not tell. */
+  build = $state<string | null>(null);
   apps = $state<Apps['apps']>([]);
   /** What went wrong, in words, when `phase` is `error`. */
   problem = $state<string | null>(null);
@@ -231,6 +233,7 @@ export class App {
       }
       const hello: Hello = await this.hub.hello();
       this.version = hello.version;
+      this.build = hello.build ?? null;
       this.apps = (await this.hub.apps()).apps;
       await this.#readMonitor();
       await this.#readUpdates();

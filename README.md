@@ -8,7 +8,7 @@ One place to start every `*-desktop` and `*-web` app: a local hub that shows eac
 opens it as a native app or as a web app with a single click.
 
 > **Status: alpha, first milestone.** The hub lists the installed apps as tiles and starts them with one click, natively or
-> as a web app. There is no versioned release yet; the newest state of `main` is on the
+> as a web app. The first versioned release is `v0.1.0`; the newest state of `main` is on the
 > [`latest` pre-release](https://github.com/WKDSteve/hub-desktop/releases/tag/latest).
 
 ## Install (Windows)
@@ -169,6 +169,10 @@ From a checkout, `.\scripts\build-install.ps1` builds and installs for the curre
 `.\scripts\uninstall.ps1` takes the installation away again (`-PurgeSettings` also removes the settings). Both refuse to
 install or remove in a Claude session and in an elevated one (`-AllowElevated` for a build machine); `-BuildOnly` works
 in either.
+
+Which hub runs: "Options" → "About" shows its version and, for a rolling build or one of `build-install.ps1`, the commit
+it was built from (`Hub 0.1.0 (build abc1234)`; "with uncommitted changes" when the checkout had some). A release shows
+the version alone; `hub-desktop --version` says the same.
 
 ### A hub in the background ends itself (without an icon)
 

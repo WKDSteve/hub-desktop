@@ -38,7 +38,7 @@ function fakeHub(
       return json(options.logout ?? 200, options.logout && options.logout !== 200 ? { error: { code: 'down', message: 'no' } } : { ok: true });
     }
     if (path === '/api/hub/hello') {
-      return json(200, { instance: 'i', version: '1.2.3', engine: { ready: false, problem: null } });
+      return json(200, { instance: 'i', version: '1.2.3', build: 'abc1234', engine: { ready: false, problem: null } });
     }
     if (path === '/api/hub/apps') return json(200, { apps: [{ id: 'tasks', name: 'Tasks', ...(options.login ? { autostart: options.login.on } : {}) }] });
     if (path === '/api/hub/apps/tasks/autostart' && options.login) {
@@ -73,6 +73,8 @@ describe('App', () => {
     await app.start('c0de');
     expect(app.phase).toBe('ready');
     expect(app.version).toBe('1.2.3');
+    // The kit's client drops `build`; the hub reads it itself, or a local build would look like a release.
+    expect(app.build).toBe('abc1234');
     expect(app.apps).toEqual([{ id: 'tasks', name: 'Tasks' }]);
     expect(Object.values(session.data)).toEqual([token]);
   });

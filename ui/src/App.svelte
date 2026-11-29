@@ -378,6 +378,7 @@
           {langChoice}
           onLang={pickLang}
           version={app.version}
+          build={app.build}
         />
       </div>
     {/if}

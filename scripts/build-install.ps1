@@ -80,7 +80,24 @@ try {
     Invoke-Step 'ui: pnpm build' { & $pnpmExe @pnpmPre --dir ui build }
     # Without this cargo keeps the interface it embedded last time.
     (Get-Item -LiteralPath 'crates/hub-desktop/src/ui.rs').LastWriteTime = Get-Date
-    Invoke-Step 'cargo build --release --locked -p hub-desktop' { cargo build --release --locked -p hub-desktop }
+    # The program names the commit it was built from (`--version`, Options of the page), as a rolling build does;
+    # without it a local build looks like the release of its version. Uncommitted changes add the mark `dirty`.
+    $build = $null
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        $sha = (& git rev-parse --short=7 HEAD 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $sha -match '^[0-9a-f]{7,40}$') {
+            $changes = (& git status --porcelain --untracked-files=no 2>$null | Out-String).Trim()
+            $build = if ($changes) { "${sha}dirty" } else { $sha }
+        }
+    }
+    $before = $env:HUB_DESKTOP_BUILD
+    if ($build) { $env:HUB_DESKTOP_BUILD = $build } else { Remove-Item Env:HUB_DESKTOP_BUILD -ErrorAction SilentlyContinue }
+    try {
+        Invoke-Step 'cargo build --release --locked -p hub-desktop' { cargo build --release --locked -p hub-desktop }
+    }
+    finally {
+        if ($null -ne $before) { $env:HUB_DESKTOP_BUILD = $before } else { Remove-Item Env:HUB_DESKTOP_BUILD -ErrorAction SilentlyContinue }
+    }
 
     $exe = Join-Path $root 'target\release\hub-desktop.exe'
     # Piped, so PowerShell waits: the release build is a window program, and `$x = (& $exe ...)` alone does not

@@ -137,6 +137,8 @@ export const DE: Record<string, string> = {
   'Saving …': 'Speichert …',
   About: 'Über',
   Hub: 'Hub',
+  '{version} (build {build})': '{version} (Build {build})',
+  '{version} (build {build}, with uncommitted changes)': '{version} (Build {build}, mit nicht committeten Änderungen)',
 
   // Tiles
   'Not checked': 'Nicht geprüft',
