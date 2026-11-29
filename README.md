@@ -172,7 +172,8 @@ in either.
 
 Which hub runs: "Options" → "About" shows its version and, for a rolling build or one of `build-install.ps1`, the commit
 it was built from (`Hub 0.1.0 (build abc1234)`; "with uncommitted changes" when the checkout had some). A release shows
-the version alone; `hub-desktop --version` says the same.
+the version alone; `hub-desktop --version` says the same. **Check for updates** asks about such a hub too: when the
+rolling release names a newer commit, "About" says so and links to it.
 
 ### A hub in the background ends itself (without an icon)
 

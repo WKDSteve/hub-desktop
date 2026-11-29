@@ -4,6 +4,9 @@
   // new start. A page of a file (the web hub) has no watcher and shows nothing.
   import { tick, untrack } from 'svelte';
   import { aboutHub } from './lib/about';
+
+  /** Where the newer build of the hub is (a link the person opens; the page itself fetches nothing from there). */
+  const HUB_RELEASE = 'https://github.com/WKDSteve/hub-desktop/releases/tag/latest';
   import { type CiSettings, intervalProblem } from './lib/ci';
   import { focusFirstInvalid } from 'appkit-ui/formErrors';
   import { warnBeforeUnload } from 'appkit-ui/unsaved';
@@ -24,6 +27,7 @@
     onTheme = () => {},
     version = '',
     build = null,
+    newer = null,
     langChoice = 'system',
     onLang = () => {},
     saving = false,
@@ -37,6 +41,8 @@
     version?: string;
     /** The commit the hub was built from; `null` for a release. */
     build?: string | null;
+    /** The newer build GitHub named for the hub at "Check for updates"; `null`: none known. */
+    newer?: string | null;
     /** The language the person picked (`system`: the browser's), and what happens when they pick another. */
     langChoice?: LangChoice;
     onLang?: (choice: LangChoice) => void;
@@ -146,6 +152,12 @@
   <div class="group" data-about>
     <h3>{t('About')}</h3>
     <p class="help">{t('Hub')}{version ? ` ${aboutHub(version, build)}` : ''}</p>
+    {#if newer}
+      <p class="help" data-hub-update>
+        {t('GitHub has a newer build of the hub: {build}.', { build: newer })}
+        <a href={HUB_RELEASE} target="_blank" rel="noopener noreferrer">{t('Rolling release of the hub')}</a>
+      </p>
+    {/if}
   </div>
 </section>
 

@@ -159,6 +159,10 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   Gelesen wird aus `releases/tags/latest` allein der Titel `Rolling build (<sha>)`; jede andere Form heißt "nicht bekannt", nie ein Badge.
   Erlaubt ist das durch `GuardRules::with_connect_src(RELEASES_ORIGIN)` in `server.rs` (appkit ab v0.30.0, die CSP bleibt sonst
   `connect-src 'self'`); `hub.html` hat `connect-src 'none'` und keinen Knopf.
+- Der Hub selbst geht mit in dieselbe Runde (`updates::selfApp`, Schlüssel `SELF_ID` = `hub-desktop`, Repo
+  `WKDSteve/hub-desktop`), mit dem Build aus seinem `hello` (über appkit ab v0.89.0); ein Release und ein lokaler Build
+  `…dirty` sind keine Commit-ID und werden nie gefragt. Einen neueren Build nennt „Options“ → „About“
+  (`App.hubUpdate`, `[data-hub-update]`) mit Link auf den Rolling-Release; keine Kachel, kein Update auf Knopfdruck.
 
 ## Updates (M2, Teil 2)
 

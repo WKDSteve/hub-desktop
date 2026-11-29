@@ -79,6 +79,37 @@ test('a tile says whether the app starts with the login, and says nothing when t
   await expect(tile(page, 'docmap')).not.toContainText(/login|autostart/i);
 });
 
+test('the hub itself: the button asks about its own build too, and the options name the newer one', async ({ page, hub }) => {
+  const asked: string[] = [];
+  await page.route('**/api/hub/hello', async (route) => {
+    const doc = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...doc, build: 'abc1234' } });
+  });
+  await page.route('https://api.github.com/**', async (route) => {
+    asked.push(route.request().url());
+    await route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Rolling build (1234567)', tag_name: 'latest' }),
+    });
+  });
+  await hub.open(page);
+  await openTab(page, 'Options');
+  await expect(page.locator('[data-about]')).toContainText('(build abc1234)');
+  await expect(page.locator('[data-hub-update]')).toHaveCount(0);
+
+  await openTab(page, 'Apps');
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(page.getByRole('status')).toContainText('1 update is available.');
+  expect(asked).toEqual(['https://api.github.com/repos/WKDSteve/hub-desktop/releases/tags/latest']);
+  await openTab(page, 'Options');
+  await expect(page.locator('[data-hub-update]')).toContainText('GitHub has a newer build of the hub: 1234567.');
+  await expect(page.getByRole('link', { name: 'Rolling release of the hub' })).toHaveAttribute(
+    'href',
+    'https://github.com/WKDSteve/hub-desktop/releases/tag/latest',
+  );
+});
+
 test('the update badge: nothing is asked at load, the button asks GitHub once, only about public apps with a build', async ({
   page,
   hub,

@@ -69,6 +69,33 @@ export function askable(app: HubApp): boolean {
 
 const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
+/** The id under which the hub itself is asked about and kept (no app of the catalog is called so). */
+export const SELF_ID = 'hub-desktop';
+
+/**
+ * The hub itself as the checker sees an app: installed, public, with the build it said hello with. It is not a tile;
+ * it only goes into the round of "Check for updates", under the same rules. A release (no build) and a local build with
+ * uncommitted changes (`…dirty`, not a commit id) are never asked about.
+ */
+export function selfApp(build: string | null): HubApp {
+  return {
+    id: SELF_ID,
+    name: 'Hub',
+    summary: '',
+    status: 'available',
+    installed: true,
+    native: true,
+    web: false,
+    default_mode: 'native',
+    run: 'running',
+    setup: null,
+    stoppable: false,
+    build,
+    install: { hint: 'release', page: null, file: null },
+    repo: { owner: 'WKDSteve', name: 'hub-desktop', private: false },
+  };
+}
+
 /** The release the rolling build is published as. */
 export function releaseUrl(repo: { owner: string; name: string }): string {
   return `${RELEASES_ORIGIN}/repos/${repo.owner}/${repo.name}/releases/tags/latest`;

@@ -8,6 +8,7 @@ import {
   differs,
   due,
   releaseUrl,
+  selfApp,
   stateOf,
   UpdateChecker,
   type Memory,
@@ -106,6 +107,12 @@ describe('askable', () => {
       expect(askable(app({ build })), build).toBe(false);
     }
     expect(askable(app({ build: '9F3B7BA' }))).toBe(true);
+  });
+
+  it('takes the hub itself as public and installed, by the build it said hello with', () => {
+    expect(askable(selfApp('abc1234'))).toBe(true);
+    expect(releaseUrl(selfApp('abc1234').repo)).toBe('https://api.github.com/repos/WKDSteve/hub-desktop/releases/tags/latest');
+    for (const build of [null, 'abc1234dirty', 'dev']) expect(askable(selfApp(build)), String(build)).toBe(false);
   });
 
   it('is not a repository named with anything but plain characters', () => {
@@ -275,13 +282,14 @@ describe('UpdateChecker', () => {
 describe('App and the update check', () => {
   const session: TokenStore = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 
-  function hubWith(apps: HubApp[]) {
+  /** A hub listing `apps`; `build` is what its own hello names (none: a release). */
+  function hubWith(apps: HubApp[], build?: string) {
     const fetchFn = (async (input: RequestInfo | URL) => {
       const path = String(input);
       const json = (body: unknown) =>
         new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path === '/auth/exchange') return json({ token: 'a'.repeat(64) });
-      if (path === '/api/hub/hello') return json({ instance: 'i', version: '1', engine: { ready: false, problem: null } });
+      if (path === '/api/hub/hello') return json({ instance: 'i', version: '1', build, engine: { ready: false, problem: null } });
       if (path === '/api/hub/apps') return json({ apps });
       return json({ state: 'not_configured' });
     }) as typeof fetch;
@@ -364,6 +372,45 @@ describe('App and the update check', () => {
     await state.checkUpdates();
     expect(state.toast).toEqual({ kind: 'ok', text: 'GitHub names no build for 1 app; the others are up to date.' });
     expect(state.hasUpdate('tasks')).toBe(false);
+  });
+
+  it('asks about the hub itself too, and names its newer build, only when it runs a build of a commit', async () => {
+    const { Hub } = await import('./api');
+    const g = github((url) => ok(url.includes('/hub-desktop/') ? 'Rolling build (1234567)' : 'Rolling build (9f3b7ba)'));
+    const state = new App(new Hub(hubWith([app()], 'abc1234')), session, undefined, null, new UpdateChecker(g.fetchFn, memory()));
+    await state.start('code');
+    expect(state.hubUpdate).toBeNull();
+    await state.checkUpdates();
+    expect(g.asked.map((a) => a.url)).toEqual([
+      'https://api.github.com/repos/WKDSteve/tasks-desktop/releases/tags/latest',
+      'https://api.github.com/repos/WKDSteve/hub-desktop/releases/tags/latest',
+    ]);
+    expect(state.hubUpdate).toBe('1234567');
+    expect(state.hasUpdate('tasks')).toBe(false);
+    expect(state.toast?.text).toBe('1 update is available.');
+  });
+
+  it('is quiet about the hub when it runs the build GitHub names', async () => {
+    const { Hub } = await import('./api');
+    const g = github(() => ok('Rolling build (abc1234)'));
+    const state = new App(new Hub(hubWith([], 'abc1234')), session, undefined, null, new UpdateChecker(g.fetchFn, memory()));
+    await state.start('code');
+    await state.checkUpdates();
+    expect(g.asked).toHaveLength(1);
+    expect(state.hubUpdate).toBeNull();
+    expect(state.toast?.text).toBe('Everything that could be checked is up to date.');
+  });
+
+  it('never asks about a hub that is a release or a local build with uncommitted changes', async () => {
+    const { Hub } = await import('./api');
+    for (const build of [undefined, 'abc1234dirty']) {
+      const g = github(() => ok('Rolling build (1234567)'));
+      const state = new App(new Hub(hubWith([], build)), session, undefined, null, new UpdateChecker(g.fetchFn, memory()));
+      await state.start('code');
+      await state.checkUpdates();
+      expect(g.asked, String(build)).toHaveLength(0);
+      expect(state.hubUpdate).toBeNull();
+    }
   });
 
   it('says so when no app can be checked', async () => {

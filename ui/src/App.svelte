@@ -379,6 +379,7 @@
           onLang={pickLang}
           version={app.version}
           build={app.build}
+          newer={app.hubUpdate}
         />
       </div>
     {/if}
