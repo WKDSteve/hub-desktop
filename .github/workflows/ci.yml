@@ -1,33 +1,41 @@
 # CI of hub-desktop.
 #
-# One pipeline, two kinds of runner. Windows is the only platform built and tested here.
+# Runs on GitHub-hosted runners: the repository is public, and so is everything it fetches (appkit through Cargo and
+# pnpm, testing.nvim and lib.nvim at pinned commits), so no job needs a secret or the maintainer's machine. Pushes to
+# main and to branches ci/<name> start it, and pull requests (a hosted VM with a read-only token, never the
+# maintainer's machine). Windows is the platform the hub is built and tested for; the quick checks run on Linux. The
+# rolling build and the release keep their Windows leg on the self-hosted runner (rolling.yml, release.yml).
 #
-# - push to main: the self-hosted Windows runner of the maintainer (its stable toolchain, node, pnpm, python and the
-#   supply-chain tools on PATH). The runner guard of that machine refuses a push run until the maintainer has released
-#   the commit; without a running runner a push stays "Queued" (no red mark, discarded after 24 h).
-# - every other event (pull_request, forks included): windows-latest, a throwaway VM with a read-only token and no
-#   secrets. A pull request never runs on the self-hosted runner: it would run its own code on the maintainer's
-#   machine. Every job picks its runner with the same matrix expression; keep the four in step.
+# The jobs run side by side (plan ALL/ci-der-app-familie-vorlage-und-optimierung of the tasks-vault; on the one
+# self-hosted runner the four jobs took 12.5 minutes one after the other, run 46310953236):
+# - plan (Linux, first, seconds; appkit ci-kit/plan): `testing ci reuse` of testing.nvim decides per job whether an
+#   earlier push run of this workflow had it green for an ancestor with its paths unchanged since; such a job is skipped
+#   (shown as "reuse" in the summary of plan, and as skipped in the run, never silently green). The paths of every job
+#   are named once, in .github/ci-plan.txt, not as filters per job. A run by hand with `full` takes nothing over.
+# - hygiene (Linux): the quick checks, formatting and the supply chain; red within two minutes.
+# - ui (Linux): the page's own checks, unit tests, build and budget.
+# - rust (Windows): clippy, the Rust tests, the release build as a window program, the install scripts.
+# - browser (Windows): the browser tests of the hub and the test sheets against the built binary.
+# - web (Windows): the web variant (hub.html) from disk in Chrome; reads ui/ only.
 #
-# A fork can edit this file in its pull request (e.g. `runs-on: self-hosted`). The repository therefore requires
-# approval before a workflow of an outside contributor runs; never approve a pull request that touches `.github/`.
-# There is no `pull_request_target` on purpose.
-#
-# The shell comes from the matrix: `bash` is the WSL launcher on the self-hosted machine, so Git Bash is named there
-# explicitly, in 8.3 form because the shell string is split at spaces; on windows-latest `bash` is Git Bash.
-#
-# Tools are expected on the PATH and not pinned here (cargo, clippy, rustfmt, pnpm, node, python). The floating
-# `stable` toolchain is a known choice: a new stable release can turn clippy red without a code change, and the answer
-# is then to change the code, not to pin the toolchain.
-#
-# The sources are public and fetched without credentials (appkit through Cargo and pnpm).
+# Tools: Rust, Python, Chrome, PowerShell and ShellCheck are the hosted images' own (the floating `stable` toolchain is
+# a known choice: a new stable release can turn clippy red without a code change, and the answer is then to change the
+# code); Node is pinned below, pnpm by its version, Neovim of the sheets by its version. Actions are pinned by commit;
+# the comment names the tag. A job gets only the rights it needs.
 
 name: ci
 
 on:
   push:
-    branches: [main]
+    # A branch ci/<name> runs the same CI before its commits land on main; the rolling build reads only main.
+    branches: [main, "ci/**"]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "run every job, take nothing over from earlier runs"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,43 +43,194 @@ permissions:
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   # On main a run that started is finished, so that busy days still give green runs (and rolling builds); GitHub keeps
-  # one newer run waiting and drops the older waiting ones. Other refs still cancel the run they replace.
+  # one newer run waiting and drops the older waiting ones, and the newer run takes over what the finished ones had
+  # green (plan). Other refs cancel the run they replace; its jobs that were green before the cancel count too.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
+  NODE_VERSION: "26"
+  PNPM_VERSION: "10.29.2"
+
+# Git Bash on the Windows images, bash on Linux; both with -e -o pipefail.
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  # The interface is part of the binary, so it is built first and the Rust checks run on a binary that has it.
-  rust:
-    name: rust (${{ matrix.leg }})
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"leg":"self-hosted","runs-on":["self-hosted","windows"],"shell":"C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}"}]' || '[{"leg":"windows-latest","runs-on":"windows-latest","shell":"bash --noprofile --norc -e -o pipefail {0}"}]') }}
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
-    timeout-minutes: 40
+  # Which jobs this run needs (appkit ci-kit/plan): the paths of every job are in .github/ci-plan.txt. In doubt (API or
+  # git error, job never seen, `full`) a job runs: the plan never fails the run for a failed query.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # the job results of earlier runs
+      contents: read # the commits they ran on
+    outputs:
+      results: ${{ steps.plan.outputs.results }}
+      parts: ${{ steps.plan.outputs.parts }}
     steps:
-      # Actions are pinned by commit; the comment names the tag.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
-      - name: pnpm (the hosted runner has node, not pnpm)
-        if: matrix.leg == 'windows-latest'
-        run: npm install --global pnpm@10
+      - id: plan
+        uses: WKDSteve/appkit/ci-kit/plan@552ff9b50a45b80f3428eb0efb836ae7a3546a59 # v0.88.0
+        with:
+          full: ${{ inputs.full }}
+          token: ${{ github.token }}
+
+  # The quick checks: a control or invisible character in a tracked text file, the tools testing themselves, the guards
+  # of the workflows, the process starts, the colours, the shell scripts, formatting, and the supply chain (advisories,
+  # licenses, sources, the age of every crate, the appkit pin). They need no build. A step runs unless the run was
+  # cancelled: one red check does not hide the others.
+  hygiene:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).hygiene != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      # The shape of this workflow (appkit ci-kit/check, from the pinned kit): every action on a commit, the kit on one,
+      # plan first and read by every job, every job of .github/ci-plan.txt present, no always().
+      - uses: WKDSteve/appkit/ci-kit/check@552ff9b50a45b80f3428eb0efb836ae7a3546a59 # v0.88.0
+      - if: ${{ !cancelled() }}
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-audit,cargo-deny
+      - if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s tools -p "test_*.py"
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-control-chars.py
+      # The guards of the Linux and macOS legs of the rolling build (tools/check-rolling-workflow.py).
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-rolling-workflow.py
+      # No process is started by hand: only through appkit_core::child and appkit_hub::launch (rule RS-08, the same
+      # check runs in appkit). tools/process-starts.allow names the one exception, the test program fake-app.
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-process-starts.py
+      # The icons of the other apps are what is pinned; offline, an owner may be private (rule APP-11).
+      - if: ${{ !cancelled() }}
+        run: python3 tools/sync-app-icons.py
+      # A colour the CSS of the page states is a token of appkit-ui (the same check runs in appkit).
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-color-literals.py --tokens ui/src/palette.css
+      - if: ${{ !cancelled() }}
+        run: shellcheck scripts/*.sh
+      - if: ${{ !cancelled() }}
+        run: cargo fmt --all --check
+      - if: ${{ !cancelled() }}
+        run: cargo audit
+      - if: ${{ !cancelled() }}
+        run: cargo deny check
+      # No crate version younger than a week (a hijacked release is caught within hours, usually). Its publication
+      # dates are kept between runs in the cache of GitHub: a hosted runner starts without them, and crates.io answers one
+      # request a second. The cache is the repository's and its branch's: a branch ci/<name> reads the dates of main but
+      # cannot write them, and nothing in this job builds a crate (no build script runs here).
+      # Not yet appkit ci-kit/lock-age: the kit of v0.88.0 saves the cache after a failed run too, which this job does
+      # not (below); it moves to the kit once a tag carries the fix.
+      - id: lock-age-cache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/lock-age-cache.json
+          key: lock-age-${{ hashFiles('Cargo.lock') }}
+          restore-keys: lock-age-
+      - id: lock-age
+        if: ${{ !cancelled() }}
+        env:
+          LOCK_AGE_CACHE: ${{ runner.temp }}/lock-age-cache.json
+        run: python3 tools/check-lock-age.py --min-days 7
+      # Saved only after a run that went through: the script keeps the dates it has found even when it stops half way
+      # (crates.io refuses), and a half cache under the key of Cargo.lock would be a hit for every later run, which then
+      # asks again for the missing ones and never saves them.
+      - if: ${{ !cancelled() && steps.lock-age.outcome == 'success' && steps.lock-age-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/lock-age-cache.json
+          key: lock-age-${{ hashFiles('Cargo.lock') }}
+      # appkit is the one git source: the commit Cargo.lock pins must be the one its tag names now.
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-appkit-pin.py
+
+  ui:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).ui != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      # The lockfile is the truth; the age and trust policy are in ui/pnpm-workspace.yaml. After the install the checks
+      # do not wait for each other: a red `pnpm check` must not hide the unit tests, nor a red unit test the build and
+      # its budget.
+      - id: install
+        run: |
+          code=0
+          pnpm install --frozen-lockfile || code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "::error::pnpm install ended with exit $code ($(command -v pnpm || echo 'pnpm not found'))"
+          fi
+          exit "$code"
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm build
+      # What the build ships has a number (measured 180 kB on 2026-11-24, with the German catalog including the reasons
+      # of the hub and the messages of the kit, about a tenth of room): a page that only grows is parsed at every start.
+      # Over it: find what grew before raising it.
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 ../tools/check-dist-size.py dist --budget 200
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm audit --audit-level high
+      # Informative only (never red): legacy web-platform patterns against the target in .mwgrc. The scanner is an
+      # exact devDependency, so the policy of ui/pnpm-workspace.yaml applies to it; no telemetry.
+      - name: Legacy web patterns (informative)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          DISABLE_TELEMETRY: "1"
+        run: pnpm exec modern-web-guidance legacy-scan src --json
+
+  # The interface is part of the binary, so it is built first and the Rust checks run on a binary that has it.
+  rust:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).rust != 'reuse' }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo --version && node --version && pnpm --version
       - name: Build the interface
         working-directory: ui
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-      - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # A temp dir of this job, empty at the start: the shared temp dir of the runner holds the leftovers of
-      # every earlier run, so a count there is never zero. TEMP and TMP are read on Windows, TMPDIR elsewhere.
-      # `New-Item` fails when the folder is there already, so "empty at the start" is checked, not assumed.
+      # A temp dir of this job, empty at the start, so the count after the tests sees only what they left. TEMP and TMP
+      # are read on Windows, TMPDIR elsewhere. `New-Item` fails when the folder is there already, so "empty at the
+      # start" is checked, not assumed.
       - name: Temp dir of this job
         shell: pwsh
         run: |
@@ -87,8 +246,6 @@ jobs:
       # also after a failure). Strict: whatever name a test gave its folder counts.
       - name: The tests left nothing in the temp dir
         run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP" --strict
-      # The browser tests: the binary and the fake program (`cargo build --workspace`), the system's Chrome, a hub of
-      # its own for every test against a machine that exists only for it (ui/e2e/fixture.ts), axe in light and dark.
       - run: cargo build --workspace --locked
       # The binary is built again exactly when ui/dist changed (crates/hub-desktop/build.rs); puts ui/dist back as it was.
       - run: python tools/check-hub-rebuild.py
@@ -103,44 +260,65 @@ jobs:
       # strict: the child PowerShells may leave files of their own there.
       - name: The install scripts left nothing in the temp dir
         run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP" --prefix hub-desktop-test-install
-      - name: Browser tests (Playwright, axe)
-        working-directory: ui
-        run: pnpm e2e
-      # The web variant (hub.html): the file is built, then opened from disk in Chrome with the requests counted
-      # (ui/e2e-web/); nothing of it is published here (web.yml does that on a tag).
-      - name: Web variant (one file, from disk)
+
+  # The browser tests: the binary and the fake program (`cargo build --workspace`), the system's Chrome, a hub of its own
+  # for every test against a machine that exists only for it (ui/e2e/fixture.ts), axe in light and dark. Then the test
+  # sheets (TESTS/sheets, .testing.lua) at a fixed version of testing.nvim; --strict: a sheet that could not run is red.
+  browser:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).browser != 'reuse' }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the interface
         working-directory: ui
         run: |
-          pnpm web:test
-          pnpm web:build
-          # hub.html is parsed at every start from disk: measured 177 kB (23.11.2026), budget with a tenth on top.
-          python ../tools/check-dist-size.py dist-web/hub.html --budget 195
-          pnpm web:e2e
-      # The test sheets (TESTS/sheets, .testing.lua) at a fixed version of testing.nvim; --strict: a sheet that could
-      # not run is red here. The sheet's own build finds the interface and the binary built above. Only on the
-      # maintainer's runner: nvim comes from its PATH, the hosted VM has none.
-      - if: matrix.leg == 'self-hosted'
+          pnpm install --frozen-lockfile
+          pnpm build
+      - id: build
+        run: cargo build --workspace --locked
+      - name: Browser tests (Playwright, axe)
+        id: e2e
+        working-directory: ui
+        run: pnpm e2e
+      # Neovim for testing.nvim (the sheets): the version plan uses too.
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: rhysd/action-setup-vim@febef33995d6649302e9d88dda81e071b68f16a7 # v1
+        with:
+          neovim: true
+          version: v0.12.2
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           repository: WKDSteve/testing.nvim
           ref: 10dcc98a63d41a2870572cd81e14c4ab2ca548ee
           path: .deps/testing.nvim
           persist-credentials: false
-      - if: matrix.leg == 'self-hosted'
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           repository: WKDSteve/lib.nvim
           ref: 37bf8bd87858ca84b26cf271605fab0679ddaddb
           path: .deps/lib.nvim
           persist-credentials: false
+      # A red browser test must not hide the sheets: they wait for the build, not for the tests.
       - name: Test sheets (browser)
-        if: matrix.leg == 'self-hosted'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: nvim -n -i NONE --headless -u NONE -l .deps/testing.nvim/scripts/testing.lua sheets run --all --root . --engine browser --strict
         env:
           LIB_NVIM_DIR: ${{ github.workspace }}/.deps/lib.nvim
       # A failed browser test leaves its trace (network, DOM, console) to read instead of a guess.
       - name: Traces of failed browser tests
-        if: failure()
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1 (node24)
         with:
           name: playwright-traces
@@ -148,105 +326,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  ui:
-    name: ui (${{ matrix.leg }})
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"leg":"self-hosted","runs-on":["self-hosted","windows"],"shell":"C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}"}]' || '[{"leg":"windows-latest","runs-on":"windows-latest","shell":"bash --noprofile --norc -e -o pipefail {0}"}]') }}
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
-        working-directory: ui
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
-        with:
-          persist-credentials: false
-      - name: pnpm (the hosted runner has node, not pnpm)
-        if: matrix.leg == 'windows-latest'
-        run: npm install --global pnpm@10
-      # Which pnpm the job finds: a self-hosted job once ended with exit 127 right after a complete install
-      # (2026-11-12, run 43255349683; the rerun was green), and that line is what a next case needs.
-      - name: pnpm (which one)
-        run: |
-          command -v pnpm || { echo "::error::pnpm is not on the PATH of this job"; exit 127; }
-          pnpm --version
-      # The lockfile is the truth; the age and trust policy are in ui/pnpm-workspace.yaml.
-      - run: |
-          code=0
-          pnpm install --frozen-lockfile || code=$?
-          if [ "$code" -ne 0 ]; then
-            echo "::error::pnpm install ended with exit $code ($(command -v pnpm || echo 'pnpm not found'))"
-          fi
-          exit "$code"
-      - run: pnpm check
-      - run: pnpm test
-      - run: pnpm build
-      # What the build ships has a number (measured 180 kB on 2026-11-24, with the German catalog including the reasons of the hub and the messages of the kit, about a tenth of room): a page that only grows
-      # is parsed at every start. Over it: find what grew before raising it.
-      - run: python ../tools/check-dist-size.py dist --budget 200
-      - run: pnpm audit --audit-level high
-      # Informative only (never red): legacy web-platform patterns against the target in .mwgrc. The scanner is an
-      # exact devDependency, so the policy of ui/pnpm-workspace.yaml applies to it; no telemetry.
-      - name: Legacy web patterns (informative)
-        continue-on-error: true
-        env:
-          DISABLE_TELEMETRY: "1"
-        run: pnpm exec modern-web-guidance legacy-scan src --json
-
-  # The supply chain: advisories, licenses, sources, the age of every crate, and the appkit pin. The tools are on the
-  # maintainer's runner; a pull request does not wait for a compile of them.
-  supply:
-    name: supply chain (${{ matrix.leg }})
-    if: github.event_name == 'push'
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"leg":"self-hosted","runs-on":["self-hosted","windows"],"shell":"C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}"}]' || '[{"leg":"windows-latest","runs-on":"windows-latest","shell":"bash --noprofile --norc -e -o pipefail {0}"}]') }}
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
+  # The web variant (hub.html): the file is built, then opened from disk in Chrome with the requests counted
+  # (ui/e2e-web/); nothing of it is published here (web.yml does that on a tag). It needs no Rust.
+  web:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).web != 'reuse' }}
+    runs-on: windows-2025
     timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
-        with:
-          persist-credentials: false
-      - run: cargo audit
-      - run: cargo deny check
-      # No crate version younger than a week (a hijacked release is caught within hours, usually).
-      - run: python tools/check-lock-age.py --min-days 7
-      # appkit is the one git source: the commit Cargo.lock pins must be the one its tag names now.
-      - run: python tools/check-appkit-pin.py
-
-  # A control or invisible character in a tracked text file (a backspace in a path, a bidirectional override in
-  # source) is refused; the tools test themselves.
-  hygiene:
-    name: hygiene (${{ matrix.leg }})
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"leg":"self-hosted","runs-on":["self-hosted","windows"],"shell":"C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}"}]' || '[{"leg":"windows-latest","runs-on":"windows-latest","shell":"bash --noprofile --norc -e -o pipefail {0}"}]') }}
     defaults:
       run:
-        shell: ${{ matrix.shell }}
-    timeout-minutes: 10
+        working-directory: ui
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
-      - run: python -m unittest discover -s tools -p "test_*.py"
-      - run: python tools/check-control-chars.py
-      # The guards of the Linux and macOS legs of the rolling build (tools/check-rolling-workflow.py).
-      - run: python tools/check-rolling-workflow.py
-      # No process is started by hand: only through appkit_core::child and appkit_hub::launch (rule RS-08, the same
-      # check runs in appkit). tools/process-starts.allow names the one exception, the test program fake-app.
-      - run: python tools/check-process-starts.py
-      # The icons of the other apps are what is pinned; offline, an owner may be private (rule APP-11).
-      - run: python tools/sync-app-icons.py
-      # A colour the CSS of the page states is a token of appkit-ui (the same check runs in appkit).
-      - run: python tools/check-color-literals.py --tokens ui/src/palette.css
-      # The shell scripts of the repository: ShellCheck is on the maintainer's runner (`scoop install shellcheck`).
-      - name: ShellCheck
-        if: github.event_name == 'push'
-        run: shellcheck scripts/*.sh
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm web:test
+      - run: pnpm web:build
+      # hub.html is parsed at every start from disk: measured 177 kB (23.11.2026), budget with a tenth on top.
+      - run: python ../tools/check-dist-size.py dist-web/hub.html --budget 195
+      - run: pnpm web:e2e

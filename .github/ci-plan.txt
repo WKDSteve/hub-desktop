@@ -1,0 +1,17 @@
+# The paths every job of ci.yml reads (git pathspecs), named once: the job `plan` (appkit ci-kit/plan, format in
+# ci-kit/ci_plan.py) marks a job `reuse` when an earlier run of an ancestor had it green and none of its paths changed
+# since. ci-kit/check (job hygiene) holds ci.yml to this file.
+visibility: public
+
+# What changes every job: the tools, the workflows, the locks and manifests, the pins.
+@common = tools,.github,.gitattributes,Cargo.toml,Cargo.lock,deny.toml,rustfmt.toml,ui/package.json,ui/pnpm-lock.yaml,ui/pnpm-workspace.yaml,.mwgrc
+
+ui = @common,ui
+# The web variant (hub.html) is the page alone: nothing of the crates.
+web = @common,ui
+# The binary embeds ui/dist, so the Rust tests read the page too.
+rust = @common,crates,scripts,assets,ui
+# The browser tests and the test sheets run the built binary.
+browser = @common,crates,scripts,assets,ui,TESTS,.testing.lua
+# No paths: hygiene runs for every new tree (it is the cheap one, and it reads the whole tree).
+hygiene =
