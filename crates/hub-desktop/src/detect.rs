@@ -217,7 +217,15 @@ pub struct Detector {
     /// What the person hid and ordered (`catalog-overlay.json`).
     overlay: Overlay,
     autostart: AutostartReader,
-    cache: Mutex<Option<(Instant, Arc<Vec<AppState>>)>>,
+    cache: Mutex<Cache>,
+}
+
+/// What a look found, and how often it was forgotten: a look keeps its answer only when nothing was forgotten
+/// while it looked (it began before an update or a start ended, and saw the app as it was).
+#[derive(Default)]
+struct Cache {
+    held: Option<(Instant, Arc<Vec<AppState>>)>,
+    forgotten: u64,
 }
 
 impl Detector {
@@ -236,7 +244,7 @@ impl Detector {
             modes: RwLock::new(BTreeMap::new()),
             overlay: Overlay::default(),
             autostart: no_autostart(),
-            cache: Mutex::new(None),
+            cache: Mutex::new(Cache::default()),
         }
     }
 
@@ -323,22 +331,30 @@ impl Detector {
     /// Forget what was found (an app was started: the next look must see it).
     pub fn invalidate(&self) {
         if let Ok(mut cache) = self.cache.lock() {
-            *cache = None;
+            cache.held = None;
+            cache.forgotten = cache.forgotten.wrapping_add(1);
         }
     }
 
     /// Every app of the catalog, in its order: from the cache when it is young, else from a look at the
     /// machine.
     pub async fn apps(&self) -> Arc<Vec<AppState>> {
-        if let Ok(cache) = self.cache.lock()
-            && let Some((at, held)) = cache.as_ref()
-            && at.elapsed() < self.ttl
-        {
-            return Arc::clone(held);
-        }
+        let began = match self.cache.lock() {
+            Ok(cache) => {
+                if let Some((at, held)) = cache.held.as_ref()
+                    && at.elapsed() < self.ttl
+                {
+                    return Arc::clone(held);
+                }
+                Some(cache.forgotten)
+            }
+            Err(_) => None,
+        };
         let fresh = Arc::new(self.look().await);
-        if let Ok(mut cache) = self.cache.lock() {
-            *cache = Some((Instant::now(), Arc::clone(&fresh)));
+        if let Ok(mut cache) = self.cache.lock()
+            && began == Some(cache.forgotten)
+        {
+            cache.held = Some((Instant::now(), Arc::clone(&fresh)));
         }
         fresh
     }
@@ -747,6 +763,43 @@ mod tests {
             detector.env().get("REPOS_DIR"),
             Some(&std::ffi::OsString::from("new-repos"))
         );
+    }
+
+    /// A look that began before `invalidate` (an update ended while the page read the list) is not kept: it saw the
+    /// app as it was, and kept for ten seconds it showed the old build, so the badge "Update available" stayed.
+    #[tokio::test]
+    async fn a_look_that_began_before_a_forget_is_not_kept() {
+        use crate::userenv::USER_KEY;
+        let scratch = appkit_scratch::Scratch::new("hub-detect-forget");
+        let (reg, mut process) = ai_machine(&scratch);
+        // A port that takes the connection and never answers: the look waits for its probe.
+        let slow = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let old_port = slow.local_addr().unwrap().port().to_string();
+        reg.set(USER_KEY, "AI_DESKTOP_PORT", &old_port, false);
+        for (k, v) in &mut process {
+            if k == "AI_DESKTOP_PORT" {
+                *v = old_port.clone().into();
+            }
+        }
+        let detector = Arc::new(
+            Detector::new(start_env(&process), None)
+                .with_user_env(Some(Arc::new(UserEnv::new(Box::new(reg.clone()), process)))),
+        );
+        let looking = tokio::spawn({
+            let detector = Arc::clone(&detector);
+            async move { detector.apps().await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // While that look waits: the app changed, and what was found is forgotten.
+        reg.set(USER_KEY, "AI_DESKTOP_PORT", "47992", false);
+        detector.invalidate();
+        let seen = looking.await.unwrap();
+        let ai = seen.iter().find(|a| a.entry.id == "ai").unwrap();
+        assert_eq!(ai.port.map(|p| p.to_string()), Some(old_port));
+        let now = detector.apps().await;
+        let ai = now.iter().find(|a| a.entry.id == "ai").unwrap();
+        assert_eq!(ai.port, Some(47992), "the look of before was kept");
+        drop(slow);
     }
 
     /// Where the variables of now cannot be read, the detection reads the environment of the hub's start.
