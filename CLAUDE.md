@@ -180,7 +180,9 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `gh release download latest -p SHA256SUMS -p <file>` in `<config>/updates/<id>-<pid>-<nanos>` (danach weg), die Datei
   gegen `SHA256SUMS`, Attestierung, dann je `catalog::Setup`: `Program` (nur `Native::AppKitHub`) `<file> --version`,
   `<file> install`; `Nsis` die Datei ohne Argument, `Inno` mit `/CURRENTUSER /NORESTART` (Setups sichtbar, nie still,
-  Entscheidung 2026-11-14). Ohne passendes `Setup` `no_installer`. Kit-Apps stoppen/ersetzen/starten sich im eigenen
+  Entscheidung 2026-11-14). Ein Setup wartet auf die Person: der Schritt heißt `setup` (die Seite sagt, das Fenster
+  warte, evtl. hinter dem Browser: vermutlich die Vordergrundsperre von Windows, nicht belegt), und ein Setup, das nach
+  `step_timeout` beendet wurde (`Ran::timed_out`), ist `setup_timeout`, nicht `install_failed`. Ohne passendes `Setup` `no_installer`. Kit-Apps stoppen/ersetzen/starten sich im eigenen
   `install`; ein laufender `LoopbackServer` (ai-desktop) ist `close_first`. Während des Installs hält der Updater den Flight des `Launcher`
   (`reserve`): ein Klick bekommt `starting`.
 - Attestierung (nativer Teil, zwischen Summen und Install): `gh attestation verify <file> -R <repo> --signer-workflow
