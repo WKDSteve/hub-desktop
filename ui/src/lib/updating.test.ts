@@ -43,6 +43,11 @@ describe('the words of an update', () => {
     expect(jobLabel(job({ state: 'queued' }))).toEqual({ kind: 'active', text: 'Update queued' });
     expect(jobLabel(job({ state: 'running', step: 'downloading' })).text).toBe('Downloading…');
     expect(jobLabel(job({ state: 'running', step: null })).text).toBe('Updating…');
+    // A setup waits for the person in its window, which may open behind the browser.
+    expect(jobLabel(job({ state: 'running', step: 'setup' })).text).toContain('setup window waits for you');
+    // A setup nobody finished in time is named as such, not as a broken install.
+    const late = job({ state: 'failed', parts: [{ part: 'native', outcome: 'failed', result: 'setup_timeout' }] });
+    expect(jobLabel(late).text).toContain('not finished within 10 minutes');
     expect(jobLabel(job({ parts: [{ part: 'web', outcome: 'ok', result: 'up_to_date' }] })).text).toBe('Up to date');
     expect(jobLabel(job({ parts: [{ part: 'native', outcome: 'ok', result: 'installed' }] })).text).toBe('Updated');
     expect(jobLabel(job({ reload: true, parts: [{ part: 'web', outcome: 'ok', result: 'updated' }] })).text).toBe(

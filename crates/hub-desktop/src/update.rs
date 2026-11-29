@@ -157,6 +157,8 @@ pub struct Ran {
     pub code: Option<i32>,
     /// What it printed, stdout and stderr, cleaned ([`clean_line`]).
     pub lines: Vec<String>,
+    /// It was ended because its time was up (a setup whose window nobody finished).
+    pub timed_out: bool,
 }
 
 impl Ran {
@@ -332,6 +334,7 @@ impl Runner for SystemRunner {
             }
         }))?;
         let mut tail = tail.into_inner().unwrap_or_default();
+        let mut timed_out = false;
         let code = match ended {
             Ok(code) => code,
             Err(ProcError::Spawn(e)) => {
@@ -339,7 +342,10 @@ impl Runner for SystemRunner {
             }
             Err(failure) => {
                 let why = match failure {
-                    ProcError::Timeout(_) => "the step took too long",
+                    ProcError::Timeout(_) => {
+                        timed_out = true;
+                        "the step took too long"
+                    }
                     ProcError::TooLarge { .. } => "the step wrote too much",
                     _ => "its output could not be read",
                 };
@@ -350,6 +356,7 @@ impl Runner for SystemRunner {
         Ok(Ran {
             code,
             lines: tail.0.into(),
+            timed_out,
         })
     }
 }
@@ -1052,20 +1059,23 @@ impl Updater {
                 let install = Step::new(build, &["install".as_ref()], dir).keeping();
                 self.step(id, "installing", install).await
             }
-            // A setup shows its own window (what is installed is seen), and the app it may start at its end
-            // stays.
+            // A setup shows its own window (what is installed is seen) and waits for the person: the step says so
+            // (`setup`), as the window of a hub in the background may open behind the browser. The app it may start
+            // at its end stays.
             Setup::Nsis => {
-                self.step(id, "installing", Step::new(build, &[], dir).keeping())
+                self.step(id, "setup", Step::new(build, &[], dir).keeping())
                     .await
             }
             Setup::Inno => {
                 let args = ["/CURRENTUSER".as_ref(), "/NORESTART".as_ref()];
-                self.step(id, "installing", Step::new(build, &args, dir).keeping())
+                self.step(id, "setup", Step::new(build, &args, dir).keeping())
                     .await
             }
         };
         match ran {
             Ok(ran) if ran.ok() => Outcome::Installed,
+            // A setup nobody finished in time is not a broken install: the page says what to do.
+            Ok(ran) if ran.timed_out && setup != Setup::Program => Outcome::Failed("setup_timeout"),
             _ => Outcome::Failed("install_failed"),
         }
     }
@@ -1177,6 +1187,7 @@ mod tests {
         let ran = |code: Option<i32>, lines: &[&str]| Ran {
             code,
             lines: lines.iter().map(|l| (*l).to_owned()).collect(),
+            timed_out: false,
         };
         assert_eq!(
             verdict(&ran(Some(0), &["Verification succeeded!"])),

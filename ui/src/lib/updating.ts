@@ -24,6 +24,7 @@ const REASONS: Record<string, string> = {
   download_failed: msg('the release could not be downloaded'),
   checksum_failed: msg('a file of the release does not match SHA256SUMS'),
   install_failed: msg('the install failed'),
+  setup_timeout: msg('its setup was not finished within 10 minutes and was ended; update again and click through its window'),
   attestation_failed: msg('its attestation does not verify (not built by the workflow of its repository)'),
   attestation_required: msg('its attestation could not be checked, and one is required (update.require_attestation)'),
   close_first: msg('it is running: close it first'),
@@ -62,6 +63,7 @@ const STEPS: Record<string, string> = {
   verifying: msg('Checking the sums…'),
   attesting: msg('Checking the attestation…'),
   installing: msg('Installing…'),
+  setup: msg('Its setup window waits for you (it may be behind the browser)…'),
 };
 
 export type JobKind = 'active' | 'ok' | 'failed' | 'skipped';

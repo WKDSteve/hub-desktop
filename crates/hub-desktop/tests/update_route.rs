@@ -93,6 +93,7 @@ fn ok(lines: &[&str]) -> Ran {
     Ran {
         code: Some(0),
         lines: lines.iter().map(|l| (*l).to_owned()).collect(),
+        timed_out: false,
     }
 }
 
@@ -100,6 +101,16 @@ fn fail(lines: &[&str]) -> Ran {
     Ran {
         code: Some(1),
         lines: lines.iter().map(|l| (*l).to_owned()).collect(),
+        timed_out: false,
+    }
+}
+
+/// A step whose time was up (what `SystemRunner` gives then).
+fn timed_out() -> Ran {
+    Ran {
+        code: None,
+        lines: vec!["(ended: the step took too long)".to_owned()],
+        timed_out: true,
     }
 }
 
@@ -1033,6 +1044,26 @@ fn the_system_runner_starts_only_an_absolute_program_in_an_absolute_folder() {
 /// The answers of a release of a setup: the file of the catalog, matching its sums; the setup itself says it ran.
 #[cfg(windows)]
 fn setup_release(file: &'static str) -> Box<Answer> {
+    setup_release_ending(file, ok(&["set up"]))
+}
+
+/// As [`setup_release`], the setup ending as `setup` says.
+#[cfg(windows)]
+fn setup_release_ending(file: &'static str, setup: Ran) -> Box<Answer> {
+    setup_release_gated(
+        file,
+        setup,
+        Arc::new(std::sync::atomic::AtomicBool::new(true)),
+    )
+}
+
+/// As [`setup_release_ending`], the setup waiting until `open` is true (its window is open while it waits).
+#[cfg(windows)]
+fn setup_release_gated(
+    file: &'static str,
+    setup: Ran,
+    open: Arc<std::sync::atomic::AtomicBool>,
+) -> Box<Answer> {
     Box::new(move |name, step| match name {
         "gh" if arg(step, 0) == "attestation" => ok(&["Verification succeeded!"]),
         "gh" => {
@@ -1046,7 +1077,12 @@ fn setup_release(file: &'static str) -> Box<Answer> {
             .unwrap();
             ok(&["downloaded"])
         }
-        "build" => ok(&["set up"]),
+        "build" => {
+            while !open.load(std::sync::atomic::Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            setup.clone()
+        }
         _ => fail(&[]),
     })
 }
@@ -1095,6 +1131,93 @@ async fn a_setup_is_run_directly_with_its_window() {
         assert_eq!(hub.leftovers()[2], Leftovers::Keep, "{id}");
         hub.server.shutdown().await;
     }
+}
+
+/// A setup waits for the person in its window: the job says so while it runs (`setup`, not `installing`), and a
+/// setup nobody finished in time is `setup_timeout`, not a broken install.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_setup_says_it_waits_for_its_window_and_names_its_time_running_out() {
+    for (id, file, program) in [
+        (
+            "docmap",
+            "docmap-desktop-windows-x86_64-setup.exe",
+            "Local/docmap-desktop/docmap-desktop.exe",
+        ),
+        (
+            "ai",
+            "ai-desktop-setup-x64.exe",
+            "Local/Programs/ai-desktop/app/ai-desktop.exe",
+        ),
+    ] {
+        let open = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        // A failed check still lets the setup end: the runtime of the test waits for it.
+        let _opens = OpenOnDrop(Arc::clone(&open));
+        let hub = Hub::new(
+            &format!("hub-update-setup-wait-{id}"),
+            Setup {
+                tasks_web: false,
+                ..Setup::default()
+            },
+            setup_release_gated(file, timed_out(), Arc::clone(&open)),
+        )
+        .await;
+        hub.machine.touch(program);
+        hub.post(&format!("/api/hub/apps/{id}/update"), "{}").await;
+        // While the setup's window is open, the job says that it waits for it.
+        let end = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let app = hub.of(id).await;
+            if app["job"]["step"] == "setup" {
+                break;
+            }
+            assert_ne!(app["job"]["step"], "installing", "{id}: {app}");
+            assert!(std::time::Instant::now() < end, "{id}: {app}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        open.store(true, std::sync::atomic::Ordering::SeqCst);
+        let job = hub.finished(id).await;
+        assert_eq!(job["state"], "failed", "{id}: {job}");
+        assert_eq!(
+            part(&job, "native")["result"],
+            "setup_timeout",
+            "{id}: {job}"
+        );
+        hub.server.shutdown().await;
+    }
+}
+
+/// Opens the gate of a setup when it goes, also when a check of the test failed.
+#[cfg(windows)]
+struct OpenOnDrop(Arc<std::sync::atomic::AtomicBool>);
+
+#[cfg(windows)]
+impl Drop for OpenOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// The runner of the program says when a step was ended because its time was up, and only then.
+#[test]
+fn the_system_runner_says_when_the_time_of_a_step_was_up() {
+    let machine = Machine::new("hub-runner-timed-out");
+    let program = machine.program(&format!("tools/fake{}", std::env::consts::EXE_SUFFIX));
+    let step = |args: &[&str]| Step {
+        program: program.clone(),
+        args: args.iter().map(Into::into).collect(),
+        cwd: machine.path(""),
+        leftovers: Leftovers::End,
+    };
+    let slow = SystemRunner
+        .run(&step(&["--sleep", "20000"]), Duration::from_millis(300))
+        .unwrap();
+    assert!(slow.timed_out, "{slow:?}");
+    let quick = SystemRunner
+        .run(&step(&["--exit", "3"]), Duration::from_secs(20))
+        .unwrap();
+    assert!(!quick.timed_out, "{quick:?}");
+    assert_eq!(quick.code, Some(3));
 }
 
 /// A step whose time is up ends together with what it started: nothing of an update is left running.

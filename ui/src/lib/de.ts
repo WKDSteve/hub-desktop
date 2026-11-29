@@ -194,6 +194,8 @@ export const DE: Record<string, string> = {
   'the release could not be downloaded': 'das Release ließ sich nicht herunterladen',
   'a file of the release does not match SHA256SUMS': 'eine Datei des Releases stimmt nicht mit SHA256SUMS überein',
   'the install failed': 'die Installation ist fehlgeschlagen',
+  'its setup was not finished within 10 minutes and was ended; update again and click through its window':
+    'ihr Setup wurde nicht innerhalb von 10 Minuten abgeschlossen und beendet; erneut aktualisieren und das Fenster durchklicken',
   'its attestation does not verify (not built by the workflow of its repository)':
     'ihre Attestierung stimmt nicht (nicht vom Workflow ihres Repositorys gebaut)',
   'its attestation could not be checked, and one is required (update.require_attestation)':
@@ -211,6 +213,8 @@ export const DE: Record<string, string> = {
   'Checking the sums…': 'Prüfe die Summen …',
   'Checking the attestation…': 'Prüfe die Attestierung …',
   'Installing…': 'Installiere …',
+  'Its setup window waits for you (it may be behind the browser)…':
+    'Das Setup-Fenster wartet auf dich (evtl. hinter dem Browser) …',
   'Update queued': 'Update eingereiht',
   'Update failed: {why}': 'Update fehlgeschlagen: {why}',
   'Not updated: {why}': 'Nicht aktualisiert: {why}',
