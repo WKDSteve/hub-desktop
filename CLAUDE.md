@@ -6,8 +6,11 @@ Daten und keine Engine: Dummy-Runtime auf `appkit-hub`, Routen unter `/api/hub/`
 --plan=hub-desktop/hub-desktop-vom-launcher-zum-hub`. Natives Bauen und Testen nur auf dem privaten Rechner
 (`not-on-workstation`).
 
-CI und Release laufen bei `push` auf dem selbst gehosteten Windows-Runner, bei `pull_request` auf `windows-latest`
-(nie ein Pull Request auf dem eigenen Runner, kein `pull_request_target`; siehe Kopf von `.github/workflows/ci.yml`).
+Die CI (`ci.yml`) läuft ganz auf gehosteten Runnern (Repo öffentlich), Jobs nebeneinander nach dem `plan`-Job aus
+appkit `ci-kit`; die Pfade jedes Jobs stehen einmal in `.github/ci-plan.txt`, `ci-kit/check` (Job `hygiene`) hält die
+Form. Ein Branch `ci/<name>` läuft dieselbe CI, bevor er auf `main` landet. Nur Rolling-Build und Release bauen ihr
+Windows-Bein auf dem selbst gehosteten Runner (nie ein Pull Request dort, kein `pull_request_target`; siehe Kopf von
+`.github/workflows/ci.yml`).
 
 ## Bauen und prüfen (vor "fertig")
 
@@ -42,7 +45,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   nicht ausführen: Die Claude-App leitet AppData und HKCU um, ein Lauf würde die falschen Orte verändern. Das Binary
   nur gegen einen Fake-Ordner starten (`HUB_DESKTOP_CONFIG_DIR`, `HUB_DESKTOP_PORT`, `HUB_DESKTOP_NO_LAUNCH=1`, siehe
   `crates/hub-desktop/tests/cli.rs`); Tests mit Ordnern über `appkit_scratch::Scratch`, nie gegen den echten Rechner.
-- **Runner-Guard:** Ein Push-Lauf auf dem self-hosted Runner wird abgelehnt, bis der Nutzer den Commit freigibt. Nie
+- **Runner-Guard** (Rolling-Build und Release): Ein Lauf auf dem self-hosted Runner wird abgelehnt, bis der Nutzer den Commit freigibt. Nie
   selbst freigeben; dem Nutzer die Befehle nennen:
   `nvim -n -i NONE --headless -u NONE -l E:/repos/testing.nvim/scripts/testing.lua ci trust WKDSteve/hub-desktop <sha>`,
   dann `gh run rerun <id> -R WKDSteve/hub-desktop`. Vorher `pwsh $env:NVIM_CONFIG_DIR\scripts\runners.ps1 ensure
