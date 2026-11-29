@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutHub, cleanBuild } from './about';
-
-describe('cleanBuild', () => {
-  it('takes a commit id, and the mark of a local build', () => {
-    expect(cleanBuild('abc1234')).toBe('abc1234');
-    expect(cleanBuild('abc1234dirty')).toBe('abc1234dirty');
-    expect(cleanBuild('a'.repeat(40))).toBe('a'.repeat(40));
-  });
-
-  it('is null for a release, an older hub and anything that is not a plain word', () => {
-    for (const raw of [undefined, null, '', 7, 'a'.repeat(41), 'abc 123', '<b>', 'abc-123']) {
-      expect(cleanBuild(raw), String(raw)).toBeNull();
-    }
-  });
-});
+import { aboutHub } from './about';
 
 describe('aboutHub', () => {
   it('is the version alone for a release', () => {

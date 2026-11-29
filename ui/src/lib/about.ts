@@ -6,16 +6,9 @@ import { t } from './i18n.svelte';
 const DIRTY = 'dirty';
 
 /**
- * The build as `hello` names it, or `null`: only 1 to 40 letters and digits (what appkit's hub sends at all), so that
- * nothing else of the answer ever reaches the page.
- */
-export function cleanBuild(raw: unknown): string | null {
-  return typeof raw === 'string' && /^[A-Za-z0-9]{1,40}$/.test(raw) ? raw : null;
-}
-
-/**
  * The line after "Hub" under "About": the version, and the commit it was built from when the build knows it. A release
- * knows no build and is the version alone; a local build of a tree with uncommitted changes says so.
+ * knows no build and is the version alone; a local build of a tree with uncommitted changes says so. The build comes
+ * checked from the kit's `hello` (1 to 40 letters and digits, else none).
  */
 export function aboutHub(version: string, build: string | null): string {
   if (build === null) return version;
