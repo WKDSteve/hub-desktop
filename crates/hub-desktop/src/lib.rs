@@ -27,6 +27,7 @@ pub mod tray;
 pub mod traymenu;
 pub mod ui;
 pub mod update;
+pub mod userenv;
 pub mod webcatalog;
 pub mod webserve;
 

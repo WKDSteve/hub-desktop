@@ -3,9 +3,9 @@
 //! A start is decided by three things only: the id, which must be in the catalog, the mode, which is
 //! one of a few words, and what the detection found on this machine. The program that runs is the one the
 //! detection found (a file below its root, resolved), its argument list is written here per way of
-//! starting and nowhere else, and it goes through `appkit_hub::launch::spawn`: an argv, nothing
-//! inherited, a working folder and a window that are named. Nothing of a request, of `config.json` or of
-//! a page reaches a command line.
+//! starting and nowhere else, and it goes through `appkit_hub::launch`: an argv, nothing inherited
+//! but the variables of the user and the machine as they are now (`userenv`), a working folder and
+//! a window that are named. Nothing of a request, of `config.json` or of a page reaches a command line.
 //!
 //! One start at a time per app: while one is on its way, a click, a second click and a second tab get
 //! `starting` and no second program.
@@ -15,18 +15,20 @@
 //! `hub.json`. The secrets of the apps built on `appkit-hub` stay theirs.
 
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use appkit_core::registry;
-use appkit_hub::launch::{spawn, spawn_with, LaunchOpts, Window};
+use appkit_hub::launch::{spawn_env, spawn_with, Environment, LaunchOpts, Window};
 use serde_json::Value;
 
 use crate::catalog::{self, Entry, Mode, Native, TicketLogin};
 use crate::client;
 use crate::config::Env;
 use crate::detect::{AppState, Detector, Run};
+use crate::userenv::UserEnv;
 
 /// How the hub opens a page in the browser.
 #[derive(Debug, Clone)]
@@ -156,6 +158,23 @@ pub struct Launcher {
     detector: Arc<Detector>,
     cfg: LaunchConfig,
     inflight: Arc<Inflight>,
+    /// The variables of the user and the machine as they are now (`userenv`); none where there is no registry.
+    user_env: Option<Arc<UserEnv>>,
+}
+
+/// The whole environment of a program the hub starts: the variables of the user and the machine as they are now,
+/// with `set` on top (a name of `set` replaces the same name in any case). `None` when they cannot be read: the
+/// program then inherits the hub's environment.
+fn child_env(
+    user_env: Option<&UserEnv>,
+    set: &[(&str, &str)],
+) -> Option<Vec<(OsString, OsString)>> {
+    let mut list = user_env?.current().ok()?;
+    for (name, value) in set {
+        list.retain(|(n, _)| !n.eq_ignore_ascii_case(name));
+        list.push(((*name).into(), (*value).into()));
+    }
+    Some(list)
 }
 
 impl Launcher {
@@ -165,7 +184,25 @@ impl Launcher {
             detector,
             cfg,
             inflight: Arc::new(Inflight::default()),
+            user_env: UserEnv::system().map(Arc::new),
         }
+    }
+
+    /// Start a program of an app with the variables of the user and the machine as they are now (a `setx` since the
+    /// hub started reaches it, `userenv`), and with `set` on top. Where they cannot be read, the program inherits
+    /// the hub's environment as it was at its start.
+    fn spawn_app(
+        &self,
+        program: &std::path::Path,
+        args: &[&str],
+        opts: &LaunchOpts<'_>,
+        set: &[(&str, &str)],
+    ) -> Result<u32, LaunchError> {
+        match child_env(self.user_env.as_deref(), set) {
+            Some(list) => spawn_env(program, args, opts, &Environment::Only(list)),
+            None => spawn_with(program, args, opts, set),
+        }
+        .map_err(LaunchError::Failed)
     }
 
     /// The entry of an app that is in the catalog and that the person did not hide.
@@ -236,15 +273,15 @@ impl Launcher {
             .parent()
             .ok_or_else(|| LaunchError::Failed("the program has no folder".to_owned()))?
             .to_path_buf();
-        spawn(
+        self.spawn_app(
             &program,
             &["stop"],
             &LaunchOpts {
                 cwd: &cwd,
                 window: Window::Default,
             },
-        )
-        .map_err(LaunchError::Failed)?;
+            &[],
+        )?;
         self.wait_until_stopped(entry, flight);
         Ok(Outcome::Stopping)
     }
@@ -301,7 +338,7 @@ impl Launcher {
             .ok_or_else(|| LaunchError::Failed("the program has no folder".to_owned()))?
             .to_path_buf();
         let run = |args: &[&str], window: Window| {
-            spawn(&program, args, &LaunchOpts { cwd: &cwd, window }).map_err(LaunchError::Failed)
+            self.spawn_app(&program, args, &LaunchOpts { cwd: &cwd, window }, &[])
         };
         match native {
             Native::AppKitHub { identity, .. } => {
@@ -321,7 +358,7 @@ impl Launcher {
                     // without a page (`<APP>_STAY`, which its `start` passes on to the hub), as a hub that
                     // its own login entry started.
                     let stay = appkit_hub::background::stay_var(identity);
-                    spawn_with(
+                    self.spawn_app(
                         &program,
                         &["start"],
                         &LaunchOpts {
@@ -329,8 +366,7 @@ impl Launcher {
                             window: Window::Default,
                         },
                         &[(stay.as_str(), "1")],
-                    )
-                    .map_err(LaunchError::Failed)?;
+                    )?;
                     self.wait_until_running(entry, flight);
                     return Ok(Outcome::Started);
                 }
@@ -493,4 +529,37 @@ async fn ticket(login: &TicketLogin, env: &Env, port: u16) -> Result<String, Str
         return Err("the ticket is not hex".to_owned());
     }
     Ok(ticket.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::userenv::tests::FakeRegistry;
+    use crate::userenv::USER_KEY;
+
+    fn get<'a>(env: &'a [(OsString, OsString)], name: &str) -> Vec<&'a OsString> {
+        env.iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v)
+            .collect()
+    }
+
+    /// What a program of an app gets: a `setx` since the hub started, and the hub's own `<APP>_STAY` on top, once.
+    #[test]
+    fn a_started_app_gets_the_variables_of_now_and_what_the_hub_adds() {
+        let reg = FakeRegistry::default();
+        reg.set(USER_KEY, "ANTHROPIC_API_KEY", "old", false);
+        reg.set(USER_KEY, "TASKS_HUB_STAY", "0", false);
+        let process = vec![
+            (OsString::from("ANTHROPIC_API_KEY"), OsString::from("old")),
+            (OsString::from("TASKS_HUB_STAY"), OsString::from("0")),
+        ];
+        let env = UserEnv::new(Box::new(reg.clone()), process);
+        reg.set(USER_KEY, "ANTHROPIC_API_KEY", "new", false);
+        let list = child_env(Some(&env), &[("TASKS_HUB_STAY", "1")]).unwrap();
+        assert_eq!(get(&list, "ANTHROPIC_API_KEY"), [&OsString::from("new")]);
+        assert_eq!(get(&list, "tasks_hub_stay"), [&OsString::from("1")]);
+        // Without the registry the program inherits the hub's environment (`spawn_with`).
+        assert_eq!(child_env(None, &[]), None);
+    }
 }

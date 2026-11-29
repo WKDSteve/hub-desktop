@@ -12,9 +12,16 @@ The ways:
   the hub by the system (a job object on Windows, a process group elsewhere): it ends with the
   hub, also when the hub crashes or is killed, together with everything it started. Its start
   is in `hub.log`.
-- **launch**: `appkit_core::launch::spawn` (`spawn_with` when a variable is handed over). The
-  program of an app is not the hub's: it gets its own window where it has one and outlives the
-  hub on purpose; nothing of the hub is inherited.
+- **launch**: `appkit_core::launch::spawn_env` (`launch.rs`, `spawn_app`). The program of an app
+  is not the hub's: it gets its own window where it has one and outlives the hub on purpose;
+  no handle of the hub is inherited. Its environment is the one Explorer would give it now
+  (`userenv.rs`): the hub reads the variables of the machine and of the user from the registry
+  before each start and applies what changed there since its own start to its own environment, so
+  a `setx` while the hub runs reaches the next app it starts (a removed variable is gone,
+  `REG_EXPAND_SZ` is expanded, `Path` is the machine's `;` the user's). A variable that had another
+  value in the hub than in the registry at its start was set for the hub alone (a terminal, a
+  test's `HUB_DESKTOP_*`) and stays; so do the variables of the session (`USERPROFILE`,
+  `APPDATA`). Where the registry cannot be read the app inherits the hub's environment.
 - **system**: the system opens something (`ShellExecuteW` on Windows); no process of the hub is
   started. On macOS and Linux `/usr/bin/open` or `xdg-open` is started through **launch**.
 
