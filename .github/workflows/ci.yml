@@ -333,8 +333,11 @@ jobs:
     if: ${{ fromJSON(needs.plan.outputs.results).web != 'reuse' }}
     runs-on: windows-2025
     timeout-minutes: 20
+    # The defaults of a job replace those of the workflow, the shell too: without it a Windows job takes pwsh, where
+    # `${PNPM_VERSION}` is no variable (run 46313356108).
     defaults:
       run:
+        shell: bash
         working-directory: ui
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)

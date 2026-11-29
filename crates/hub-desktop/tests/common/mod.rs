@@ -18,8 +18,7 @@ use tokio::net::TcpListener;
 pub fn fake_app_exe() -> PathBuf {
     static BUILT: std::sync::Once = std::sync::Once::new();
     let exe = std::env::current_exe().unwrap();
-    // target/debug/deps/<test>.exe -> target/debug/fake-app.exe
-    let profile_dir = exe.parent().unwrap().parent().unwrap().to_path_buf();
+    let profile_dir = profile_dir_of(&exe);
     let file = profile_dir.join(format!("fake-app{}", std::env::consts::EXE_SUFFIX));
     BUILT.call_once(|| {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
@@ -35,6 +34,21 @@ pub fn fake_app_exe() -> PathBuf {
     });
     assert!(file.is_file(), "{} is missing", file.display());
     file
+}
+
+/// The profile folder (`target/debug` or `target/release`) a test program runs from, where `cargo build -p
+/// fake-app` puts the fake program. Cargo has put test programs in `target/debug/deps/<test>.exe` and, newer,
+/// in `target/debug/build/<package>/<hash>/<test>.exe` (cargo 1.100 on the hosted runner, run 46313356108):
+/// the nearest folder named after a profile is the answer in both, never a fixed number of levels.
+pub fn profile_dir_of(exe: &Path) -> PathBuf {
+    exe.ancestors()
+        .skip(1)
+        .find(|dir| {
+            dir.file_name()
+                .is_some_and(|n| n == "debug" || n == "release")
+        })
+        .unwrap_or_else(|| panic!("{} is in no debug or release folder", exe.display()))
+        .to_path_buf()
 }
 
 /// The lines the fake program wrote (one JSON document per start), if it ever ran. A line that is
