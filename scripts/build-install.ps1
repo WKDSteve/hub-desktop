@@ -82,14 +82,7 @@ try {
     (Get-Item -LiteralPath 'crates/hub-desktop/src/ui.rs').LastWriteTime = Get-Date
     # The program names the commit it was built from (`--version`, Options of the page), as a rolling build does;
     # without it a local build looks like the release of its version. Uncommitted changes add the mark `dirty`.
-    $build = $null
-    if (Get-Command git -ErrorAction SilentlyContinue) {
-        $sha = (& git rev-parse --short=7 HEAD 2>$null | Out-String).Trim()
-        if ($LASTEXITCODE -eq 0 -and $sha -match '^[0-9a-f]{7,40}$') {
-            $changes = (& git status --porcelain --untracked-files=no 2>$null | Out-String).Trim()
-            $build = if ($changes) { "${sha}dirty" } else { $sha }
-        }
-    }
+    $build = (& (Join-Path $PSScriptRoot 'build-id.ps1') | Out-String).Trim()
     $before = $env:HUB_DESKTOP_BUILD
     if ($build) { $env:HUB_DESKTOP_BUILD = $build } else { Remove-Item Env:HUB_DESKTOP_BUILD -ErrorAction SilentlyContinue }
     try {
