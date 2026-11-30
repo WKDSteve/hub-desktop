@@ -41,8 +41,8 @@ curl -fsSL https://github.com/WKDSteve/hub-desktop/releases/download/latest/inst
 The script takes the archive of your system from the `latest` pre-release (`hub-desktop-x86_64-unknown-linux-gnu.tar.gz`
 or `hub-desktop-aarch64-apple-darwin.tar.gz`), checks it against `SHA256SUMS` and runs `hub-desktop install`; run it
 again to update, `uninstall.sh` of the same page removes it. Linux is built on x86-64 (ubuntu 22.04); the macOS
-build (Apple silicon) is experimental: the CI builds, installs and uninstalls it, but it has not been started on a
-real Mac. There is no icon in the notification area there: `start` runs the hub in the background.
+build (Apple silicon) is a required leg of the rolling build: the CI builds, installs and uninstalls it, but it has
+not been started on a real Mac. There is no icon in the notification area there: `start` runs the hub in the background.
 
 A versioned release carries the Linux and macOS archives too, from the next tag on (`v0.1.0` has the Windows file
 only); its `install.sh` installs exactly that release.

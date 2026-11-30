@@ -2,11 +2,11 @@
 """Fail when the rolling build loses one of the guards of its Linux and macOS legs.
 
 The rolling build (.github/workflows/rolling.yml) builds Windows on the self-hosted runner and
-Linux and macOS on hosted runners, the macOS leg experimental. Three things went wrong or nearly so
-and are checked here as text, since a workflow cannot be run locally:
+Linux and macOS on hosted runners; all three legs are required (macOS since 2026-11-30, after 10 green
+runs in a row). Three things went wrong or nearly so and are checked here as text, since a workflow
+cannot be run locally:
 
-  * publish must run when the experimental leg was cancelled (a timeout makes the result of the
-    matrix `cancelled`) but not when a required leg failed, and never from a cancelled run:
+  * publish must not run when a required leg failed, and never from a cancelled run:
     its `if` holds `!cancelled()` and `needs.build.result != 'failure'`, and no `always()`;
   * the artifacts are named by the commit (`needs.prepare.outputs.short`) on upload and download:
     a re-run whose prepare picks a newer commit must not publish an older leg's file;
@@ -14,7 +14,8 @@ and are checked here as text, since a workflow cannot be run locally:
     the match, and pipefail turns that into a red Linux leg (the first run failed so).
 
 In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows and the
-Linux file with `test -f` before it counts, and the Linux leg is `experimental: false`.
+Linux file with `test -f` before it counts, and the Linux leg is `experimental: false`. The rolling build also
+requires the macOS file, its macOS leg is `experimental: false`, and publish expects exactly 3 files.
 
 The release (.github/workflows/release.yml) builds the Unix legs in a job of its own, build-unix: its publish
 holds `!cancelled()`, `needs.check.result == 'success'`, `needs.build.result == 'success'` and
@@ -63,22 +64,32 @@ def publish_guard(publish: str, unix_job: str, also_success: tuple[str, ...] = (
     return found
 
 
-def required_files(publish: str) -> list[str]:
-    """The last guard: the Windows and the Linux file must be there before publish counts."""
+WINDOWS_LINUX = (("Windows", "windows"), ("Linux", "x86_64-unknown-linux-gnu"))
+# The rolling build: macOS is a required leg too since it was green in 10 runs in a row (2026-11-30).
+ROLLING_FILES = WINDOWS_LINUX + (("macOS", "aarch64-apple-darwin"),)
+
+
+def required_files(publish: str, systems: tuple[tuple[str, str], ...] = WINDOWS_LINUX) -> list[str]:
+    """The last guard: the file of every required system must be there before publish counts."""
     tests = [line for line in publish.splitlines() if re.search(r"\btest -f\b", line)]
     found = []
-    for system, word in (("Windows", "windows"), ("Linux", "x86_64-unknown-linux-gnu")):
+    for system, word in systems:
         if not any(word in line for line in tests):
             found.append(f"publish: no test -f requires the {system} file")
     return found
 
 
+def leg_required(build: str, job_name: str, leg: str) -> list[str]:
+    """The leg is no experimental one."""
+    # One indentation, then a non-blank that is no `-` (the next leg): unambiguous, so a miss stays linear.
+    if re.search(rf"- name: {re.escape(leg)}\n(?:[ \t]+[^\s-][^\n]*\n)*?[ \t]+experimental: false\b", build):
+        return []
+    return [f"{job_name}: the {leg} leg is not experimental: false"]
+
+
 def linux_required(build: str, job_name: str) -> list[str]:
     """The Linux leg is no experimental one."""
-    # One indentation, then a non-blank that is no `-` (the next leg): unambiguous, so a miss stays linear.
-    if re.search(r"- name: linux\n(?:[ \t]+[^\s-][^\n]*\n)*?[ \t]+experimental: false\b", build):
-        return []
-    return [f"{job_name}: the linux leg is not experimental: false"]
+    return leg_required(build, job_name, "linux")
 
 
 def piped_listings(text: str) -> list[str]:
@@ -109,7 +120,10 @@ def problems(text: str) -> list[str]:
         return ["no publish job"]
     found = publish_guard(publish, "build")
     build = job(text, "build")
-    found += linux_required(build, "build") + required_files(publish)
+    found += leg_required(build, "build", "linux") + leg_required(build, "build", "macos")
+    found += required_files(publish, ROLLING_FILES)
+    if not re.search(r"^\s+expect: 3\s*$", publish, re.M):
+        found.append("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)")
     upload = re.search(r"^\s+name: (rolling-.*)$", build, re.M)
     if not upload or "needs.prepare.outputs.short" not in upload.group(1):
         found.append("build: the artifact name is not bound to needs.prepare.outputs.short")

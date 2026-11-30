@@ -20,7 +20,7 @@ GOOD = """jobs:
             runs-on: ubuntu-22.04
             experimental: false
           - name: macos
-            experimental: true
+            experimental: false
     steps:
       - run: |
           tar -tzf "dist/$ASSET" > stage.list
@@ -38,6 +38,10 @@ GOOD = """jobs:
       - run: |
           test -f dist/hub-desktop-windows-x86_64.exe
           test -f dist/hub-desktop-x86_64-unknown-linux-gnu.tar.gz
+          test -f dist/hub-desktop-aarch64-apple-darwin.tar.gz
+      - uses: WKDSteve/appkit/release-kit/publish@x
+        with:
+          expect: 3
 """
 
 
@@ -157,6 +161,19 @@ class CheckRollingRequiredLegs(unittest.TestCase):
         text = GOOD.replace("runs-on: ubuntu-22.04\n            experimental: false",
                             "runs-on: ubuntu-22.04\n            experimental: true")
         self.assertIn("build: the linux leg is not experimental: false", check.problems(text))
+
+    def test_rolling_with_an_experimental_macos_leg(self):
+        text = GOOD.replace("- name: macos\n            experimental: false", "- name: macos\n            experimental: true")
+        self.assertIn("build: the macos leg is not experimental: false", check.problems(text))
+
+    def test_rolling_without_the_macos_file_check(self):
+        text = GOOD.replace("          test -f dist/hub-desktop-aarch64-apple-darwin.tar.gz\n", "")
+        self.assertIn("publish: no test -f requires the macOS file", check.problems(text))
+
+    def test_rolling_that_counts_its_files(self):
+        text = GOOD.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
+        self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
+                      check.problems(text))
 
 
 class CheckMain(unittest.TestCase):

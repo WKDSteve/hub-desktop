@@ -5,7 +5,7 @@
 #
 #   hub-desktop-windows-x86_64.exe                    a double click sets up and starts the hub, and opens the browser
 #   hub-desktop-x86_64-unknown-linux-gnu.tar.gz       the same program for Linux (the archive keeps the executable bit)
-#   hub-desktop-aarch64-apple-darwin.tar.gz           the same program for macOS on Apple silicon (experimental)
+#   hub-desktop-aarch64-apple-darwin.tar.gz           the same program for macOS on Apple silicon
 #   install.ps1, install.sh                           install exactly this build for the current user (release-kit
 #                                                     of appkit, stamped for the channel `latest`; install.sh picks
 #                                                     the archive of its system by the triple in the name)
@@ -14,9 +14,9 @@
 #
 # Windows builds on the self-hosted Windows runner of the maintainer (`runs-on: [self-hosted, windows]`); Linux
 # (ubuntu-22.04, for an older glibc) and macOS (macos-latest, arm64) build on GitHub-hosted throw-away VMs, which
-# cost nothing for a public repository. The macOS leg is experimental (`continue-on-error`): its archive goes up
-# when it is there, but a red macOS build never holds back the others; it becomes a required leg after some green
-# runs. Each Unix leg runs scripts/test-install.sh on the program it built (install.sh and uninstall.sh of this
+# cost nothing for a public repository. All three legs are required: macOS was experimental until it had been green
+# in 10 rolling runs in a row (2026-11-30); it is built and installed by the CI, never started on a real Mac.
+# Each Unix leg runs scripts/test-install.sh on the program it built (install.sh and uninstall.sh of this
 # commit in a throw-away HOME). The release-kit actions run on the Windows runner by Git Bash (appkit v0.23.1 and
 # later). appkit is public and read without credentials.
 #
@@ -87,7 +87,8 @@ jobs:
     if: ${{ needs.prepare.outputs.current == 'true' }}
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 40
-    # A red experimental leg leaves the job green, so publish still runs; its archive is then simply missing.
+    # Every leg is required now (experimental: false); a new leg starts as experimental, whose red build leaves the
+    # job green, and becomes required after 10 green runs in a row.
     continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
@@ -110,7 +111,7 @@ jobs:
             shell: bash --noprofile --norc -e -o pipefail {0}
             program: hub-desktop
             asset: hub-desktop-aarch64-apple-darwin.tar.gz
-            experimental: true
+            experimental: false
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -178,9 +179,8 @@ jobs:
   # move last, so only then does it name this commit.
   publish:
     needs: [prepare, build]
-    # Also when the experimental leg was cancelled (a timeout, a lost hosted runner), which can make the
-    # result of build `cancelled`; a failed required leg makes it `failure` and stops here. The step
-    # "Which files are there" requires the Windows and the Linux file either way.
+    # A failed leg makes the result of build `failure` and stops here; a cancelled one leaves its file missing,
+    # and the step "Which files are there" stops publish then (every leg is required).
     if: ${{ !cancelled() && needs.prepare.outputs.current == 'true' && needs.build.result != 'failure' }}
     runs-on: [self-hosted, windows]
     timeout-minutes: 15
@@ -200,29 +200,21 @@ jobs:
           pattern: rolling-*-${{ needs.prepare.outputs.short }}
           path: dist
           merge-multiple: true
-      # Windows and Linux are required; the archive of the experimental macOS leg goes up when it is there.
-      # A missing macOS file also takes an earlier one off the release (publish removes what is not built).
+      # Windows, Linux and macOS are all required.
       - name: Which files are there
-        id: files
         run: |
           set -eu
           ls -la dist
           test -f dist/hub-desktop-windows-x86_64.exe
           test -f dist/hub-desktop-x86_64-unknown-linux-gnu.tar.gz
-          count=2
-          if [ -f dist/hub-desktop-aarch64-apple-darwin.tar.gz ]; then
-            count=3
-          else
-            echo "::warning::no macOS archive in this run (experimental leg)"
-          fi
-          echo "count=$count" >> "$GITHUB_OUTPUT"
+          test -f dist/hub-desktop-aarch64-apple-darwin.tar.gz
       - uses: WKDSteve/appkit/release-kit/publish@ee62ddf701bde58c6efa43e7d1312913cc5d4af7 # v0.90.1
         with:
           token: ${{ github.token }}
           tag: latest
           sha: ${{ needs.prepare.outputs.sha }}
           files: dist
-          expect: ${{ steps.files.outputs.count }}
+          expect: 3
           app: hub-desktop
           windows-kind: hub
           windows-program: hub-desktop.exe
