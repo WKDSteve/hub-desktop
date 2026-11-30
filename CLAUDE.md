@@ -60,8 +60,9 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `[workspace.dependencies]` von `Cargo.toml` und in `ui/package.json` (`appkit-ui`, `appkit-web`). Eine Änderung dort:
   erst in appkit (CI grün, neues Tag nach dessen `docs/RELEASING.md`), dann hier das Tag heben (`Cargo.toml`,
   `ui/package.json`, später die `uses: WKDSteve/appkit/release-kit/...@<sha>`), `cargo update -p appkit-hub`,
-  `cd ui && pnpm install`, `python tools/check-appkit-pin.py`. `python tools/bump-apps.py` in appkit macht das für die
-  Apps (der Hub gehört dort noch hinein: Task `appkit/tools-bump-apps-py-um-hub-desktop-erweitern`).
+  `cd ui && pnpm install`, `python tools/check-appkit-pin.py`. `python tools/bump-apps.py <tag> --worktree` in appkit macht
+  das für den Hub und die anderen Apps (mit `--apps hub-desktop` nur für ihn; senkt nie einen Pin). Danach hier die
+  Schritte von "Bauen und prüfen" laufen lassen: das Skript prüft nur Pins und das Alter der Crates.
 - Gleichzeitig an appkit und hier arbeiten: `[patch."https://github.com/WKDSteve/appkit"]` in einer **nicht
   eingecheckten** `.cargo/config.toml`; nie einen Pfad in `Cargo.toml` committen. Ein `[patch]` schreibt `Cargo.lock`
   um: danach `git checkout -- Cargo.lock`.
