@@ -124,32 +124,16 @@ jobs:
         run: cargo audit
       - if: ${{ !cancelled() }}
         run: cargo deny check
-      # No crate version younger than a week (a hijacked release is caught within hours, usually). Its publication
-      # dates are kept between runs in the cache of GitHub: a hosted runner starts without them, and crates.io answers one
-      # request a second. The cache is the repository's and its branch's: a branch ci/<name> reads the dates of main but
-      # cannot write them, and nothing in this job builds a crate (no build script runs here).
-      # Not yet appkit ci-kit/lock-age: the kit of v0.88.0 saves the cache after a failed run too, which this job does
-      # not (below); it moves to the kit once a tag carries the fix.
-      - id: lock-age-cache
-        if: ${{ !cancelled() }}
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ runner.temp }}/lock-age-cache.json
-          key: lock-age-${{ hashFiles('Cargo.lock') }}
-          restore-keys: lock-age-
+      # No crate version younger than a week (a hijacked release is caught within hours, usually). appkit
+      # ci-kit/lock-age keeps the publication dates in the cache of GitHub (a hosted runner starts without them, and
+      # crates.io answers one request a second) and saves them only after a check that went through. The cache is the
+      # repository's and its branch's: a branch ci/<name> reads the dates of main but cannot write them, and nothing in
+      # this job builds a crate (no build script runs here).
       - id: lock-age
         if: ${{ !cancelled() }}
-        env:
-          LOCK_AGE_CACHE: ${{ runner.temp }}/lock-age-cache.json
-        run: python3 tools/check-lock-age.py --min-days 7
-      # Saved only after a run that went through: the script keeps the dates it has found even when it stops half way
-      # (crates.io refuses), and a half cache under the key of Cargo.lock would be a hit for every later run, which then
-      # asks again for the missing ones and never saves them.
-      - if: ${{ !cancelled() && steps.lock-age.outcome == 'success' && steps.lock-age-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: WKDSteve/appkit/ci-kit/lock-age@ee62ddf701bde58c6efa43e7d1312913cc5d4af7 # v0.90.1
         with:
-          path: ${{ runner.temp }}/lock-age-cache.json
-          key: lock-age-${{ hashFiles('Cargo.lock') }}
+          min-days: "7"
       # appkit is the one git source: the commit Cargo.lock pins must be the one its tag names now.
       - if: ${{ !cancelled() }}
         run: python3 tools/check-appkit-pin.py
