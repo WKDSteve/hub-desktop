@@ -89,6 +89,9 @@ RELEASE = """jobs:
           - name: linux
             triple: x86_64-unknown-linux-gnu
             experimental: false
+          - name: macos
+            triple: aarch64-apple-darwin
+            experimental: false
     steps:
       - run: |
           tar -tzf "dist/$name" > stage.list
@@ -100,7 +103,10 @@ RELEASE = """jobs:
       - run: |
           test -f "dist/hub-desktop-${VERSION}-x86_64-pc-windows-msvc.zip" || exit 1
           test -f "dist/hub-desktop-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || exit 1
-          gh release delete-asset "$GITHUB_REF_NAME" "$mac" --yes || true
+          test -f "dist/hub-desktop-${VERSION}-aarch64-apple-darwin.tar.gz" || exit 1
+      - uses: WKDSteve/appkit/release-kit/publish@x
+        with:
+          expect: 3
 """
 
 
@@ -147,9 +153,19 @@ class CheckReleaseWorkflow(unittest.TestCase):
                                "triple: x86_64-unknown-linux-gnu\n            experimental: true")
         self.assertIn("build-unix: the linux leg is not experimental: false", check.release_problems(text))
 
-    def test_release_keeping_a_stale_macos_file(self):
-        text = RELEASE.replace('          gh release delete-asset "$GITHUB_REF_NAME" "$mac" --yes || true\n', "")
-        self.assertTrue(any("delete-asset" in p for p in check.release_problems(text)))
+    def test_release_with_an_experimental_macos_leg(self):
+        text = RELEASE.replace("triple: aarch64-apple-darwin\n            experimental: false",
+                               "triple: aarch64-apple-darwin\n            experimental: true")
+        self.assertIn("build-unix: the macos leg is not experimental: false", check.release_problems(text))
+
+    def test_release_without_the_macos_file_check(self):
+        text = RELEASE.replace('          test -f "dist/hub-desktop-${VERSION}-aarch64-apple-darwin.tar.gz" || exit 1\n', "")
+        self.assertIn("publish: no test -f requires the macOS file", check.release_problems(text))
+
+    def test_release_that_counts_its_files(self):
+        text = RELEASE.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
+        self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
+                      check.release_problems(text))
 
 
 class CheckRollingRequiredLegs(unittest.TestCase):

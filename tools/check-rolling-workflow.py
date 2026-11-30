@@ -13,15 +13,16 @@ cannot be run locally:
   * an archive listing is never piped into `grep -q`: GNU tar dies of SIGPIPE when a line follows
     the match, and pipefail turns that into a red Linux leg (the first run failed so).
 
-In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows and the
-Linux file with `test -f` before it counts, and the Linux leg is `experimental: false`. The rolling build also
-requires the macOS file, its macOS leg is `experimental: false`, and publish expects exactly 3 files.
+In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows, the Linux
+and the macOS file with `test -f` before it counts, the Linux and the macOS leg are `experimental: false`, and
+publish expects exactly 3 files.
 
 The release (.github/workflows/release.yml) builds the Unix legs in a job of its own, build-unix: its publish
 holds `!cancelled()`, `needs.check.result == 'success'`, `needs.build.result == 'success'` and
-`needs.build-unix.result != 'failure'` (no `always()`), takes a macOS file of an earlier cut off the draft
-(`delete-asset`; publish removes nothing from a release), and the grep -q rule holds there too. A release builds
-the commit of its tag, so its artifacts need no commit in their names.
+`needs.build-unix.result != 'failure'` (no `always()`), and the grep -q rule holds there too. A release builds
+the commit of its tag, so its artifacts need no commit in their names. (While macOS was experimental, a draft cut
+again over a red macOS build had to take the macOS file of the earlier cut off with `delete-asset`; a required
+macOS leg stops the cut instead.)
 
     python tools/check-rolling-workflow.py [PATH ...]
 
@@ -65,7 +66,7 @@ def publish_guard(publish: str, unix_job: str, also_success: tuple[str, ...] = (
 
 
 WINDOWS_LINUX = (("Windows", "windows"), ("Linux", "x86_64-unknown-linux-gnu"))
-# The rolling build: macOS is a required leg too since it was green in 10 runs in a row (2026-11-30).
+# Rolling build and release: macOS is a required leg too since it was green in 10 runs in a row (2026-11-30).
 ROLLING_FILES = WINDOWS_LINUX + (("macOS", "aarch64-apple-darwin"),)
 
 
@@ -107,11 +108,17 @@ def release_problems(text: str) -> list[str]:
     if not build_unix:
         found.append("no build-unix job")
     else:
-        found += linux_required(build_unix, "build-unix")
-    found += required_files(publish)
-    if "delete-asset" not in publish:
-        found.append("publish: a macOS file of an earlier cut is not taken off the draft (delete-asset)")
+        found += all_legs_required(build_unix, "build-unix", publish)
     return found + piped_listings(text)
+
+
+def all_legs_required(build: str, job_name: str, publish: str) -> list[str]:
+    """Linux and macOS are no experimental legs, publish requires all three files and expects exactly 3."""
+    found = leg_required(build, job_name, "linux") + leg_required(build, job_name, "macos")
+    found += required_files(publish, ROLLING_FILES)
+    if not re.search(r"^\s+expect: 3\s*$", publish, re.M):
+        found.append("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)")
+    return found
 
 
 def problems(text: str) -> list[str]:
@@ -120,10 +127,7 @@ def problems(text: str) -> list[str]:
         return ["no publish job"]
     found = publish_guard(publish, "build")
     build = job(text, "build")
-    found += leg_required(build, "build", "linux") + leg_required(build, "build", "macos")
-    found += required_files(publish, ROLLING_FILES)
-    if not re.search(r"^\s+expect: 3\s*$", publish, re.M):
-        found.append("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)")
+    found += all_legs_required(build, "build", publish)
     upload = re.search(r"^\s+name: (rolling-.*)$", build, re.M)
     if not upload or "needs.prepare.outputs.short" not in upload.group(1):
         found.append("build: the artifact name is not bound to needs.prepare.outputs.short")

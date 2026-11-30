@@ -39,8 +39,8 @@ For the current user, without root; the script takes the archive of your system,
 curl -fsSL https://github.com/WKDSteve/hub-desktop/releases/download/{tag}/install.sh | sh
 ```
 
-`uninstall.sh` of this release removes it again. The macOS build (Apple silicon) is experimental: built,
-installed and uninstalled by the CI, not started on a real Mac; when its build failed, this release has no macOS file.
+`uninstall.sh` of this release removes it again. The macOS build (Apple silicon) is built,
+installed and uninstalled by the CI, not started on a real Mac.
 
 ## Files
 
@@ -48,7 +48,7 @@ installed and uninstalled by the CI, not started on a real Mac; when its build f
 | ------ | ------- |
 | Windows (x86-64) | `hub-desktop-<version>-x86_64-pc-windows-msvc.zip` |
 | Linux (x86-64) | `hub-desktop-<version>-x86_64-unknown-linux-gnu.tar.gz` |
-| macOS (Apple silicon, experimental) | `hub-desktop-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS (Apple silicon) | `hub-desktop-<version>-aarch64-apple-darwin.tar.gz` |
 
 `SHA256SUMS` lists the checksum of every file (archive and scripts):
 

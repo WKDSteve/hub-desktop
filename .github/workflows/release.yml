@@ -5,7 +5,7 @@
 # What it makes (the Tauri shell comes with M7):
 #   hub-desktop-X.Y.Z-x86_64-pc-windows-msvc.zip      the program for Windows
 #   hub-desktop-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz the program for Linux (x86-64)
-#   hub-desktop-X.Y.Z-aarch64-apple-darwin.tar.gz     the program for macOS on Apple silicon (experimental)
+#   hub-desktop-X.Y.Z-aarch64-apple-darwin.tar.gz     the program for macOS on Apple silicon
 #   install.ps1, install.sh                          install exactly this release for the current user
 #                                                    (release-kit of appkit, stamped for this tag)
 #   uninstall.ps1, uninstall.sh                      the scripts of scripts/ at this tag
@@ -13,9 +13,8 @@
 #
 # Windows builds on the self-hosted Windows runner of the maintainer (`runs-on: [self-hosted, windows]`); Linux
 # (ubuntu-22.04) and macOS (macos-latest, arm64) build on GitHub-hosted throw-away VMs in the job build-unix, the same
-# way as the rolling build. The macOS leg is experimental: the draft gets its archive when it is there, and a red
-# macOS build never holds back the others; a draft cut again over a red macOS build loses the macOS file of the
-# earlier cut (publish removes stale files only on the rolling build, so the step "Which files are there" does it).
+# way as the rolling build. All three legs are required, macOS since it had been green in 22 rolling runs in a row
+# (2026-11-30); it is built and installed by the CI, never started on a real Mac.
 # The release-kit actions run on the Windows runner by Git Bash (appkit v0.23.1 and later). appkit is public and
 # read without credentials.
 #
@@ -165,7 +164,8 @@ jobs:
     needs: check
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 40
-    # A red experimental leg leaves the job green, so publish still runs; its archive is then simply missing.
+    # Every leg is required now (experimental: false); a new leg starts as experimental, whose red build leaves the
+    # job green, and becomes required after 10 green rolling runs in a row.
     continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
@@ -178,7 +178,7 @@ jobs:
           - name: macos
             runs-on: macos-latest
             triple: aarch64-apple-darwin
-            experimental: true
+            experimental: false
     defaults:
       run:
         shell: bash --noprofile --norc -e -o pipefail {0}
@@ -234,8 +234,8 @@ jobs:
   # the uninstall scripts and the checksums of all of them.
   publish:
     needs: [check, build, build-unix]
-    # Also when the experimental macOS leg was cancelled (a timeout makes the matrix result `cancelled`); a failed
-    # Windows build or a failed required Unix leg stops here. "Which files are there" requires Windows and Linux.
+    # A failed Windows build or a failed Unix leg stops here; a cancelled leg leaves its file missing, and "Which files
+    # are there" stops publish then (Windows, Linux and macOS are all required).
     if: ${{ !cancelled() && needs.check.result == 'success' && needs.build.result == 'success' && needs.build-unix.result != 'failure' }}
     runs-on: [self-hosted, windows]
     timeout-minutes: 15
@@ -254,38 +254,23 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
-      # Windows and Linux are required; the archive of the experimental macOS leg goes up when it is there. publish
-      # removes nothing from a release draft, so a draft cut again over a red macOS build would keep the macOS file
-      # of the earlier cut, which the new SHA256SUMS does not list: that file is taken off the draft here.
+      # Windows, Linux and macOS are all required (a draft is never cut without one of them, so no file of an earlier
+      # cut is left over).
       - name: Which files are there
-        id: files
         env:
           VERSION: ${{ needs.check.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           ls -la dist
           test -f "dist/hub-desktop-${VERSION}-x86_64-pc-windows-msvc.zip" || { echo "::error::no Windows archive"; exit 1; }
           test -f "dist/hub-desktop-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || { echo "::error::no Linux archive"; exit 1; }
-          mac="hub-desktop-${VERSION}-aarch64-apple-darwin.tar.gz"
-          count=2
-          if [ -f "dist/$mac" ]; then
-            count=3
-          else
-            echo "::warning::no macOS archive in this run (experimental leg)"
-            draft="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
-            if [ "$draft" = "true" ]; then
-              gh release delete-asset "$GITHUB_REF_NAME" "$mac" --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null &&
-                echo "took the macOS archive of an earlier cut off the draft" || true
-            fi
-          fi
-          echo "count=$count" >> "$GITHUB_OUTPUT"
+          test -f "dist/hub-desktop-${VERSION}-aarch64-apple-darwin.tar.gz" || { echo "::error::no macOS archive"; exit 1; }
       - uses: WKDSteve/appkit/release-kit/publish@ee62ddf701bde58c6efa43e7d1312913cc5d4af7 # v0.90.1
         with:
           token: ${{ github.token }}
           tag: ${{ github.ref_name }}
           files: dist
-          expect: ${{ steps.files.outputs.count }}
+          expect: 3
           app: hub-desktop
           windows-kind: hub
           windows-program: hub-desktop.exe
