@@ -226,6 +226,10 @@ jobs:
       # console program, so only a release test run proves the attribute.
       - name: The release build is a window program
         run: cargo test --release --locked -p hub-desktop --test window_program
+      # The build id of build-install.ps1 under Windows PowerShell 5.1, the shell that throws on git's stderr; the job
+      # hygiene runs on Linux and skips these tests.
+      - name: The build id of build-install.ps1 under Windows PowerShell
+        run: python -m unittest tools.test_build_id -v
       # No test left anything in the temp dir of this job (a test makes its folder with `Scratch`, which removes it
       # also after a failure). Strict: whatever name a test gave its folder counts.
       - name: The tests left nothing in the temp dir
