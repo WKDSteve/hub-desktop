@@ -1,0 +1,56 @@
+-- The section Testing on a machine of the run (.testing.lua, app "hub-export": config.json names a testing export of
+-- four repositories, tools/sheet-machine.mjs): a light per repository, red first, each said in words, and the red
+-- cases of the red one by file and line, as text.
+--   testing sheets step testing-monitor --headed
+return {
+  id = "hub-desktop.testing-monitor",
+  feature = "hub-desktop.testing-monitor",
+  title = "hub-desktop: the section Testing shows a light per repository and the red cases of a red run",
+  task = "testing.nvim/feature-blaetter-fuer-die-luecken-der-app-kataloge-pult-stre",
+  engine = "browser",
+  app = "hub-export",
+  sizes = { { cols = 1000, rows = 800 } },
+  steps = {
+    { scheme = "light" },
+    { open = "${link}", note = "the pairing link the hub printed" },
+    {
+      wait = "document.querySelector('[data-tile=\"tasks\"]') !== null",
+      timeout = 10000,
+      note = "paired: the tiles are there",
+    },
+    {
+      expect = "(localStorage.setItem('hub-desktop.lang', 'en'), setTimeout(() => location.reload(), 0), true)",
+      note = "the page in English, whatever the language of the browser",
+    },
+    {
+      wait = "document.documentElement.lang === 'en' && document.querySelector('[data-tile=\"tasks\"]') !== null",
+      timeout = 10000,
+      note = "reloaded in English",
+    },
+    { click = { role = "tab", name = "Testing" }, note = "the tab Testing" },
+    { wait = "document.querySelectorAll('[data-repo]').length === 4", timeout = 5000, note = "four repositories" },
+    {
+      expect = "[...document.querySelectorAll('[data-repo]')].map((e) => e.dataset.repo).join()"
+        .. " === 'alpha.nvim,gamma.nvim,beta.nvim,delta.nvim'",
+      note = "red first, then amber, green and unknown",
+    },
+    {
+      expect = "[...document.querySelectorAll('[data-repo]')].map((e) => e.dataset.light).join()"
+        .. " === 'red,amber,green,unknown'",
+      note = "each with its light",
+    },
+    {
+      expect = "document.querySelector('[data-repo=\"alpha.nvim\"]').textContent.includes('local red (3 failing)')",
+      note = "the light is said in words, not only a colour",
+    },
+    { shot = "monitor" },
+    { click = { role = "button", name = "Red cases" }, note = "the red cases of alpha.nvim" },
+    {
+      wait = "document.body.innerText.includes('TESTS/a_spec.lua')"
+        .. " && document.body.innerText.includes('TESTS/z_spec.lua')",
+      timeout = 5000,
+      note = "its red cases, by file",
+    },
+    { shot = "red-cases" },
+  },
+}

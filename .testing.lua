@@ -31,6 +31,57 @@ local stage = table.concat({
   "        print(f'{src} -> {dst}')",
 }, "\n")
 
+---The real binary against a machine of the run, as ui/e2e/fixture.ts makes it (the apps hub, hub-machine, hub-overlay,
+---hub-export): every folder it looks at is in the run's folder, so it finds no app, no vault and no settings of the
+---person but what `prepare` writes there, and NVIM_MACHINE_ROLE=workstation keeps it from installing releases. Both
+---ports are 0, a free one for each run: with fixed ports the hub of the sheet before may still answer on them while
+---the next one starts, which then ends ("already running"). The sheets open the link the hub prints, which names its
+---port. HUB_DESKTOP_NO_LAUNCH prints the pairing link instead of opening a browser. The binary embeds ui/dist, so the
+---build makes the interface first (a build without it embeds a placeholder).
+---@param prepare string[]|nil what `prepare` writes into the run's folder (tools/sheet-machine.mjs)
+---@return table
+local function hub(prepare)
+  local build = {
+    { "pnpm", "--dir", "ui", "build" },
+    { "cargo", "build", "-p", "hub-desktop", "--locked" },
+  }
+  if prepare then
+    -- the fake program of crates/fake-app that sheet-machine.mjs puts where the hub looks for each app
+    build[2] = { "cargo", "build", "-p", "hub-desktop", "-p", "fake-app", "--locked" }
+  end
+  return {
+    build = build,
+    prepare = prepare,
+    run = { "target/debug/hub-desktop" .. exe },
+    env = {
+      HUB_DESKTOP_CONFIG_DIR = "${temp}/cfg-hub",
+      HUB_DESKTOP_PORT = "0",
+      HUB_DESKTOP_WEB_PORT = "0",
+      HUB_DESKTOP_NO_LAUNCH = "1",
+      HUB_DESKTOP_BROWSER_LOG = "${temp}/browser.log",
+      TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg-tasks",
+      RULES_DESKTOP_CONFIG_DIR = "${temp}/cfg-rules",
+      TESTING_DESKTOP_CONFIG_DIR = "${temp}/cfg-testing",
+      TASKS_VAULT = "${temp}/vault",
+      LOCALAPPDATA = "${temp}/Local",
+      APPDATA = "${temp}/Roaming",
+      PROGRAMFILES = "${temp}/Program Files",
+      USERPROFILE = "${temp}/Home",
+      HOME = "${temp}/Home",
+      REPOS_DIR = "${temp}/Repos",
+      NVIM_MACHINE_ROLE = "workstation",
+    },
+    ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
+  }
+end
+
+---tools/sheet-machine.mjs on the run's folder, with these options.
+---@param ... string
+---@return string[]
+local function machine(...)
+  return { "node", "tools/sheet-machine.mjs", "${temp}", ... }
+end
+
 return {
   ci = {
     default = "full",
@@ -85,38 +136,22 @@ return {
     -- the Chrome of the machine, as the e2e tests; playwright-core comes at the version of ui/pnpm-lock.yaml
     browser = { playwright_dir = "ui", channel = "chrome" },
     apps = {
-      -- The real binary against a machine of the run, as ui/e2e/fixture.ts makes it: every folder it looks at is in
-      -- the run's folder, so it finds no app, no vault and no settings of the person, and NVIM_MACHINE_ROLE=workstation
-      -- keeps it from installing releases. Both ports are 0, a free one for each run: with fixed ports the hub of the
-      -- sheet before may still answer on them while the next one starts, which then ends ("already running"). The
-      -- sheets open the link the hub prints, which names its port. HUB_DESKTOP_NO_LAUNCH prints the pairing link
-      -- instead of opening a browser.
-      -- The binary embeds ui/dist, so the build makes the interface first (a build without it embeds a placeholder).
-      ["hub"] = {
-        build = {
-          { "pnpm", "--dir", "ui", "build" },
-          { "cargo", "build", "-p", "hub-desktop", "--locked" },
-        },
-        run = { "target/debug/hub-desktop.exe" },
-        env = {
-          HUB_DESKTOP_CONFIG_DIR = "${temp}/cfg-hub",
-          HUB_DESKTOP_PORT = "0",
-          HUB_DESKTOP_WEB_PORT = "0",
-          HUB_DESKTOP_NO_LAUNCH = "1",
-          HUB_DESKTOP_BROWSER_LOG = "${temp}/browser.log",
-          TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg-tasks",
-          RULES_DESKTOP_CONFIG_DIR = "${temp}/cfg-rules",
-          TESTING_DESKTOP_CONFIG_DIR = "${temp}/cfg-testing",
-          TASKS_VAULT = "${temp}/vault",
-          LOCALAPPDATA = "${temp}/Local",
-          APPDATA = "${temp}/Roaming",
-          PROGRAMFILES = "${temp}/Program Files",
-          USERPROFILE = "${temp}/Home",
-          HOME = "${temp}/Home",
-          REPOS_DIR = "${temp}/Repos",
-          NVIM_MACHINE_ROLE = "workstation",
-        },
-        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
+      -- An empty machine: no app is installed (see `hub` above).
+      ["hub"] = hub(),
+      -- tasks, rules and docmap installed as the fake program of crates/fake-app (tiles).
+      ["hub-machine"] = hub(machine()),
+      -- The same with a catalog-overlay.json that hides docmap and streamtap and puts rules first (overlay).
+      ["hub-overlay"] = hub(
+        machine("--overlay", '{"schema":"hub-catalog/1","hidden":["docmap","streamtap"],"order":["rules","tasks"]}')
+      ),
+      -- The same with a testing export of four repositories that config.json names (testing-monitor).
+      ["hub-export"] = hub(machine("--testing-export")),
+      -- hub.html of the web variant from disk, next to the page of a neighbour (tools/sheet-web-hub.mjs): no hub, no
+      -- server (web-hub).
+      ["web-hub"] = {
+        build = { "pnpm", "--dir", "ui", "web:build" },
+        run = { "node", "tools/sheet-web-hub.mjs", "${temp}" },
+        ready = { stdout = "^file:", as = "link" },
       },
       -- The release build (a window program) started the way a link starts it (testing.nvim `start = "link"`: no
       -- standard handles, no console of a parent), against a config.json it cannot use in a folder of the run. The hub
