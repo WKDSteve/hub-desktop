@@ -98,7 +98,7 @@ return {
         "web-test",
       },
       full = { "quick", "ui-build", "clippy", "rust-test" },
-      browser = { "ui-install", "ui-build", "build", "stage", "e2e", "web-build", "web-e2e" },
+      browser = { "ui-install", "ui-build", "build", "stage", "e2e", "web-build", "web-e2e", "sheets" },
     },
     steps = {
       fmt = { run = { "cargo", "fmt", "--all", "--check" } },
@@ -130,6 +130,9 @@ return {
       e2e = { run = { pnpm, "--dir", "ui", "e2e" }, timeout = "30m" },
       ["web-build"] = { run = { pnpm, "--dir", "ui", "web:build" }, timeout = "10m" },
       ["web-e2e"] = { run = { pnpm, "--dir", "ui", "web:e2e" }, timeout = "30m" },
+      -- the test sheets of the browser engine, as the job browser runs them: link-start-error (a desktop sheet, a
+      -- window started as a link starts it) stays out
+      sheets = { preset = "sheets", args = { "--all", "--engine", "browser", "--strict" } },
     },
   },
   sheets = {
