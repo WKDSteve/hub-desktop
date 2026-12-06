@@ -10,10 +10,26 @@
 -- e2e tests of the hub and of the web page (Playwright, the Chrome of the machine): not in `full`; run it by name
 -- (`--profile=browser`). A worktree has no `target/` and no `node_modules`: start the run with CARGO_TARGET_DIR set to
 -- the target of the main checkout (cargo locks it), pnpm links from its store. cargo and node live on Windows, not in
--- WSL2: start a quick run with `--no-wsl`.
+-- WSL2: start a quick run with `--no-wsl`. ui/e2e/fixture.ts starts target/debug/hub-desktop and fake-app of the tree:
+-- `stage` copies them there from CARGO_TARGET_DIR (two programs, not a second build of the workspace).
 
 -- On Windows pnpm is a shell script libuv cannot spawn, so the step starts the pnpm.cmd shim; elsewhere it is `pnpm`.
-local pnpm = package.config:sub(1, 1) == "\\" and "pnpm.cmd" or "pnpm"
+local windows = package.config:sub(1, 1) == "\\"
+local pnpm = windows and "pnpm.cmd" or "pnpm"
+local exe = windows and ".exe" or ""
+
+-- the programs named after the code, from CARGO_TARGET_DIR/debug to target/debug of the tree; without the variable
+-- cargo built into target/ already
+local stage = table.concat({
+  "import os, pathlib, shutil, sys",
+  "built = os.environ.get('CARGO_TARGET_DIR')",
+  "for name in sys.argv[1:] if built else []:",
+  "    src, dst = pathlib.Path(built, 'debug', name), pathlib.Path('target', 'debug', name)",
+  "    if src.resolve() != dst.resolve():",
+  "        dst.parent.mkdir(parents=True, exist_ok=True)",
+  "        shutil.copy2(src, dst)",
+  "        print(f'{src} -> {dst}')",
+}, "\n")
 
 return {
   ci = {
@@ -31,7 +47,7 @@ return {
         "web-test",
       },
       full = { "quick", "ui-build", "clippy", "rust-test" },
-      browser = { "ui-install", "ui-build", "build", "e2e", "web-build", "web-e2e" },
+      browser = { "ui-install", "ui-build", "build", "stage", "e2e", "web-build", "web-e2e" },
     },
     steps = {
       fmt = { run = { "cargo", "fmt", "--all", "--check" } },
@@ -59,6 +75,7 @@ return {
       },
       ["rust-test"] = { run = { "cargo", "test", "--workspace", "--locked" }, timeout = "40m" },
       build = { run = { "cargo", "build", "--workspace", "--locked" }, timeout = "30m" },
+      stage = { run = { "python", "-c", stage, "hub-desktop" .. exe, "fake-app" .. exe }, timeout = "2m" },
       e2e = { run = { pnpm, "--dir", "ui", "e2e" }, timeout = "30m" },
       ["web-build"] = { run = { pnpm, "--dir", "ui", "web:build" }, timeout = "10m" },
       ["web-e2e"] = { run = { pnpm, "--dir", "ui", "web:e2e" }, timeout = "30m" },
