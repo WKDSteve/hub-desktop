@@ -27,7 +27,7 @@ return {
       timeout = 10000,
       note = "reloaded in English",
     },
-    { click = { role = "tab", name = "Testing" }, note = "the tab Testing" },
+    { click = 'role=tab[name="Testing"]', note = "the tab Testing" },
     { wait = "document.querySelectorAll('[data-repo]').length === 4", timeout = 5000, note = "four repositories" },
     {
       expect = "[...document.querySelectorAll('[data-repo]')].map((e) => e.dataset.repo).join()"
@@ -44,7 +44,7 @@ return {
       note = "the light is said in words, not only a colour",
     },
     { shot = "monitor" },
-    { click = { role = "button", name = "Red cases" }, note = "the red cases of alpha.nvim" },
+    { click = 'role=button[name="Red cases"]', note = "the red cases of alpha.nvim" },
     {
       wait = "document.body.innerText.includes('TESTS/a_spec.lua')"
         .. " && document.body.innerText.includes('TESTS/z_spec.lua')",

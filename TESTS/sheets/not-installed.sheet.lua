@@ -26,7 +26,10 @@ return {
       timeout = 10000,
       note = "reloaded in English",
     },
-    { wait = { text = "No app is installed on this machine yet." }, note = "the empty area says so in words" },
+    {
+      wait = "document.body.innerText.includes('No app is installed on this machine yet.')",
+      note = "the empty area says so in words",
+    },
     {
       expect = "(() => { const r = [...document.querySelectorAll('section')]"
         .. ".find((s) => s.querySelector('h2')?.textContent.trim() === 'Install or download');"
