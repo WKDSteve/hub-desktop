@@ -13,21 +13,28 @@ opens it as a native app or as a web app with a single click.
 
 ## Install (Windows)
 
-In your own PowerShell (not elevated; no administrator rights, no SmartScreen stop):
+For one user, without administrator rights, in your own PowerShell (not elevated). Download, check, install; nothing
+runs a script from the internet:
 
-```
-& ([scriptblock]::Create((irm https://github.com/WKDSteve/hub-desktop/releases/download/latest/install.ps1))) -InstallArgs '--shortcut'
-```
+1. Download the program and `SHA256SUMS` in the browser: on the
+   [rolling build](https://github.com/WKDSteve/hub-desktop/releases/tag/latest) `hub-desktop-windows-x86_64.exe`, in a
+   [release](https://github.com/WKDSteve/hub-desktop/releases) `hub-desktop-<version>-x86_64-pc-windows-msvc.zip`
+   (the browser marks both as coming from the internet, so Windows checks them as any download).
+2. Check it in the download folder (`$f` is the file you downloaded; a wrong or missing checksum says WRONG):
 
-Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
+   ```powershell
+   $f = 'hub-desktop-windows-x86_64.exe'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
 
-Every file of a release and of the rolling build is attested by the workflow that built it. With the GitHub CLI
-installed, the install script checks that itself; by hand:
-`gh attestation verify <file> -R WKDSteve/hub-desktop --signer-workflow WKDSteve/hub-desktop/.github/workflows/rolling.yml`
+3. Install it from there: `& .\hub-desktop-windows-x86_64.exe install --shortcut` (a release: unpack the zip in the
+   Explorer, then `& .\hub-desktop.exe install --shortcut`).
+
+Every file of a release and of the rolling build is attested by the workflow that built it. With the GitHub CLI, check
+that too: `gh attestation verify <file> -R WKDSteve/hub-desktop --signer-workflow WKDSteve/hub-desktop/.github/workflows/rolling.yml`
 (`release.yml` for a release).
 
 This puts a link **hub-desktop** in the Start menu (one click starts the hub and opens its page) and, with
-`-InstallArgs '--shortcut'`, on the desktop too; the desktop link can be added later with `hub-desktop install --shortcut`. `hub-desktop install` ends with the whole call that starts the hub (`start it: "...\bin\hub-desktop.exe" start --open`) and says whether that folder is on `PATH` (install does not add it there). `hub-desktop uninstall` and `uninstall.ps1` take the links away again. The hub
+`--shortcut`, on the desktop too; the desktop link can be added later with `hub-desktop install --shortcut`. `hub-desktop install` ends with the whole call that starts the hub (`start it: "...\bin\hub-desktop.exe" start --open`) and says whether that folder is on `PATH` (install does not add it there). `hub-desktop uninstall` and `uninstall.ps1` take the links away again. The hub
 needs none of the other apps to run.
 
 ## Install (Linux, macOS)
@@ -111,7 +118,7 @@ it gets its own entry. Switched off, it leaves both.
 
 ## In the terminal
 
-`install` (every way: the install line, `scripts\build-install.ps1`, a double click) makes `hub-desktop` a command
+`install` (every way: the downloaded program, `scripts\build-install.ps1`, a double click) makes `hub-desktop` a command
 in every new terminal (PowerShell, cmd, Git Bash): a starter in `%LOCALAPPDATA%\appkit-family\bin`, which goes on the
 PATH of your user once; `uninstall` takes it away. It makes the commands of the **other apps that are installed
 here** too (`tasks-desktop`, `rules-desktop`, `testing-desktop`, `docmap-desktop`, `ai-desktop`; the last never on the
