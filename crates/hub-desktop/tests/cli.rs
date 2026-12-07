@@ -725,3 +725,46 @@ fn a_hub_that_ends_leaves_the_files_of_a_next_hub() {
         "5ecre7"
     );
 }
+
+/// A next hub writes its `control.secret` before its `hub.json`. When the ending hub cleans up in between, `hub.json`
+/// still names the ending hub: its record goes, but the next hub's secret stays (appkit `remove_own_with_secret`).
+/// Before, the ending hub removed whatever secret was there, and the next hub could not be stopped or paired.
+#[test]
+fn a_hub_that_ends_leaves_a_secret_that_a_next_hub_wrote_before_its_record() {
+    let scratch = Scratch::new("hub-cli-secret-first");
+    let config = scratch.path();
+    let port = free_port();
+    let mut hub = start_by_click(config, port);
+    let secret = std::fs::read_to_string(config.join("control.secret"))
+        .unwrap()
+        .trim()
+        .to_owned();
+    // Only the next hub's secret; its record is not written yet.
+    std::fs::write(config.join("control.secret"), "5ecre7").unwrap();
+
+    let auth = format!("Bearer {secret}");
+    let reply = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(appkit_hub::client::request(
+            port,
+            "POST",
+            appkit_hub::guard::CONTROL_STOP_PATH,
+            &[
+                ("Authorization", auth.as_str()),
+                ("Content-Type", "application/json"),
+            ],
+            "{}",
+        ))
+        .unwrap();
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    wait_for("the hub to end", || hub.child.try_wait().unwrap().is_some());
+
+    assert!(
+        !config.join("hub.json").exists(),
+        "the ending hub's record stays"
+    );
+    assert_eq!(
+        std::fs::read_to_string(config.join("control.secret")).unwrap(),
+        "5ecre7"
+    );
+}
