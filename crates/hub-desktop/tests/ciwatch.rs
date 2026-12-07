@@ -641,25 +641,47 @@ fn the_programs_come_from_the_path_and_repos_dir_only() {
     );
 }
 
+/// Waits until `check` holds, at most `limit`: the tests wait for a state, never for a fixed time, so a machine
+/// under load (a full `cargo test --workspace`) makes them slower, not red.
+async fn wait_until(what: &str, limit: Duration, check: impl Fn() -> bool) {
+    let end = std::time::Instant::now() + limit;
+    while !check() {
+        assert!(
+            std::time::Instant::now() < end,
+            "timed out waiting for {what}"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_watcher_runs_a_round_after_the_first_wait_and_again_every_time_until_it_is_ended() {
     let place = place();
     let fake = std::sync::Arc::new(Fake::new(world(&[], "success")));
     let watcher = std::sync::Arc::new(ciwatch::Watcher::default());
     assert!(watcher.last().is_none(), "no round before the first wait");
+    let started = std::time::Instant::now();
+    let first = Duration::from_millis(300);
     let task = tokio::spawn(ciwatch::watch(
         std::sync::Arc::clone(&watcher),
         std::sync::Arc::clone(&fake) as std::sync::Arc<dyn Ask>,
         place.programs.clone(),
         std::sync::Arc::new(ciwatch::Schedule::default),
-        Duration::from_millis(30),
+        first,
         Duration::from_millis(5),
         // Five minutes of this kind are 30 ms.
         Duration::from_millis(6),
     ));
     tokio::time::sleep(Duration::from_millis(10)).await;
-    assert!(fake.calls().is_empty(), "the first round waits");
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // The calls first, the clock after them: a round seen here started before the clock was read, so a look that
+    // comes after the first wait under load says nothing, and one before it finds no call.
+    let called = !fake.calls().is_empty();
+    let looked = started.elapsed();
+    assert!(!called || looked >= first, "the first round waits");
+    wait_until("two rounds", Duration::from_secs(10), || {
+        fake.calls().len() >= 2
+    })
+    .await;
     task.abort();
     // A round on the blocking pool at that moment runs to its end (the hub's end ends its programs); after it, none.
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -681,10 +703,13 @@ async fn the_watcher_follows_its_settings_without_a_new_start() {
     let place = place();
     let fake = std::sync::Arc::new(Fake::new(world(&[], "success")));
     let watcher = std::sync::Arc::new(ciwatch::Watcher::default());
-    // A minute of this test is 10 ms: 60 of them are 600 ms, 1 is 10 ms.
+    // A minute of this test is 10 ms: 1 of them is 10 ms. The interval before the switch is far longer than the
+    // test waits (6000 of them, 60 s): every round after the first comes from the new interval, however slow the
+    // machine is.
+    let old = Duration::from_secs(60);
     let held = std::sync::Arc::new(std::sync::Mutex::new(Schedule {
         on: true,
-        interval_min: 60,
+        interval_min: 6000,
     }));
     let read = std::sync::Arc::clone(&held);
     let task = tokio::spawn(ciwatch::watch(
@@ -708,16 +733,16 @@ async fn the_watcher_follows_its_settings_without_a_new_start() {
         }
     };
     wait_for("the first round", &|| rounds() == 1);
+    let first = std::time::Instant::now();
     tokio::time::sleep(Duration::from_millis(150)).await;
-    assert_eq!(rounds(), 1, "60 minutes have not passed");
+    assert_eq!(rounds(), 1, "the long interval has not passed");
 
     held.lock().unwrap().interval_min = 1;
-    // A round every 10 ms (and a look every 5): many in 300 ms, where the old interval would give none.
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    // A round every 10 ms (and a look every 5): four of them long before the old interval would give its second.
+    wait_for("four rounds with the shorter interval", &|| rounds() >= 4);
     assert!(
-        rounds() >= 4,
-        "{} rounds with the shorter interval",
-        rounds()
+        first.elapsed() < old,
+        "the rounds came only after the old interval"
     );
 
     held.lock().unwrap().on = false;
