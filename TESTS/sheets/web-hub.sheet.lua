@@ -20,11 +20,14 @@ return {
       note = "the apps are listed",
     },
     {
-      expect = "(localStorage.setItem('hub-desktop.lang', 'en'), setTimeout(() => location.reload(), 0), true)",
+      -- The mark stays on the old page only: the wait below holds on the new one, never before the timer reloads.
+      expect = "(localStorage.setItem('hub-desktop.lang', 'en'), window.__beforeReload = true, "
+        .. "setTimeout(() => location.reload(), 0), true)",
       note = "the page in English, whatever the language of the browser",
     },
     {
-      wait = "document.documentElement.lang === 'en' && document.querySelector('[data-tile=\"tasks\"]') !== null",
+      wait = "window.__beforeReload === undefined && document.documentElement.lang === 'en' "
+        .. "&& document.querySelector('[data-tile=\"tasks\"]') !== null",
       timeout = 10000,
       note = "reloaded in English",
     },
