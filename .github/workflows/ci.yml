@@ -288,14 +288,14 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           repository: WKDSteve/testing.nvim
-          ref: 1a0ec9d5b18ffb50a5fde92e3316d251b0582b12
+          ref: 7d81a46d231e27902e47259d6c12fd25d5f1b72b
           path: .deps/testing.nvim
           persist-credentials: false
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           repository: WKDSteve/lib.nvim
-          ref: 37bf8bd87858ca84b26cf271605fab0679ddaddb
+          ref: 5c1a71469b12cd0e76e3f13e92475a85b98def16
           path: .deps/lib.nvim
           persist-credentials: false
       # A red browser test must not hide the sheets: they wait for the build, not for the tests.
