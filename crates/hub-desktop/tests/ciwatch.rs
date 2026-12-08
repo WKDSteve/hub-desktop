@@ -654,17 +654,75 @@ async fn wait_until(what: &str, limit: Duration, check: impl Fn() -> bool) {
     }
 }
 
+/// The fake behind a gate: while the gate is closed, a call waits at it. So a test knows a round that is under way
+/// (it waits at the gate) and when it is over (no call between the gate and its answer), instead of guessing either
+/// from the clock.
+struct Gate {
+    inner: std::sync::Arc<Fake>,
+    closed: Mutex<bool>,
+    opened: std::sync::Condvar,
+    /// Calls that waited at the closed gate.
+    held: std::sync::atomic::AtomicUsize,
+    /// Calls that came in and have not answered yet.
+    open_calls: std::sync::atomic::AtomicUsize,
+}
+
+impl Gate {
+    fn new(inner: std::sync::Arc<Fake>) -> Self {
+        Self {
+            inner,
+            closed: Mutex::new(false),
+            opened: std::sync::Condvar::new(),
+            held: std::sync::atomic::AtomicUsize::new(0),
+            open_calls: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    fn set_closed(&self, closed: bool) {
+        *self.closed.lock().unwrap() = closed;
+        self.opened.notify_all();
+    }
+
+    fn held(&self) -> usize {
+        self.held.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn open_calls(&self) -> usize {
+        self.open_calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl Ask for Gate {
+    fn ask(&self, call: &Call, timeout: Duration) -> Result<Answer, String> {
+        use std::sync::atomic::Ordering::SeqCst;
+        self.open_calls.fetch_add(1, SeqCst);
+        {
+            let mut closed = self.closed.lock().unwrap();
+            if *closed {
+                self.held.fetch_add(1, SeqCst);
+                while *closed {
+                    closed = self.opened.wait(closed).unwrap();
+                }
+            }
+        }
+        let answer = self.inner.ask(call, timeout);
+        self.open_calls.fetch_sub(1, SeqCst);
+        answer
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_watcher_runs_a_round_after_the_first_wait_and_again_every_time_until_it_is_ended() {
     let place = place();
     let fake = std::sync::Arc::new(Fake::new(world(&[], "success")));
+    let gate = std::sync::Arc::new(Gate::new(std::sync::Arc::clone(&fake)));
     let watcher = std::sync::Arc::new(ciwatch::Watcher::default());
     assert!(watcher.last().is_none(), "no round before the first wait");
     let started = std::time::Instant::now();
     let first = Duration::from_millis(300);
     let task = tokio::spawn(ciwatch::watch(
         std::sync::Arc::clone(&watcher),
-        std::sync::Arc::clone(&fake) as std::sync::Arc<dyn Ask>,
+        std::sync::Arc::clone(&gate) as std::sync::Arc<dyn Ask>,
         place.programs.clone(),
         std::sync::Arc::new(ciwatch::Schedule::default),
         first,
@@ -682,11 +740,31 @@ async fn the_watcher_runs_a_round_after_the_first_wait_and_again_every_time_unti
         fake.calls().len() >= 2
     })
     .await;
+    // The next round waits at the gate. The loop runs one round after the other and waits for each, so while that
+    // round is held it is the one round there is: none other runs or waits on the blocking pool.
+    gate.set_closed(true);
+    wait_until("a round at the gate", Duration::from_secs(10), || {
+        gate.held() >= 1
+    })
+    .await;
     task.abort();
-    // A round on the blocking pool at that moment runs to its end (the hub's end ends its programs); after it, none.
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    let ended = task.await;
+    assert!(
+        ended
+            .as_ref()
+            .is_err_and(tokio::task::JoinError::is_cancelled),
+        "the loop ended by the abort: {ended:?}"
+    );
+    // The held round runs to its end (the hub's end ends its programs); after it, none: the loop that would start
+    // the next one is gone.
+    gate.set_closed(false);
+    wait_until("the held round to end", Duration::from_secs(10), || {
+        gate.open_calls() == 0
+    })
+    .await;
     let rounds = fake.calls().len();
-    assert!(rounds >= 2, "{rounds} rounds");
+    assert!(rounds >= 3, "{rounds} rounds");
+    // The held round ended after the loop: what it found reached nobody.
     assert_eq!(watcher.last(), Some(ciwatch::Round::default()));
     tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(
