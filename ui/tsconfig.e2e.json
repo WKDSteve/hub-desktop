@@ -1,0 +1,19 @@
+// The browser tests and their machine (e2e/, e2e-web/, the Playwright settings): Node and the page in one program, so
+// a missing import fails here in seconds and not in the browser run. `pnpm check` runs it after svelte-check.
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["e2e/**/*.ts", "e2e-web/**/*.ts", "playwright.config.ts", "playwright.web.config.ts"]
+}

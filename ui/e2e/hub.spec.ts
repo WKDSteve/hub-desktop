@@ -11,7 +11,7 @@ test('the hub shows what is on the machine as tiles and the rest, quieter, below
     ['rules', 'Rules'],
     ['docmap', 'Docmap'],
     ['ai', 'AI Desktop'],
-  ]) {
+  ] as const) {
     await expect(installed.locator(`[data-tile="${id}"]`)).toContainText(name);
   }
   // Every tile and the bar show their icon, really drawn: the policy of the page lets them through.
