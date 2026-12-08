@@ -71,7 +71,7 @@ checksum = "fc7eb209b1518d6bb87b283c20095f5228ecda460da70b44f0802523dea6da04"
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.104.0#71866281a06e2e69b423121a96e552862dd73a74"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.105.0#bd0f52e44b611e649476c6d73a46619fa06a4b93"
 dependencies = [
  "serde",
  "serde_json",
@@ -81,7 +81,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.104.0#71866281a06e2e69b423121a96e552862dd73a74"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.105.0#bd0f52e44b611e649476c6d73a46619fa06a4b93"
 dependencies = [
  "appkit-check-start",
  "getrandom",
@@ -95,7 +95,7 @@ dependencies = [
 [[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.104.0#71866281a06e2e69b423121a96e552862dd73a74"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.105.0#bd0f52e44b611e649476c6d73a46619fa06a4b93"
 dependencies = [
  "aes-gcm",
  "appkit-core",
@@ -118,7 +118,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.104.0#71866281a06e2e69b423121a96e552862dd73a74"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.105.0#bd0f52e44b611e649476c6d73a46619fa06a4b93"
 dependencies = [
  "tempfile",
 ]
@@ -126,7 +126,7 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.104.0#71866281a06e2e69b423121a96e552862dd73a74"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.105.0#bd0f52e44b611e649476c6d73a46619fa06a4b93"
 dependencies = [
  "appkit-core",
  "appkit-hub",
