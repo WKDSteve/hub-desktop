@@ -35,6 +35,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "hub-desktop.update-self",
+    title = "Update the hub under Options -> About replaces the running hub with its checked rolling build",
+    docs = "README.md",
+  },
+  {
     id = "hub-desktop.web-hub",
     title = "hub.html opened from disk lists the web variants, marks the missing ones, and runs nothing",
     docs = "README.md",
