@@ -28,7 +28,10 @@
 //! a failure of one goes on with the next.
 //!
 //! - **The hub itself** ([`SELF_ID`], not in its catalog and not part of "Update all"): the same download, sums,
-//!   attestation and `--version` as a program of the kit, from the rolling build of [`SELF_REPO`]. Its `install`
+//!   attestation and `--version` as a program of the kit, from the release of [`SELF_REPO`] its channel names
+//!   ([`Channel`]): a rolling build from `latest`, a build of a tag release from the newest published tag release
+//!   with a higher version (none: up to date), attested by `release.yml`; a local build never updates itself. The
+//!   release is chosen by the hub from how it was built, never by the request. Its `install`
 //!   stops this hub, so it is not a child of the hub: it is started apart ([`Runner::start_apart`], appkit
 //!   `launch`: its own process group, not bound to the hub) and outlives it. The job ends with `handed_over`; what
 //!   the install does after that, the page no longer sees (a new hub, a new pairing). The kit's `install` copies
@@ -46,6 +49,7 @@ use appkit_core::child::{self, Environment, Leftovers, ProcError, Start};
 use serde::Serialize;
 
 use crate::catalog::{self, Entry, Hint, Native, Setup};
+use crate::channel::{self as channels, Channel};
 use crate::config::Env;
 use crate::detect::{AppState, Detector, Run};
 use crate::launch::Launcher;
@@ -62,6 +66,13 @@ const MAX_SUMS: u64 = 64 * 1024;
 /// The workflow that builds and attests the rolling build `latest` (appkit `release-kit`), below
 /// `<owner>/<repo>/.github/workflows/`.
 pub const ROLLING_WORKFLOW: &str = "rolling.yml";
+
+/// The workflow that builds and attests a tag release of the hub (`.github/workflows/release.yml`, appkit
+/// `release-kit`), below `<owner>/<repo>/.github/workflows/`.
+pub const RELEASE_WORKFLOW: &str = "release.yml";
+
+/// The rolling build: the release an app and a rolling hub are updated from.
+pub const ROLLING_TAG: &str = "latest";
 
 /// What `gh attestation verify` came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,8 +125,28 @@ pub const SELF_ID: &str = "hub-desktop";
 /// The repository whose rolling build is the hub.
 pub const SELF_REPO: &str = "WKDSteve/hub-desktop";
 
-/// The file of the rolling build of the hub for Windows (`.github/workflows/rolling.yml`).
+/// The file of the hub for Windows, in the rolling build (`.github/workflows/rolling.yml`) and, beside its archive,
+/// in a tag release (`.github/workflows/release.yml`).
 pub const SELF_FILE: &str = "hub-desktop-windows-x86_64.exe";
+
+/// What the hub knows of itself: the release it is a build of, and its version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelfBuild {
+    pub channel: Channel,
+    /// `X.Y.Z`, as `hello` says it.
+    pub version: String,
+}
+
+impl SelfBuild {
+    /// This program, in the channel `channel` names (see [`Channel::of`]).
+    #[must_use]
+    pub fn this(channel: Channel) -> Self {
+        Self {
+            channel,
+            version: crate::VERSION.to_owned(),
+        }
+    }
+}
 
 /// One program run of an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -463,6 +494,8 @@ pub struct UpdateConfig {
     /// A build whose attestation could not be checked is not installed (`update.require_attestation` in
     /// `config.json`; off: it is installed with a note).
     pub require_attestation: bool,
+    /// The hub itself: where its update comes from. A local build unless told ([`UpdateConfig::for_hub`]).
+    pub hub: SelfBuild,
 }
 
 impl UpdateConfig {
@@ -475,7 +508,15 @@ impl UpdateConfig {
             step_timeout: Duration::from_secs(600),
             attest_timeout: Duration::from_secs(60),
             require_attestation: false,
+            hub: SelfBuild::this(Channel::Local),
         }
+    }
+
+    /// With what the hub knows of itself (its channel and version).
+    #[must_use]
+    pub fn for_hub(mut self, hub: SelfBuild) -> Self {
+        self.hub = hub;
+        self
     }
 
     /// With `update.require_attestation` of `config.json`.
@@ -677,6 +718,9 @@ pub struct SelfView {
     /// `ready`, or the code of why not.
     pub native: &'static str,
     pub job: Option<JobView>,
+    /// The release the hub is a build of: what the page compares (a commit, or a version among the tag releases).
+    pub channel: Channel,
+    pub version: String,
 }
 
 /// What a request for an update came to.
@@ -692,6 +736,12 @@ pub enum UpdateError {
     UnknownApp,
     /// Nothing of the app can be updated here: the code says why.
     NotUpdatable(&'static str),
+}
+
+/// A release to download from: its tag and the workflow that built and attested it.
+struct Release<'a> {
+    tag: &'a str,
+    workflow: &'static str,
 }
 
 #[derive(Default)]
@@ -843,6 +893,9 @@ impl Updater {
             Role::Unclear => return Err("role_unclear"),
             Role::Private => {}
         }
+        if self.cfg.hub.channel == Channel::Local {
+            return Err("local_build");
+        }
         if !cfg!(windows) {
             return Err("windows_only");
         }
@@ -866,6 +919,8 @@ impl Updater {
         SelfView {
             native: self.self_can().err().unwrap_or("ready"),
             job,
+            channel: self.cfg.hub.channel,
+            version: self.cfg.hub.version.clone(),
         }
     }
 
@@ -1208,7 +1263,11 @@ impl Updater {
             return Outcome::Failed("no_work_folder");
         };
         let repo = format!("{}/{}", entry.repo.owner, entry.repo.name);
-        match self.fetch(id, &gh, &repo, file, &dir).await {
+        let release = Release {
+            tag: ROLLING_TAG,
+            workflow: ROLLING_WORKFLOW,
+        };
+        match self.fetch(id, &gh, &repo, &release, file, &dir).await {
             Ok(build) => self.install(id, setup, &build, &dir).await,
             Err(code) => Outcome::Failed(code),
         }
@@ -1226,7 +1285,37 @@ impl Updater {
         let Some((dir, scrap)) = download_folder(&work, id) else {
             return Outcome::Failed("no_work_folder");
         };
-        let build = match self.fetch(id, &gh, SELF_REPO, SELF_FILE, &dir).await {
+        // The release comes from how the hub was built, never from the request.
+        let tag = match self.cfg.hub.channel {
+            Channel::Rolling => ROLLING_TAG.to_owned(),
+            Channel::Tag => match self.newest_tag(id, &gh, &dir).await {
+                Ok(Some(tag)) => tag,
+                Ok(None) => {
+                    self.say(
+                        id,
+                        format!(
+                            "No published release is newer than {}.",
+                            self.cfg.hub.version
+                        ),
+                    );
+                    return Outcome::UpToDate;
+                }
+                Err(code) => return Outcome::Failed(code),
+            },
+            Channel::Local => return Outcome::Skipped("local_build"),
+        };
+        let release = Release {
+            tag: &tag,
+            workflow: if self.cfg.hub.channel == Channel::Tag {
+                RELEASE_WORKFLOW
+            } else {
+                ROLLING_WORKFLOW
+            },
+        };
+        let build = match self
+            .fetch(id, &gh, SELF_REPO, &release, SELF_FILE, &dir)
+            .await
+        {
             Ok(build) => build,
             Err(code) => return Outcome::Failed(code),
         };
@@ -1264,13 +1353,49 @@ impl Updater {
         }
     }
 
-    /// Download `file` and `SHA256SUMS` of the rolling build of `repo` into `dir`, and check the file against the
-    /// sums and its attestation: the path of the checked file, or the code of why nothing may run.
+    /// The tag release of the hub to update to: the newest published one (no draft, no pre-release) whose version is
+    /// above the hub's own. `Ok(None)`: there is none.
+    async fn newest_tag(
+        &self,
+        id: &'static str,
+        gh: &Path,
+        dir: &Path,
+    ) -> Result<Option<String>, &'static str> {
+        let list = Step::new(
+            gh,
+            &[
+                "release".as_ref(),
+                "list".as_ref(),
+                "-R".as_ref(),
+                SELF_REPO.as_ref(),
+                "--exclude-drafts".as_ref(),
+                "--exclude-pre-releases".as_ref(),
+                "--limit".as_ref(),
+                "100".as_ref(),
+                "--json".as_ref(),
+                "tagName".as_ref(),
+                "--jq".as_ref(),
+                ".[].tagName".as_ref(),
+            ],
+            dir,
+        );
+        match self.step(id, "looking", list).await {
+            Ok(ran) if ran.ok() => Ok(channels::newest_tag_above(
+                ran.lines.iter().map(String::as_str),
+                &self.cfg.hub.version,
+            )),
+            _ => Err("download_failed"),
+        }
+    }
+
+    /// Download `file` and `SHA256SUMS` of `release` of `repo` into `dir`, and check the file against the sums and its
+    /// attestation by the workflow of the release: the path of the checked file, or the code of why nothing may run.
     async fn fetch(
         &self,
         id: &'static str,
         gh: &Path,
         repo: &str,
+        release: &Release<'_>,
         file: &'static str,
         dir: &Path,
     ) -> Result<PathBuf, &'static str> {
@@ -1279,7 +1404,7 @@ impl Updater {
             &[
                 "release".as_ref(),
                 "download".as_ref(),
-                "latest".as_ref(),
+                release.tag.as_ref(),
                 "-R".as_ref(),
                 repo.as_ref(),
                 "-p".as_ref(),
@@ -1309,7 +1434,8 @@ impl Updater {
         }
         self.say(id, format!("{file}: matches {SUMS_FILE}."));
         let build = dir.join(file);
-        self.attest(id, gh, repo, &build, dir).await?;
+        self.attest(id, gh, repo, release.workflow, &build, dir)
+            .await?;
         Ok(build)
     }
 
@@ -1356,17 +1482,18 @@ impl Updater {
 }
 
 impl Updater {
-    /// Ask `gh` whether `build` was built by the rolling workflow of `repo`, and say what came of it in the job.
-    /// `Err`: the code of why nothing is installed.
+    /// Ask `gh` whether `build` was built by `workflow` of `repo` (the one of its release), and say what came of it in
+    /// the job. `Err`: the code of why nothing is installed.
     async fn attest(
         &self,
         id: &'static str,
         gh: &Path,
         repo: &str,
+        workflow: &str,
         build: &Path,
         dir: &Path,
     ) -> Result<(), &'static str> {
-        let workflow = format!("{repo}/.github/workflows/{ROLLING_WORKFLOW}");
+        let workflow = format!("{repo}/.github/workflows/{workflow}");
         let verify = Step::new(
             gh,
             &[

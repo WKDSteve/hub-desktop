@@ -154,6 +154,8 @@ export const DE: Record<string, string> = {
   '{version} (build {build})': '{version} (Build {build})',
   '{version} (build {build}, with uncommitted changes)': '{version} (Build {build}, mit nicht committeten Änderungen)',
   'GitHub has a newer build of the hub: {build}.': 'GitHub hat einen neueren Build des Hubs: {build}.',
+  'GitHub has a newer release of the hub: {tag}.': 'GitHub hat ein neueres Release des Hubs: {tag}.',
+  'Release {tag} of the hub': 'Release {tag} des Hubs',
   'Rolling release of the hub': 'Rolling-Release des Hubs',
   'The hub itself has a newer build (see Options).': 'Der Hub selbst hat einen neueren Build (siehe Optionen).',
 
@@ -418,4 +420,6 @@ export const DE: Record<string, string> = {
   'Update the hub': 'Hub aktualisieren',
   'the hub is being replaced by its new build; open it again and update then':
     'der Hub wird durch seinen neuen Build ersetzt; öffne ihn erneut und aktualisiere dann',
+  'it is a local build; only a build of a release updates itself':
+    'es ist ein lokaler Build; nur ein Build aus einem Release aktualisiert sich selbst',
 };

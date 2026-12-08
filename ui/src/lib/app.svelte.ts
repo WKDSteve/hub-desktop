@@ -18,7 +18,7 @@ import {
 import { CI_NONE, type CiView } from './ci';
 import { kitText } from './kittext';
 import { type CasesView, type MonitorReading, NOT_CONFIGURED, TESTING_ID } from './monitor';
-import { askable, differs, SELF_ID, selfApp, type UpdateChecker } from './updates';
+import { askable, differs, SELF_ID, selfApp, stateOfApp, type UpdateChecker } from './updates';
 import { active, handedOver, jobLabel, reasonText, roundText, updatable, whyNot } from './updating';
 import type { Tab } from './tabs';
 import { t } from './i18n.svelte';
@@ -528,12 +528,23 @@ export class App {
   }
 
   /**
-   * The build GitHub names for the hub itself when it is another than the one that runs (the check found it; never a
-   * guess), else `null`: not checked, current, a release, or a local build.
+   * The hub itself as the checker sees it: a build of a tag release (its channel says `tag`) by its version, any other
+   * by the build it said hello with.
+   */
+  get hubApp(): HubApp {
+    const tagged = this.hubSelf?.channel === 'tag';
+    return selfApp(tagged ? null : this.build, tagged ? (this.hubSelf?.version ?? this.version) : null);
+  }
+
+  /**
+   * What GitHub names for the hub itself when it is newer than the one that runs (the check found it; never a guess):
+   * the commit of a rolling build, or the tag of a higher tag release. Else `null`: not checked, current, or a local
+   * build.
    */
   get hubUpdate(): string | null {
     const found = this.available[SELF_ID] ?? null;
-    return askable(selfApp(this.build)) && differs(this.build, found) ? found : null;
+    const hub = this.hubApp;
+    return askable(hub) && stateOfApp(hub, found) === 'available' ? found : null;
   }
 
   /** Ask GitHub about the apps, and the hub itself, that may be asked about (a person pressed the button), and say what came of it. */
@@ -541,7 +552,7 @@ export class App {
     if (!this.checker || !this.canCheckUpdates || this.checking || this.phase !== 'ready') return;
     this.checking = true;
     try {
-      const candidates = [...this.apps.filter((a) => a.id !== SELF_ID), selfApp(this.build)];
+      const candidates = [...this.apps.filter((a) => a.id !== SELF_ID), this.hubApp];
       const askedAbout = candidates.filter(askable);
       if (askedAbout.length === 0) {
         this.say('ok', t('No app can be checked: only running apps of public repositories report their build.'));

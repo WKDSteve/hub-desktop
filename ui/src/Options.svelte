@@ -9,6 +9,8 @@
 
   /** Where the newer build of the hub is (a link the person opens; the page itself fetches nothing from there). */
   const HUB_RELEASE = 'https://github.com/WKDSteve/hub-desktop/releases/tag/latest';
+  /** A tag release of the hub (`vX.Y.Z`, checked by the update check), else the rolling build. */
+  const TAG_RELEASE = /^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$/;
   import { type CiSettings, intervalProblem } from './lib/ci';
   import { focusFirstInvalid } from 'appkit-ui/formErrors';
   import { warnBeforeUnload } from 'appkit-ui/unsaved';
@@ -165,8 +167,15 @@
     <p class="help">{t('Hub')}{version ? ` ${aboutHub(version, build)}` : ''}</p>
     {#if newer}
       <p class="help" data-hub-update>
-        {t('GitHub has a newer build of the hub: {build}.', { build: newer })}
-        <a href={HUB_RELEASE} target="_blank" rel="noopener noreferrer">{t('Rolling release of the hub')}</a>
+        {#if TAG_RELEASE.test(newer)}
+          {t('GitHub has a newer release of the hub: {tag}.', { tag: newer })}
+          <a href={`https://github.com/WKDSteve/hub-desktop/releases/tag/${newer}`} target="_blank" rel="noopener noreferrer"
+            >{t('Release {tag} of the hub', { tag: newer })}</a
+          >
+        {:else}
+          {t('GitHub has a newer build of the hub: {build}.', { build: newer })}
+          <a href={HUB_RELEASE} target="_blank" rel="noopener noreferrer">{t('Rolling release of the hub')}</a>
+        {/if}
       </p>
       {#if self && self.native === 'ready'}
         <p class="help" id="hub-update-note">

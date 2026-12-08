@@ -10,6 +10,7 @@ use appkit_core::authn::{Secret, SystemClock, CODE_BYTES, TOKEN_BYTES};
 use appkit_core::registry::{self, HubRecord};
 use serde_json::Value;
 
+use crate::channel::Channel;
 use crate::client;
 use crate::config::{self, Env};
 use crate::detect::Detector;
@@ -21,7 +22,7 @@ use crate::prefs::Prefs;
 use crate::releases::Releases;
 use crate::server::{self, ServerConfig};
 use crate::ui::UiFiles;
-use crate::update::{SystemRunner, Tools, UpdateConfig, Updater};
+use crate::update::{SelfBuild, SystemRunner, Tools, UpdateConfig, Updater};
 use crate::webserve::{self, WebServer};
 use appkit_hub::Limits;
 
@@ -206,7 +207,8 @@ pub async fn serve_until(
         Arc::clone(&detector),
         Arc::clone(&launcher),
         UpdateConfig::new(Role::of(&env), Tools::find(&env), Some(dir.join("updates")))
-            .requiring_attestation(file.app.update.require_attestation),
+            .requiring_attestation(file.app.update.require_attestation)
+            .for_hub(SelfBuild::this(hub_channel(&env))),
         Arc::new(SystemRunner),
     ));
     // An update of the hub itself left the folder its install ran from: that install is over now.
@@ -374,6 +376,23 @@ fn link_icons(env: &Env) -> Option<Arc<crate::linkicon::LinkIcons>> {
         return None;
     }
     crate::linkicon::LinkIcons::of_this_program().map(Arc::new)
+}
+
+/// The release this hub is a build of (where its update comes from); a debug build told another says so.
+fn hub_channel(env: &Env) -> Channel {
+    let channel = Channel::of(env);
+    if channel != Channel::of_this_build() {
+        eprintln!(
+            "note: the hub takes itself for a build of the {channel:?} channel ({})",
+            crate::channel::VAR
+        );
+    } else if env.get(crate::channel::VAR).is_some() && !cfg!(debug_assertions) {
+        eprintln!(
+            "note: {} is ignored (a release build is what it was built as)",
+            crate::channel::VAR
+        );
+    }
+    channel
 }
 
 /// The CI watcher (`ciwatch.rs`) and, when it may run, its programs: never for a test (`ciwatch::allowed`). Whether

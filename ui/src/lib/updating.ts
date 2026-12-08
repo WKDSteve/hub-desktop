@@ -33,6 +33,7 @@ const REASONS: Record<string, string> = {
   not_ready: msg('it is not ready'),
   not_found: msg('it is not in the catalog'),
   hub_updating: msg('the hub is being replaced by its new build; open it again and update then'),
+  local_build: msg('it is a local build; only a build of a release updates itself'),
 };
 
 export function reasonText(code: string): string {

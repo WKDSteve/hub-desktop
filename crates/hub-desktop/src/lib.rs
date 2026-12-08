@@ -7,6 +7,7 @@
 pub mod app;
 pub mod background;
 pub mod catalog;
+pub mod channel;
 pub mod ciwatch;
 pub mod config;
 pub mod detect;
@@ -60,6 +61,10 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// workflow of the rolling build through `HUB_DESKTOP_BUILD`, absent in a release and in a local
 /// build.
 pub const BUILD: Option<&str> = option_env!("HUB_DESKTOP_BUILD");
+
+/// The mark of a build of a tag release: `1`, set by the release workflow through `HUB_DESKTOP_RELEASE`, absent in
+/// a rolling build and in a local build ([`channel::Channel`]).
+pub const RELEASE: Option<&str> = option_env!("HUB_DESKTOP_RELEASE");
 
 /// The line `--version` prints: `hub-desktop 0.1.0`, and `hub-desktop 0.1.0 (build abc1234)` for a
 /// rolling build. A release is exactly the first form (the release workflow compares it with the tag).

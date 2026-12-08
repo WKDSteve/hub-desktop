@@ -272,6 +272,19 @@ Anything that fails before the install starts (download, sums, attestation, `--v
 was, and "About" says why. When the install itself fails, the kit brings the old hub back. The folder the install ran
 from stays below `<config>/updates` until the next hub removes it.
 
+Which build is offered an update, and from where, depends on the release the hub was installed from:
+
+| The hub is | Offered | Downloaded and attested by |
+| --- | --- | --- |
+| a rolling build (`--version` names its commit: `hub-desktop 0.1.0 (build abc1234)`) | a newer rolling build | `latest`, `rolling.yml` |
+| a build of a tag release (`v0.2.0` and later) | the newest published tag release with a higher version, never a lower one, never a pre-release, never the rolling build | that tag, `release.yml` |
+| a local build (made from a clone, also with `cargo build --release`) | nothing | — |
+
+The hub knows which it is from how it was built (the release workflow marks its builds), never from the page, and
+chooses the release itself. A hub from a tag release stays on tag releases: you chose a fixed state, so it is never
+moved to the rolling build. **v0.1.0 is not offered an update**: it was released before the mark existed and looks
+like a local build. Install a later release once (its `install.ps1`); from then on the hub offers the next one.
+
 ### The programs the hub starts
 
 Every program the hub starts (the apps, `git`, `gh`, the checked file of a release, the browser), with why, how

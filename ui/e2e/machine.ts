@@ -40,6 +40,16 @@ export interface Machine {
    * build only): for each repository (`owner/name`) the build its rolling release names; any other is a 404.
    */
   releases?: Record<string, string>;
+  /**
+   * The tag releases of the same fake, for each repository (`owner/name`) as GitHub lists them (newest first): `tag`
+   * and whether it is a pre-release. The list of a repository without an entry is empty.
+   */
+  tagReleases?: Record<string, { tag: string; prerelease: boolean }[]>;
+  /**
+   * The release the hub takes itself for a build of (`HUB_DESKTOP_CHANNEL`, a debug build only): a hub of a tag
+   * release compares its version with `tagReleases`. Without it, the hub of the tests is a local build.
+   */
+  hubChannel?: 'rolling' | 'tag' | 'local';
   /** The text of `catalog-overlay.json` in the config folder of the hub. */
   overlay?: string;
   /** The export folder of testing.nvim that `config.json` names: a fleet of four repositories, or one that cannot be read. */
@@ -149,6 +159,26 @@ export const DEMO: Machine = {
   tasksRunning: true,
   tasksBuild: DEMO_BUILDS.running,
   releases: { 'WKDSteve/tasks-desktop': DEMO_BUILDS.released },
+};
+
+/**
+ * A hub of a tag release (the version of the crate, 0.1.0 until a release bumps it) with a newer tag release, a
+ * pre-release above it and the rolling build at the fake of the releases: the options name the newer tag release.
+ */
+export const TAG_HUB: Machine = {
+  tasks: { native: false, web: false, vault: false },
+  rules: false,
+  docmap: false,
+  ai: 'none',
+  hubChannel: 'tag',
+  releases: { 'WKDSteve/hub-desktop': '3333333' },
+  tagReleases: {
+    'WKDSteve/hub-desktop': [
+      { tag: 'v99.0.0-rc.1', prerelease: true },
+      { tag: 'v99.0.0', prerelease: false },
+      { tag: 'v0.0.1', prerelease: false },
+    ],
+  },
 };
 
 /** tasks, rules and docmap installed as the fake program, which only logs its start; nothing runs. */
@@ -316,15 +346,22 @@ export async function startHub(
     );
   }
   let releasesOrigin: string | undefined;
-  if (machine.releases !== undefined) {
-    // What the page asks GitHub (`releaseUrl` of src/lib/updates.ts), answered from the table; a fetch of another
-    // origin, so the answer allows any (as GitHub's does).
-    const named = machine.releases;
+  if (machine.releases !== undefined || machine.tagReleases !== undefined) {
+    // What the page asks GitHub (`releaseUrl` and `releasesUrl` of src/lib/updates.ts), answered from the tables; a
+    // fetch of another origin, so the answer allows any (as GitHub's does).
+    const named = machine.releases ?? {};
+    const tagged = machine.tagReleases ?? {};
     const server = createHttp((req, res) => {
       res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Content-Type', 'application/json');
+      const listed = /^\/repos\/([^/]+\/[^/]+)\/releases\?per_page=30$/.exec(req.url ?? '')?.[1];
+      if (req.method === 'GET' && listed !== undefined) {
+        const list = (tagged[listed] ?? []).map(({ tag, prerelease }) => ({ tag_name: tag, name: tag, draft: false, prerelease }));
+        res.end(JSON.stringify(list));
+        return;
+      }
       const repo = /^\/repos\/([^/]+\/[^/]+)\/releases\/tags\/latest$/.exec(req.url ?? '')?.[1];
       const build = repo === undefined ? undefined : named[repo];
-      res.setHeader('Content-Type', 'application/json');
       if (req.method !== 'GET' || build === undefined) {
         res.statusCode = 404;
         res.end(JSON.stringify({ message: 'Not Found' }));
@@ -369,6 +406,8 @@ export async function startHub(
   if (machine.tasks.vault) env['TASKS_VAULT'] = at('vault');
   // The page asks the fake instead of GitHub; a debug build of the hub takes it, a release build never.
   if (releasesOrigin !== undefined) env['HUB_DESKTOP_RELEASES_ORIGIN'] = releasesOrigin;
+  // The release the hub takes itself for a build of; a debug build takes it, a release build never.
+  if (machine.hubChannel !== undefined) env['HUB_DESKTOP_CHANNEL'] = machine.hubChannel;
 
   mkdirSync(at('cfg-hub'), { recursive: true });
   if (machine.overlay !== undefined) writeFileSync(at('cfg-hub/catalog-overlay.json'), machine.overlay);

@@ -32,6 +32,8 @@ export interface HubApp {
   autostart?: boolean | null;
   /** The build the running app reports (a short commit id); `null` or missing: not known. */
   build?: string | null;
+  /** Only the hub itself (`selfApp`), when it is a build of a tag release: its version (`X.Y.Z`). */
+  release?: string;
   install: {
     hint: 'release' | 'clone' | 'planned' | 'build_yourself' | 'native_only';
     page: string | null;
@@ -110,6 +112,10 @@ export interface UpdateInfo {
 export interface SelfUpdateInfo {
   native: string;
   job: UpdateJob | null;
+  /** The release the hub is a build of: `rolling`, `tag` or `local`; missing: an older hub (taken as rolling). */
+  channel?: string;
+  /** Its version (`X.Y.Z`), as it was built. */
+  version?: string;
 }
 
 /** What a request for an update came to: queued, or one of the app is queued or running already. */
@@ -231,7 +237,16 @@ export class Hub extends HubClient implements HubApi {
       const hub = doc.hub as Partial<SelfUpdateInfo> | null | undefined;
       return {
         apps: doc.apps as UpdateInfo[],
-        ...(typeof hub?.native === 'string' ? { hub: { native: hub.native, job: hub.job ?? null } } : {}),
+        ...(typeof hub?.native === 'string'
+          ? {
+              hub: {
+                native: hub.native,
+                job: hub.job ?? null,
+                ...(typeof hub.channel === 'string' ? { channel: hub.channel } : {}),
+                ...(typeof hub.version === 'string' ? { version: hub.version } : {}),
+              },
+            }
+          : {}),
         ...(typeof doc.releases === 'string' ? { releases: doc.releases } : {}),
       };
     }

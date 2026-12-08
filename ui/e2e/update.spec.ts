@@ -1,4 +1,4 @@
-import { DEMO, DEMO_BUILDS, expect, FULL, PAGE_AFTER, PAGE_BEFORE, test, openTab } from './fixture';
+import { DEMO, DEMO_BUILDS, expect, FULL, PAGE_AFTER, PAGE_BEFORE, TAG_HUB, test, openTab } from './fixture';
 
 // Updates through the real hub. The machine of the tests is the workstation (see the fixture): the programs are never
 // installed, the clone of tasks-web is a real git clone one commit behind an origin in the folder of the test.
@@ -160,4 +160,49 @@ test('on the demo machine the badge asks the fake of the releases, never GitHub,
   );
   expect(kept).toContainEqual([expect.stringMatching(/^hub-desktop\.update\.http:\/\/127\.0\.0\.1:\d+\.tasks$/), DEMO_BUILDS.released]);
   expect(kept.some(([k]) => k === 'hub-desktop.update.tasks')).toBe(false);
+});
+
+test('a hub of a tag release is offered the newest higher tag release, not the rolling build or a pre-release', async ({
+  page,
+  hubOn,
+}) => {
+  const hub = await hubOn(TAG_HUB);
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    const url = new URL(r.url());
+    if (url.pathname.includes('/repos/')) asked.push(`${url.origin === 'https://api.github.com' ? 'github' : 'fake'} ${url.pathname}${url.search}`);
+  });
+  const updates = page.waitForResponse((r) => r.url().endsWith('/api/hub/updates'));
+  await hub.open(page);
+  // The hub says what it is a build of (its channel and version), never the page.
+  const said = (await (await updates).json()) as { hub?: { channel?: string; version?: string } };
+  expect(said.hub?.channel).toBe('tag');
+  expect(said.hub?.version).toMatch(/^\d+\.\d+\.\d+$/);
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(page.getByRole('status')).toContainText('The hub itself has a newer build (see Options).');
+  // Only the list of the tag releases of the hub was asked, at the fake: not its rolling build, nothing of GitHub.
+  expect(asked).toEqual(['fake /repos/WKDSteve/hub-desktop/releases?per_page=30']);
+  await openTab(page, 'Options');
+  await expect(page.locator('[data-hub-update]')).toContainText('GitHub has a newer release of the hub: v99.0.0.');
+  await expect(page.getByRole('link', { name: 'Release v99.0.0 of the hub' })).toHaveAttribute(
+    'href',
+    'https://github.com/WKDSteve/hub-desktop/releases/tag/v99.0.0',
+  );
+  // The hub of the tests stands on the workstation: no button, and why.
+  await expect(page.locator('[data-hub-update-why]')).toContainText('The hub cannot update itself here: not on the workstation');
+  await expect(page.getByRole('button', { name: 'Update the hub' })).toHaveCount(0);
+});
+
+test('a local build of the hub is never asked about', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...TAG_HUB, hubChannel: 'local' });
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname.includes('/repos/')) asked.push(r.url());
+  });
+  await hub.open(page);
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(page.getByRole('status')).toContainText('No app can be checked');
+  expect(asked).toEqual([]);
+  await openTab(page, 'Options');
+  await expect(page.locator('[data-hub-update]')).toHaveCount(0);
 });

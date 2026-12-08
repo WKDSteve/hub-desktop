@@ -7,11 +7,16 @@ import {
   DAY_MS,
   differs,
   due,
+  isNewer,
+  newestTag,
   releasesOrigin,
+  releasesUrl,
   releaseUrl,
   selfApp,
   stateOf,
+  stateOfApp,
   UpdateChecker,
+  versionOf,
   type Memory,
 } from './updates';
 
@@ -501,5 +506,175 @@ describe('App and the update check', () => {
     await state.checkUpdates();
     expect(g.asked).toHaveLength(0);
     expect(state.toast?.kind).toBe('ok');
+  });
+});
+
+/** A list of releases as GitHub gives it (newest first): `[tag, draft, prerelease]`. */
+const releases = (list: [string, boolean, boolean][]) =>
+  new Response(
+    JSON.stringify(list.map(([tag_name, draft, prerelease]) => ({ tag_name, name: tag_name, draft, prerelease }))),
+    { status: 200 },
+  );
+
+describe('versions of tag releases', () => {
+  it('reads X.Y.Z and vX.Y.Z, and nothing else', () => {
+    expect(versionOf('0.1.0')).toEqual([0, 1, 0]);
+    expect(versionOf('v10.20.30')).toEqual([10, 20, 30]);
+    for (const text of ['', 'v', '1.2', '1.2.3.4', '01.2.3', 'v1.2.3-rc.1', '1.2.3+abc', 'latest', 'vv1.2.3', ' 1.2.3', null, undefined]) {
+      expect(versionOf(text), String(text)).toBeNull();
+    }
+  });
+
+  it('compares by number, not as text, and only forward', () => {
+    expect(isNewer('v0.10.0', '0.9.0')).toBe(true);
+    expect(isNewer('v0.2.0', '0.1.0')).toBe(true);
+    expect(isNewer('v1.0.0', '0.99.99')).toBe(true);
+    expect(isNewer('v0.9.0', '0.10.0')).toBe(false);
+    expect(isNewer('v0.1.0', '0.1.0')).toBe(false);
+    expect(isNewer('v0.2.0-rc.1', '0.1.0')).toBe(false);
+    expect(isNewer('latest', '0.1.0')).toBe(false);
+    expect(isNewer('v0.2.0', null)).toBe(false);
+  });
+
+  it('takes the newest published tag of a list and leaves out drafts, pre-releases and other names', async () => {
+    const doc: unknown = await releases([
+      ['latest', false, true],
+      ['v0.11.0-rc.1', false, true],
+      ['v0.12.0', true, false],
+      ['v0.13.0', false, true],
+      ['v0.9.0', false, false],
+      ['v0.10.0', false, false],
+      ['v0.2.0', false, false],
+    ]).json();
+    expect(newestTag(doc)).toBe('v0.10.0');
+    expect(newestTag([])).toBeNull();
+    expect(newestTag({ tag_name: 'v1.0.0' })).toBeNull();
+    // A field missing is no "published, no pre-release".
+    expect(newestTag([{ tag_name: 'v1.0.0' }])).toBeNull();
+    expect(newestTag([{ tag_name: 'v1.0.0', draft: false, prerelease: false }, null, 'v2.0.0'])).toBe('v1.0.0');
+  });
+
+  it('judges a build of a tag release by the newest tag, and nothing of another form', () => {
+    const hub = selfApp(null, '0.9.0');
+    expect(stateOfApp(hub, 'v0.10.0')).toBe('available');
+    expect(stateOfApp(hub, 'v0.9.0')).toBe('current');
+    // Never back.
+    expect(stateOfApp(hub, 'v0.8.0')).toBe('current');
+    expect(stateOfApp(hub, null)).toBe('unknown');
+    expect(stateOfApp(hub, '1234567')).toBe('unknown');
+    // A rolling build stays with its commit.
+    expect(stateOfApp(selfApp('abc1234'), '1234567')).toBe('available');
+    expect(stateOfApp(selfApp('abc1234'), 'abc1234')).toBe('current');
+  });
+
+  it('asks about the hub of a tag release by its version, at the list of its releases', () => {
+    expect(askable(selfApp(null, '0.1.0'))).toBe(true);
+    expect(releasesUrl(selfApp(null, '0.1.0').repo)).toBe(
+      'https://api.github.com/repos/WKDSteve/hub-desktop/releases?per_page=30',
+    );
+    // A version of another form, or a release that also names a commit, is not asked about.
+    for (const release of ['v0.1.0', '0.1', '0.1.0-rc.1']) expect(askable(selfApp(null, release)), release).toBe(false);
+    expect(askable(selfApp('abc1234', '0.1.0'))).toBe(false);
+  });
+});
+
+describe('UpdateChecker and a hub of a tag release', () => {
+  it('asks the list of releases and offers the newest higher tag', async () => {
+    const store = memory();
+    const g = github(() =>
+      releases([
+        ['v0.10.0', false, false],
+        ['v0.9.0', false, false],
+        ['latest', false, true],
+      ]),
+    );
+    const round = await new UpdateChecker(g.fetchFn, store, () => 1000).check([selfApp(null, '0.9.0')]);
+    expect(round).toEqual({ states: { 'hub-desktop': 'available' }, available: { 'hub-desktop': 'v0.10.0' }, failed: false });
+    expect(g.asked.map((a) => a.url)).toEqual(['https://api.github.com/repos/WKDSteve/hub-desktop/releases?per_page=30']);
+    expect(g.asked[0]?.init?.credentials).toBe('omit');
+    // Kept for the day: the next round does not ask.
+    const again = await new UpdateChecker(g.fetchFn, store, () => 2000).check([selfApp(null, '0.9.0')]);
+    expect(again.states).toEqual({ 'hub-desktop': 'available' });
+    expect(g.asked).toHaveLength(1);
+  });
+
+  it('says current when the newest tag runs, and not known when there is no tag release', async () => {
+    const current = github(() => releases([['v0.1.0', false, false]]));
+    const now = await new UpdateChecker(current.fetchFn, memory()).check([selfApp(null, '0.1.0')]);
+    expect(now.states).toEqual({ 'hub-desktop': 'current' });
+    const none = github(() => releases([['latest', false, true]]));
+    const nothing = await new UpdateChecker(none.fetchFn, memory()).check([selfApp(null, '0.1.0')]);
+    expect(nothing.states).toEqual({ 'hub-desktop': 'unknown' });
+  });
+
+  it('asks again when what was kept is of the other channel (a commit kept for a hub that is now a tag release)', async () => {
+    const store = memory({ 'hub-desktop.update.hub-desktop': JSON.stringify({ at: 1000, available: '1234567' }) });
+    const g = github(() => releases([['v0.2.0', false, false]]));
+    const round = await new UpdateChecker(g.fetchFn, store, () => 2000).check([selfApp(null, '0.1.0')]);
+    expect(g.asked).toHaveLength(1);
+    expect(round.states).toEqual({ 'hub-desktop': 'available' });
+  });
+});
+
+describe('App and a hub of a tag release', () => {
+  const session: TokenStore = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+
+  /** A hub of the channel `channel` with the version `version` (as `GET /api/hub/updates` and hello say). */
+  function hubOf(channel: string, version: string, build?: string) {
+    return (async (input: RequestInfo | URL) => {
+      const path = String(input);
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (path === '/auth/exchange') return json({ token: 'a'.repeat(64) });
+      if (path === '/api/hub/hello') return json({ instance: 'i', version, build, engine: { ready: false, problem: null } });
+      if (path === '/api/hub/apps') return json({ apps: [] });
+      if (path === '/api/hub/updates') return json({ apps: [], hub: { native: 'ready', job: null, channel, version } });
+      return json({ state: 'not_configured' });
+    }) as typeof fetch;
+  }
+
+  it('names the newer tag release of the hub, never a lower one and never the rolling build', async () => {
+    const { Hub } = await import('./api');
+    const g = github((url) =>
+      url.endsWith('/releases?per_page=30')
+        ? releases([
+            ['v0.10.0', false, false],
+            ['v0.9.0', false, false],
+          ])
+        : ok('Rolling build (1234567)'),
+    );
+    const state = new App(new Hub(hubOf('tag', '0.9.0')), session, undefined, null, new UpdateChecker(g.fetchFn, memory()));
+    await state.start('code');
+    expect(state.hubSelf?.channel).toBe('tag');
+    await state.checkUpdates();
+    expect(g.asked.map((a) => a.url)).toEqual(['https://api.github.com/repos/WKDSteve/hub-desktop/releases?per_page=30']);
+    expect(state.hubUpdate).toBe('v0.10.0');
+    expect(state.toast?.text).toBe('The hub itself has a newer build (see Options).');
+  });
+
+  it('is quiet when the hub runs the newest tag release', async () => {
+    const { Hub } = await import('./api');
+    const g = github(() => releases([['v0.10.0', false, false]]));
+    const state = new App(new Hub(hubOf('tag', '0.10.0')), session, undefined, null, new UpdateChecker(g.fetchFn, memory()));
+    await state.start('code');
+    await state.checkUpdates();
+    expect(state.hubUpdate).toBeNull();
+    expect(state.toast?.text).toBe('Everything that could be checked is up to date.');
+  });
+
+  it('never asks about a local build, and a rolling build stays with its commit', async () => {
+    const { Hub } = await import('./api');
+    const local = github(() => releases([['v9.0.0', false, false]]));
+    const state = new App(new Hub(hubOf('local', '0.1.0')), session, undefined, null, new UpdateChecker(local.fetchFn, memory()));
+    await state.start('code');
+    await state.checkUpdates();
+    expect(local.asked).toHaveLength(0);
+    expect(state.hubUpdate).toBeNull();
+
+    const rolling = github(() => ok('Rolling build (1234567)'));
+    const r = new App(new Hub(hubOf('rolling', '0.1.0', 'abc1234')), session, undefined, null, new UpdateChecker(rolling.fetchFn, memory()));
+    await r.start('code');
+    await r.checkUpdates();
+    expect(rolling.asked.map((a) => a.url)).toEqual(['https://api.github.com/repos/WKDSteve/hub-desktop/releases/tags/latest']);
+    expect(r.hubUpdate).toBe('1234567');
   });
 });

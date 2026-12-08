@@ -240,6 +240,16 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   hub" unter "Options" → "About" nur bei bekanntem neuerem Build (`[data-hub-update-button]`, Hinweis auf das neue
   Pairing per `aria-describedby`). Tests: `tests/update_route.rs` (Fake-Runner mit `start_apart`), e2e mit
   abgefangenen Routen (`hub.spec.ts`, der Fixture-Hub bleibt Workstation).
+- Kanal des Hubs (`channel.rs`, Entscheidung Stefans 2026-12-08 „Tag → nächster Tag“): `rolling` (`HUB_DESKTOP_BUILD`
+  aus `rolling.yml`), `tag` (`HUB_DESKTOP_RELEASE=1` aus beiden Build-Jobs von `release.yml`), sonst `local` (auch
+  `cargo build --release`). `tools/check-rolling-workflow.py` hält die Marken an ihrem Ort. `hub` in
+  `GET /api/hub/updates` nennt `channel` und `version`; `local` ist `local_build` (kein Angebot, kein Update). `tag`:
+  `update-self` fragt `gh release list … --exclude-drafts --exclude-pre-releases`, nimmt das höchste `vX.Y.Z` über der
+  eigenen Version (`channel::newest_tag_above`, keins: `up_to_date`), lädt es und prüft mit `release.yml`; das
+  Tag-Release trägt dafür neben dem Zip die nackte `hub-desktop-windows-x86_64.exe` (`expect: 4`). Nie ein Tag aus der
+  Anfrage. Die Seite fragt bei `tag` `releases?per_page=30` (`newestTag`, `stateOfApp`, Vergleich nach Zahlen).
+  `HUB_DESKTOP_CHANNEL` (nur Debug-Build) setzt den Kanal für Demo-Maschine und e2e (`TAG_HUB` in `machine.ts`).
+  v0.1.0 hat die Marke nicht und bekommt nie ein Angebot.
 
 ## Monitor (M3, Teil 1)
 

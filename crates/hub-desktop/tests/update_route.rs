@@ -12,6 +12,7 @@ use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use appkit_core::child::Leftovers;
 use appkit_hub::{Limits, RunningServer};
 use appkit_testkit::wire::{request, send, Reply};
+use hub_desktop::channel::Channel;
 use hub_desktop::detect::Detector;
 use hub_desktop::launch::{Browser, LaunchConfig, Launcher};
 use hub_desktop::machine::Role;
@@ -20,7 +21,9 @@ use hub_desktop::prefs::Prefs;
 use hub_desktop::server::{self, ServerConfig};
 use hub_desktop::sums;
 use hub_desktop::ui::UiFiles;
-use hub_desktop::update::{Ran, Runner, Step, SystemRunner, Tools, UpdateConfig, Updater};
+use hub_desktop::update::{
+    Ran, Runner, SelfBuild, Step, SystemRunner, Tools, UpdateConfig, Updater,
+};
 use serde_json::Value;
 
 mod common;
@@ -171,6 +174,9 @@ struct Setup {
     extra_env: Vec<(&'static str, String)>,
     /// `update.require_attestation` of `config.json`.
     require_attestation: bool,
+    /// The release the hub is a build of (a rolling build unless a test says otherwise), and its version.
+    channel: Channel,
+    version: &'static str,
 }
 
 impl Default for Setup {
@@ -181,6 +187,8 @@ impl Default for Setup {
             tasks_web: true,
             extra_env: Vec::new(),
             require_attestation: false,
+            channel: Channel::Rolling,
+            version: "0.1.0",
         }
     }
 }
@@ -233,7 +241,11 @@ impl Hub {
             Arc::clone(&detector),
             Arc::clone(&launcher),
             UpdateConfig::new(setup.role, tools, Some(machine.path("cfg-hub/updates")))
-                .requiring_attestation(setup.require_attestation),
+                .requiring_attestation(setup.require_attestation)
+                .for_hub(SelfBuild {
+                    channel: setup.channel,
+                    version: setup.version.to_owned(),
+                }),
             Arc::clone(&runner) as Arc<dyn Runner>,
         ));
         let control = Secret::generate(TOKEN_BYTES).unwrap();
@@ -1644,4 +1656,146 @@ fn the_system_runner_starts_a_step_apart_without_waiting_for_it() {
         ..step
     };
     assert!(SystemRunner.start_apart(&missing).is_err());
+}
+
+/// The answers of the releases of a hub of a tag release: `gh release list` names `tags`, the download (any tag) brings
+/// a file that matches its sums, the attestation verifies, and the build answers `--version`.
+#[cfg(windows)]
+fn tag_releases(tags: &'static [&'static str]) -> Box<Answer> {
+    Box::new(move |name, step| {
+        if name == "gh" && arg(step, 0) == "release" && arg(step, 1) == "list" {
+            return ok(tags);
+        }
+        hub_release(name, step, false, &ok(&["hub-desktop 0.10.0"]))
+    })
+}
+
+/// A hub of a tag release goes to the newest published tag release above its own version (by number, never back),
+/// checked as the release workflow attested it; what the request says has no part in it.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_hub_of_a_tag_release_updates_itself_to_the_newest_higher_tag_release() {
+    let hub = Hub::new(
+        "hub-update-self-tag",
+        Setup {
+            tasks_web: false,
+            channel: Channel::Tag,
+            version: "0.9.0",
+            ..Setup::default()
+        },
+        tag_releases(&["v0.2.0", "v0.10.0", "latest", "v0.9.0", "v0.11.0-rc.1"]),
+    )
+    .await;
+    let doc = hub.updates().await;
+    assert_eq!(doc["hub"]["native"], "ready", "{doc}");
+    assert_eq!(doc["hub"]["channel"], "tag", "{doc}");
+    assert_eq!(doc["hub"]["version"], "0.9.0", "{doc}");
+    // A tag in the request is not read: the hub chooses from how it was built.
+    let reply = hub
+        .post("/api/hub/update-self", r#"{"tag":"v0.2.0"}"#)
+        .await;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    let job = hub.self_finished().await;
+    assert_eq!(part(&job, "native")["result"], "handed_over", "{job}");
+    assert_eq!(job["attestation"], "attested", "{job}");
+    let seen = hub.seen();
+    assert_eq!(seen.len(), 4, "{seen:?}");
+    assert_eq!(
+        seen[0],
+        "gh release list -R WKDSteve/hub-desktop --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq .[].tagName"
+    );
+    assert!(
+        seen[1].starts_with(
+            "gh release download v0.10.0 -R WKDSteve/hub-desktop -p SHA256SUMS -p hub-desktop-windows-x86_64.exe -D "
+        ),
+        "{seen:?}"
+    );
+    assert!(
+        seen[2].ends_with(
+            r"\hub-desktop-windows-x86_64.exe -R WKDSteve/hub-desktop --signer-workflow WKDSteve/hub-desktop/.github/workflows/release.yml"
+        ),
+        "{seen:?}"
+    );
+    assert_eq!(seen[3], "build --version", "{seen:?}");
+    assert_eq!(
+        hub.apart(),
+        [(
+            "hub-desktop-windows-x86_64.exe".to_owned(),
+            "install".to_owned()
+        )]
+    );
+    hub.server.shutdown().await;
+}
+
+/// A hub of the newest tag release is up to date (nothing downloaded, nothing started, no jump to `latest`); a list
+/// that cannot be read is a failure before anything is downloaded.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_hub_of_the_newest_tag_release_downloads_nothing() {
+    let cases: [(&str, Box<Answer>, &str); 3] = [
+        (
+            "newest",
+            tag_releases(&["v0.1.0", "v0.0.9", "latest"]),
+            "up_to_date",
+        ),
+        ("only-rc", tag_releases(&["v0.2.0-rc.1"]), "up_to_date"),
+        (
+            "no-list",
+            Box::new(|name, step| {
+                if name == "gh" && arg(step, 1) == "list" {
+                    return fail(&["HTTP 403: API rate limit exceeded"]);
+                }
+                hub_release(name, step, false, &ok(&["hub-desktop 0.2.0"]))
+            }),
+            "download_failed",
+        ),
+    ];
+    for (name, answer, code) in cases {
+        let hub = Hub::new(
+            &format!("hub-update-self-tag-{name}"),
+            Setup {
+                tasks_web: false,
+                channel: Channel::Tag,
+                version: "0.1.0",
+                ..Setup::default()
+            },
+            answer,
+        )
+        .await;
+        hub.post("/api/hub/update-self", "{}").await;
+        let job = hub.self_finished().await;
+        assert_eq!(part(&job, "native")["result"], code, "{name}: {job}");
+        let seen = hub.seen();
+        assert_eq!(seen.len(), 1, "{name}: {seen:?}");
+        assert!(seen[0].starts_with("gh release list "), "{name}: {seen:?}");
+        assert!(hub.apart().is_empty(), "{name}");
+        assert!(hub.self_folders().is_empty(), "{name}");
+        hub.server.shutdown().await;
+    }
+}
+
+/// A local build (no commit of a rolling build, no mark of a tag release, also one made with `--release`) never
+/// updates itself: the page is told why, and a request runs nothing.
+#[tokio::test]
+async fn a_local_build_of_the_hub_does_not_update_itself() {
+    let hub = Hub::new(
+        "hub-update-self-local",
+        Setup {
+            tasks_web: false,
+            channel: Channel::Local,
+            ..Setup::default()
+        },
+        Box::new(|_, _| ok(&["v9.0.0"])),
+    )
+    .await;
+    let doc = hub.updates().await;
+    assert_eq!(doc["hub"]["native"], "local_build", "{doc}");
+    assert_eq!(doc["hub"]["channel"], "local", "{doc}");
+    let reply = hub.post("/api/hub/update-self", "{}").await;
+    assert_eq!(reply.status, 409, "{reply:?}");
+    assert_eq!(reply.json()["error"]["code"], "not_updatable", "{reply:?}");
+    assert!(hub.updates().await["hub"]["job"].is_null());
+    assert!(hub.seen().is_empty());
+    assert!(hub.apart().is_empty());
+    hub.server.shutdown().await;
 }
