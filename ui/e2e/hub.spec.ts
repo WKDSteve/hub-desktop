@@ -108,6 +108,61 @@ test('the hub itself: the button asks about its own build too, and the options n
     'href',
     'https://github.com/WKDSteve/hub-desktop/releases/tag/latest',
   );
+  // The hub of the tests stands on the workstation: it says why it does not update itself, and offers no button.
+  await expect(page.locator('[data-hub-update-why]')).toContainText(
+    'The hub cannot update itself here: not on the workstation',
+  );
+  await expect(page.getByRole('button', { name: 'Update the hub' })).toHaveCount(0);
+});
+
+test('the hub itself: the button under About says the page must pair again, and asks the hub once', async ({
+  page,
+  hub,
+}) => {
+  // The hub of the tests never installs a release (workstation): what a hub on the private machine answers is
+  // played here, the request it gets is counted. No release is downloaded.
+  const asked: string[] = [];
+  let job: unknown = null;
+  await page.route('**/api/hub/hello', async (route) => {
+    const doc = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...doc, build: 'abc1234' } });
+  });
+  await page.route('https://api.github.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Rolling build (1234567)', tag_name: 'latest' }),
+    }),
+  );
+  await page.route('**/api/hub/updates', async (route) => {
+    const doc = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...doc, hub: { native: 'ready', job } } });
+  });
+  await page.route('**/api/hub/update-self', async (route) => {
+    asked.push(route.request().method());
+    job = {
+      state: 'done',
+      step: null,
+      parts: [{ part: 'native', outcome: 'ok', result: 'handed_over' }],
+      lines: ['$ hub-desktop-windows-x86_64 install'],
+      reload: false,
+      attestation: 'attested',
+    };
+    await route.fulfill({ json: { result: 'queued' } });
+  });
+  await hub.open(page);
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  await openTab(page, 'Options');
+  const button = page.getByRole('button', { name: 'Update the hub' });
+  // Before the click the page says what the update does to it.
+  await expect(button).toHaveAccessibleDescription(
+    'The update stops the hub and starts the new build; this page then has to be paired again.',
+  );
+  await button.click();
+  await expect(page.getByRole('status')).toContainText('Open the hub again and pair this page.');
+  await expect(page.locator('[data-hub-update-state]')).toHaveText('Handed over: the new build installs itself');
+  await expect(button).toBeDisabled();
+  expect(asked).toEqual(['POST']);
 });
 
 test('the update badge: nothing is asked at load, the button asks GitHub once, only about public apps with a build', async ({

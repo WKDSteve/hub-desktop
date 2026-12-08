@@ -174,7 +174,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
 - Der Hub selbst geht mit in dieselbe Runde (`updates::selfApp`, Schlüssel `SELF_ID` = `hub-desktop`, Repo
   `WKDSteve/hub-desktop`), mit dem Build aus seinem `hello` (über appkit ab v0.89.0); ein Release und ein lokaler Build
   `…dirty` sind keine Commit-ID und werden nie gefragt. Einen neueren Build nennt „Options“ → „About“
-  (`App.hubUpdate`, `[data-hub-update]`) mit Link auf den Rolling-Release; keine Kachel, kein Update auf Knopfdruck.
+  (`App.hubUpdate`, `[data-hub-update]`) mit Link auf den Rolling-Release; keine Kachel; das Update auf Knopfdruck steht unter „Updates (M2, Teil 2)“ (Der Hub selbst).
 
 ## Updates (M2, Teil 2)
 
@@ -217,6 +217,15 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
 - Browser-Tests: das Fixture setzt immer `NVIM_MACHINE_ROLE=workstation` (sonst würde ein e2e-Lauf mit dem echten `gh`
   echte Releases installieren); `tasksWebClone: 'behind' | 'dirty'` baut einen echten Klon mit Origin im Testordner.
 - Offen: Art 2 der Task (Klon einer nativen App pullen und bauen) hat keinen Katalog-Eintrag; Folge-Task im Vault.
+- Der Hub selbst (`update::SELF_ID`, nicht im Katalog, nicht in "Update all"): `POST /api/hub/update-self` (in
+  `MUTATION_ROUTES`), Stand unter `hub` in `GET /api/hub/updates` (`Updater::self_view`). Dieselben Schritte wie
+  `Setup::Program` (`fetch`: Download, Summen, Attestierung; dann `--version`), aus `SELF_REPO`/`SELF_FILE`; nur das
+  `install` startet `Runner::start_apart` (appkit `launch::spawn`, nicht an den Hub gebunden), denn es stoppt den Hub.
+  Der Job endet mit `handed_over`; danach nimmt der Hub keine zweite Anfrage an (`already`). Der Download-Ordner der
+  Übergabe bleibt, `Updater::sweep_self` räumt ihn beim nächsten Start bzw. Selbst-Update. Seite: Knopf "Update the
+  hub" unter "Options" → "About" nur bei bekanntem neuerem Build (`[data-hub-update-button]`, Hinweis auf das neue
+  Pairing per `aria-describedby`). Tests: `tests/update_route.rs` (Fake-Runner mit `start_apart`), e2e mit
+  abgefangenen Routen (`hub.spec.ts`, der Fixture-Hub bleibt Workstation).
 
 ## Monitor (M3, Teil 1)
 

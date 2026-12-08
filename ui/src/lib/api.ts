@@ -56,7 +56,10 @@ export type StopResult = 'stopping' | 'not_running' | 'starting';
 /** What a click asks for; `setup` is the first-start questions of an app. */
 export type LaunchAsk = Mode | 'setup';
 
-/** What came of one part of an update: `result` is `updated`, `up_to_date`, `installed`, or the code of why not. */
+/**
+ * What came of one part of an update: `result` is `updated`, `up_to_date`, `installed`, `handed_over` (the hub itself:
+ * its new build installs itself apart from it), or the code of why not.
+ */
 export interface UpdatePart {
   part: 'native' | 'web';
   outcome: 'ok' | 'skipped' | 'failed';
@@ -80,9 +83,11 @@ export interface UpdateJob {
   attestation?: string | null;
 }
 
-/** `GET /api/hub/updates`: what can be updated of each app, and where the page asks for releases. */
+/** `GET /api/hub/updates`: what can be updated of each app and of the hub itself, and where the page asks for releases. */
 export interface Updates {
   apps: UpdateInfo[];
+  /** The hub itself; missing: an older hub, or the web hub. */
+  hub?: SelfUpdateInfo;
   /**
    * The origin the update badge asks for rolling releases, as the hub allows it in its `connect-src`: GitHub, or the
    * fake of a demo machine a debug build was told about (`HUB_DESKTOP_RELEASES_ORIGIN`). Missing: GitHub.
@@ -95,6 +100,12 @@ export interface UpdateInfo {
   id: string;
   native: string | null;
   web: string | null;
+  job: UpdateJob | null;
+}
+
+/** What the hub can do about an update of itself here (`ready` or the code of why not), and its last update. */
+export interface SelfUpdateInfo {
+  native: string;
   job: UpdateJob | null;
 }
 
@@ -130,6 +141,8 @@ export interface HubApi {
   update(id: string): Promise<UpdateResult>;
   /** Queue an update of every app that has something to update; the number queued. */
   updateAll(): Promise<number>;
+  /** Queue an update of the hub itself from its rolling build; its install stops the hub (a new pairing). */
+  updateSelf(): Promise<UpdateResult>;
 }
 
 export class Hub extends HubClient implements HubApi {
@@ -197,9 +210,14 @@ export class Hub extends HubClient implements HubApi {
   }
 
   async updates(): Promise<Updates> {
-    const doc = await this.json<{ apps?: unknown; releases?: unknown }>(this.route('updates'));
+    const doc = await this.json<{ apps?: unknown; hub?: unknown; releases?: unknown }>(this.route('updates'));
     if (Array.isArray(doc.apps)) {
-      return { apps: doc.apps as UpdateInfo[], ...(typeof doc.releases === 'string' ? { releases: doc.releases } : {}) };
+      const hub = doc.hub as Partial<SelfUpdateInfo> | null | undefined;
+      return {
+        apps: doc.apps as UpdateInfo[],
+        ...(typeof hub?.native === 'string' ? { hub: { native: hub.native, job: hub.job ?? null } } : {}),
+        ...(typeof doc.releases === 'string' ? { releases: doc.releases } : {}),
+      };
     }
     throw new ApiError(502, 'bad_reply', 'unexpected answer');
   }
@@ -214,6 +232,13 @@ export class Hub extends HubClient implements HubApi {
   async updateAll(): Promise<number> {
     const doc = await this.postJson<{ queued?: unknown }>(this.route('update-all'), {});
     if (typeof doc.queued === 'number') return doc.queued;
+    throw new ApiError(502, 'bad_reply', 'unexpected answer');
+  }
+
+  /** Queue an update of the hub itself. The answer comes at once; `updates()` tells how it goes (`hub`). */
+  async updateSelf(): Promise<UpdateResult> {
+    const doc = await this.postJson<{ result?: unknown }>(this.route('update-self'), {});
+    if (doc.result === 'queued' || doc.result === 'already') return doc.result;
     throw new ApiError(502, 'bad_reply', 'unexpected answer');
   }
 

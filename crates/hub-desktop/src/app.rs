@@ -209,6 +209,8 @@ pub async fn serve_until(
             .requiring_attestation(file.app.update.require_attestation),
         Arc::new(SystemRunner),
     ));
+    // An update of the hub itself left the folder its install ran from: that install is over now.
+    updater.sweep_self();
     // Where the page asks for rolling releases: GitHub; a debug build told so asks the fake of a demo machine. The
     // hub says so, so a hub that asks elsewhere is never taken for one that asks GitHub.
     let releases = Releases::of(&env);

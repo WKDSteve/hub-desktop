@@ -64,6 +64,7 @@ const STEPS: Record<string, string> = {
   attesting: msg('Checking the attestation…'),
   installing: msg('Installing…'),
   setup: msg('Its setup window waits for you (it may be behind the browser)…'),
+  handing_over: msg('Handing over to the new build…'),
 };
 
 export type JobKind = 'active' | 'ok' | 'failed' | 'skipped';
@@ -84,6 +85,7 @@ export function jobLabel(job: UpdateJob): { kind: JobKind; text: string } {
       return { kind: 'skipped', text: t('Not updated: {why}', { why: reasonText(first?.result ?? 'not_installed') }) };
     }
     default: {
+      if (handedOver(job)) return { kind: 'ok', text: t('Handed over: the new build installs itself') };
       const ok = job.parts.filter((p) => p.outcome === 'ok');
       const changed = ok.some((p) => p.result !== 'up_to_date');
       if (job.reload) return { kind: 'ok', text: t('Updated: reload its open page') };
@@ -92,12 +94,27 @@ export function jobLabel(job: UpdateJob): { kind: JobKind; text: string } {
   }
 }
 
+/**
+ * Whether an update of the hub itself got as far as its install, which runs apart from the hub and stops it: done
+ * with `handed_over`, or still at that step (the hub may be gone before the page reads the end).
+ */
+export function handedOver(job: UpdateJob | null | undefined): boolean {
+  if (!job) return false;
+  return job.parts.some((p) => p.result === 'handed_over') || (job.state === 'running' && job.step === 'handing_over');
+}
+
 /** What one part came to, in words. */
 export function partText(part: UpdatePart): string {
   const what = part.part === 'native' ? t('Program') : t('Web page');
   if (part.outcome === 'ok') {
     const word =
-      part.result === 'up_to_date' ? t('up to date') : part.result === 'installed' ? t('installed') : t('updated');
+      part.result === 'up_to_date'
+        ? t('up to date')
+        : part.result === 'installed'
+          ? t('installed')
+          : part.result === 'handed_over'
+            ? t('handed over')
+            : t('updated');
     return `${what}: ${word}`;
   }
   return `${what}: ${part.outcome === 'skipped' ? t('not updated') : t('failed')}, ${reasonText(part.result)}`;

@@ -26,6 +26,15 @@
 //!
 //! One update at a time, in a queue: "Update all" puts every app that has something to update into it, and
 //! a failure of one goes on with the next.
+//!
+//! - **The hub itself** ([`SELF_ID`], not in its catalog and not part of "Update all"): the same download, sums,
+//!   attestation and `--version` as a program of the kit, from the rolling build of [`SELF_REPO`]. Its `install`
+//!   stops this hub, so it is not a child of the hub: it is started apart ([`Runner::start_apart`], appkit
+//!   `launch`: its own process group, not bound to the hub) and outlives it. The job ends with `handed_over`; what
+//!   the install does after that, the page no longer sees (a new hub, a new pairing). The kit's `install` copies
+//!   beside and moves over: a failure brings the old hub back. Anything that fails before the hand-over leaves
+//!   this hub running as it was. The download folder of a hand-over stays (the install runs from it) and is
+//!   removed by the next hub ([`Updater::sweep_self`]).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
@@ -98,6 +107,15 @@ pub const MAX_OUTPUT: usize = 4 * 1024 * 1024;
 
 /// Who starts the steps, as the log of the hub names it.
 const CALLER: &str = "hub-desktop update";
+
+/// The key of the update of the hub itself (its job and its download folders): the name of its app.
+pub const SELF_ID: &str = "hub-desktop";
+
+/// The repository whose rolling build is the hub.
+pub const SELF_REPO: &str = "WKDSteve/hub-desktop";
+
+/// The file of the rolling build of the hub for Windows (`.github/workflows/rolling.yml`).
+pub const SELF_FILE: &str = "hub-desktop-windows-x86_64.exe";
 
 /// One program run of an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,6 +212,19 @@ pub trait Runner: Send + Sync {
             on_line(line.clone());
         }
         Ok(ran)
+    }
+
+    /// Start `step` apart from the hub and do not wait for it: a process that outlives the hub (the `install` of
+    /// the hub itself, which stops it). A runner that cannot does not start it.
+    ///
+    /// # Errors
+    ///
+    /// The program could not be started.
+    fn start_apart(&self, step: &Step) -> Result<(), String> {
+        Err(format!(
+            "not started: this runner starts nothing apart ({})",
+            step.program.display()
+        ))
     }
 }
 
@@ -358,6 +389,31 @@ impl Runner for SystemRunner {
             lines: tail.0.into(),
             timed_out,
         })
+    }
+
+    /// Through appkit `launch`, as the hub starts an app: an argv, the null device for stdin, stdout and stderr, its
+    /// own process group, no window asked for (the release is a window program), not bound to the hub.
+    fn start_apart(&self, step: &Step) -> Result<(), String> {
+        if !step.program.is_absolute() || !step.program.is_file() {
+            return Err(format!(
+                "not started: {} is not an absolute path to a file",
+                step.program.display()
+            ));
+        }
+        let args = step
+            .args
+            .iter()
+            .map(|a| a.to_str().ok_or("not started: an argument is not text"))
+            .collect::<Result<Vec<&str>, _>>()?;
+        appkit_hub::launch::spawn(
+            &step.program,
+            &args,
+            &appkit_hub::launch::LaunchOpts {
+                cwd: &step.cwd,
+                window: appkit_hub::launch::Window::Default,
+            },
+        )
+        .map(|_| ())
     }
 }
 
@@ -532,6 +588,8 @@ pub enum Outcome {
     UpToDate,
     /// The build of the release was installed.
     Installed,
+    /// The checked build of the hub was started to install itself, apart from this hub, which it stops.
+    HandedOver,
     /// Not tried here (the machine, a missing program): the code says why.
     Skipped(&'static str),
     Failed(&'static str),
@@ -543,7 +601,7 @@ pub struct PartView {
     pub part: &'static str,
     /// `ok`, `skipped` or `failed`.
     pub outcome: &'static str,
-    /// `updated`, `up_to_date`, `installed`, or the code of why not.
+    /// `updated`, `up_to_date`, `installed`, `handed_over`, or the code of why not.
     pub result: &'static str,
 }
 
@@ -553,6 +611,7 @@ impl PartView {
             Outcome::Updated => ("ok", "updated"),
             Outcome::UpToDate => ("ok", "up_to_date"),
             Outcome::Installed => ("ok", "installed"),
+            Outcome::HandedOver => ("ok", "handed_over"),
             Outcome::Skipped(code) => ("skipped", code),
             Outcome::Failed(code) => ("failed", code),
         };
@@ -595,6 +654,11 @@ impl JobView {
     fn active(&self) -> bool {
         matches!(self.state, JobState::Queued | JobState::Running)
     }
+
+    /// The install of the hub itself was handed over: it stops this hub, and nothing is asked of it again.
+    fn handed_over(&self) -> bool {
+        self.parts.iter().any(|p| p.result == "handed_over")
+    }
 }
 
 /// What an app can do about updates here, and its last job.
@@ -604,6 +668,14 @@ pub struct UpdateView {
     /// `ready`, the code of why not, or `null` when the native app is not installed.
     pub native: Option<&'static str>,
     pub web: Option<&'static str>,
+    pub job: Option<JobView>,
+}
+
+/// What the hub can do about an update of itself here, and its last job.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SelfView {
+    /// `ready`, or the code of why not.
+    pub native: &'static str,
     pub job: Option<JobView>,
 }
 
@@ -629,12 +701,21 @@ struct Inner {
     working: bool,
 }
 
-/// Removes a download folder when the run ends, however it ends.
-struct Scrap(PathBuf);
+/// Removes a download folder when the run ends, however it ends, unless it is kept.
+struct Scrap(Option<PathBuf>);
+
+impl Scrap {
+    /// The folder stays: a program started from it still runs.
+    fn keep(mut self) {
+        self.0 = None;
+    }
+}
 
 impl Drop for Scrap {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        if let Some(dir) = &self.0 {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 }
 
@@ -726,13 +807,87 @@ impl Updater {
         self.enqueue(&ids)
     }
 
+    /// Whether the hub can update itself here: as the native part of a program of the kit, on this machine.
+    ///
+    /// # Errors
+    ///
+    /// The code of why not.
+    pub fn self_can(&self) -> Can {
+        match self.cfg.role {
+            Role::Workstation => return Err("workstation"),
+            Role::Unclear => return Err("role_unclear"),
+            Role::Private => {}
+        }
+        if !cfg!(windows) {
+            return Err("windows_only");
+        }
+        if self.cfg.tools.gh.is_none() {
+            return Err("no_gh");
+        }
+        if self.cfg.work.is_none() {
+            return Err("no_work_folder");
+        }
+        Ok(())
+    }
+
+    /// What the hub can do about an update of itself, and its last job.
+    #[must_use]
+    pub fn self_view(&self) -> SelfView {
+        let job = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|inner| inner.jobs.get(SELF_ID).cloned());
+        SelfView {
+            native: self.self_can().err().unwrap_or("ready"),
+            job,
+        }
+    }
+
+    /// Queue an update of the hub itself, after what is queued already. One that was handed over is not asked again
+    /// ([`Queued::Already`]): its install stops this hub, a second one would race it.
+    ///
+    /// # Errors
+    ///
+    /// [`UpdateError::NotUpdatable`]: it cannot update itself here; nothing was queued.
+    pub fn request_self(self: &Arc<Self>) -> Result<Queued, UpdateError> {
+        self.self_can().map_err(UpdateError::NotUpdatable)?;
+        Ok(if self.enqueue(&[SELF_ID]) == 1 {
+            Queued::Queued
+        } else {
+            Queued::Already
+        })
+    }
+
+    /// Remove the download folders an update of the hub itself left (its install ran from them). One that is still
+    /// in use stays, for the next time. Called when the hub starts and before an update of itself.
+    pub fn sweep_self(&self) {
+        let Some(work) = &self.cfg.work else {
+            return;
+        };
+        let Ok(entries) = std::fs::read_dir(work) else {
+            return;
+        };
+        let prefix = format!("{SELF_ID}-");
+        for entry in entries.flatten() {
+            let ours = entry.file_name().to_string_lossy().starts_with(&prefix);
+            if ours && entry.file_type().is_ok_and(|t| t.is_dir()) {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+
     fn enqueue(self: &Arc<Self>, ids: &[&'static str]) -> usize {
         let Ok(mut inner) = self.inner.lock() else {
             return 0;
         };
         let mut added = 0;
         for id in ids {
-            if inner.jobs.get(id).is_some_and(JobView::active) {
+            if inner
+                .jobs
+                .get(id)
+                .is_some_and(|job| job.active() || job.handed_over())
+            {
                 continue;
             }
             inner.jobs.insert(id, JobView::queued());
@@ -779,9 +934,17 @@ impl Updater {
             job.state = JobState::Running;
             job.step = Some("looking");
         });
-        let parts = match catalog::find(id).filter(|e| !self.detector.hides(e.id)) {
-            Some(entry) => self.parts_of(entry).await,
-            None => vec![PartView::of("native", Outcome::Failed("not_found"))],
+        let parts = if id == SELF_ID {
+            let outcome = match self.self_can() {
+                Ok(()) => self.update_self().await,
+                Err(code) => Outcome::Skipped(code),
+            };
+            vec![PartView::of("native", outcome)]
+        } else {
+            match catalog::find(id).filter(|e| !self.detector.hides(e.id)) {
+                Some(entry) => self.parts_of(entry).await,
+                None => vec![PartView::of("native", Outcome::Failed("not_found"))],
+            }
         };
         let state = if parts.iter().any(|p| p.outcome == "failed") {
             JobState::Failed
@@ -991,15 +1154,78 @@ impl Updater {
         let Some(_held) = self.launcher.reserve(id) else {
             return Outcome::Failed("busy");
         };
-        let dir = work.join(format!("{id}-{}", unique()));
-        let _ = std::fs::remove_dir_all(&dir);
-        if std::fs::create_dir_all(&dir).is_err() {
+        let Some((dir, _scrap)) = download_folder(&work, id) else {
             return Outcome::Failed("no_work_folder");
-        }
-        let _scrap = Scrap(dir.clone());
+        };
         let repo = format!("{}/{}", entry.repo.owner, entry.repo.name);
+        match self.fetch(id, &gh, &repo, file, &dir).await {
+            Ok(build) => self.install(id, setup, &build, &dir).await,
+            Err(code) => Outcome::Failed(code),
+        }
+    }
+
+    /// The hub itself: download, check and `--version` as for a program of the kit, then its `install` started
+    /// apart from this hub (it stops this hub, and must not end with it).
+    async fn update_self(&self) -> Outcome {
+        let (Some(gh), Some(work)) = (self.cfg.tools.gh.clone(), self.cfg.work.clone()) else {
+            return Outcome::Failed("not_ready");
+        };
+        let id = SELF_ID;
+        // What an earlier update of the hub left; its install has ended long since.
+        self.sweep_self();
+        let Some((dir, scrap)) = download_folder(&work, id) else {
+            return Outcome::Failed("no_work_folder");
+        };
+        let build = match self.fetch(id, &gh, SELF_REPO, SELF_FILE, &dir).await {
+            Ok(build) => build,
+            Err(code) => return Outcome::Failed(code),
+        };
+        // A file that does not run as a program is not asked to install itself.
+        match self
+            .step(
+                id,
+                "checking",
+                Step::new(&build, &["--version".as_ref()], &dir),
+            )
+            .await
+        {
+            Ok(ran) if ran.ok() => {}
+            _ => return Outcome::Failed("install_failed"),
+        }
+        let install = Step::new(&build, &["install".as_ref()], &dir).keeping();
+        self.change(id, |job| job.step = Some("handing_over"));
+        self.say(id, install.shown());
+        match self.runner.start_apart(&install) {
+            Ok(()) => {
+                // The install runs from the folder: it stays until the next hub sweeps it.
+                scrap.keep();
+                self.say(
+                    id,
+                    "The install of the new build runs: this hub stops, and the new one starts."
+                        .to_owned(),
+                );
+                Outcome::HandedOver
+            }
+            Err(why) => {
+                eprintln!("update {id}: {why}");
+                self.say(id, "(the program could not be started)".to_owned());
+                Outcome::Failed("install_failed")
+            }
+        }
+    }
+
+    /// Download `file` and `SHA256SUMS` of the rolling build of `repo` into `dir`, and check the file against the
+    /// sums and its attestation: the path of the checked file, or the code of why nothing may run.
+    async fn fetch(
+        &self,
+        id: &'static str,
+        gh: &Path,
+        repo: &str,
+        file: &'static str,
+        dir: &Path,
+    ) -> Result<PathBuf, &'static str> {
         let download = Step::new(
-            &gh,
+            gh,
             &[
                 "release".as_ref(),
                 "download".as_ref(),
@@ -1014,29 +1240,27 @@ impl Updater {
                 dir.as_os_str(),
                 "--clobber".as_ref(),
             ],
-            &dir,
+            dir,
         );
         match self.step(id, "downloading", download).await {
             Ok(ran) if ran.ok() => {}
-            _ => return Outcome::Failed("download_failed"),
+            _ => return Err("download_failed"),
         }
         self.change(id, |job| job.step = Some("verifying"));
-        let Some(text) = read_sums(&dir) else {
-            return Outcome::Failed("checksum_failed");
+        let Some(text) = read_sums(dir) else {
+            return Err("checksum_failed");
         };
-        if sums::check(&dir, &text, file) != Ok(Check::Matches) {
+        if sums::check(dir, &text, file) != Ok(Check::Matches) {
             self.say(
                 id,
                 format!("{file} does not match {SUMS_FILE}: nothing is run."),
             );
-            return Outcome::Failed("checksum_failed");
+            return Err("checksum_failed");
         }
         self.say(id, format!("{file}: matches {SUMS_FILE}."));
         let build = dir.join(file);
-        if let Err(code) = self.attest(id, &gh, &repo, &build, &dir).await {
-            return Outcome::Failed(code);
-        }
-        self.install(id, setup, &build, &dir).await
+        self.attest(id, gh, repo, &build, dir).await?;
+        Ok(build)
     }
 
     /// Run the checked file of a release, as its [`Setup`] says.
@@ -1158,6 +1382,14 @@ fn read_sums(dir: &Path) -> Option<String> {
     (meta.is_file() && meta.len() <= MAX_SUMS)
         .then(|| std::fs::read_to_string(&file).ok())
         .flatten()
+}
+
+/// A new, empty download folder below `work` for a run of `id`, removed when its [`Scrap`] goes.
+fn download_folder(work: &Path, id: &str) -> Option<(PathBuf, Scrap)> {
+    let dir = work.join(format!("{id}-{}", unique()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).ok()?;
+    Some((dir.clone(), Scrap(Some(dir))))
 }
 
 /// A name for a download folder that no other run has.

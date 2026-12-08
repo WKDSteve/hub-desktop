@@ -380,6 +380,8 @@
           version={app.version}
           build={app.build}
           newer={app.hubUpdate}
+          self={app.hubSelf}
+          onUpdateHub={() => void app.updateHub()}
         />
       </div>
     {/if}

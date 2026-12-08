@@ -3,6 +3,7 @@ import { Hub, type HubApp, type UpdateInfo, type UpdateJob } from './api';
 import { App, type Clock, type TokenStore } from './app.svelte';
 import {
   active,
+  handedOver,
   attestationText,
   jobLabel,
   partText,
@@ -274,5 +275,106 @@ describe('App and updates', () => {
     await app.updateAll();
     expect(posted).toEqual([]);
     expect(app.updates).toEqual({});
+  });
+});
+
+/**
+ * A hub that says what it can do about an update of itself (`native`) and, once the update was asked for, answers the
+ * reads with the jobs of `after`, one per read; past the end it does not answer (it was stopped by the install).
+ */
+function selfHub(script: { native: string; after: UpdateJob[]; refuse?: boolean; noHub?: boolean }) {
+  const token = 'a'.repeat(64);
+  const posted: string[] = [];
+  let next = -1;
+  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    const json = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    if (path === '/api/hub/hello') return json(200, { instance: 'i', version: '1', engine: { ready: false, problem: null } });
+    if (path === '/api/hub/apps') return json(200, { apps: [] });
+    if (path === '/api/hub/updates') {
+      if (script.noHub) return json(200, { apps: [] });
+      if (next < 0) return json(200, { apps: [], hub: { native: script.native, job: null } });
+      if (next >= script.after.length) throw new TypeError('Failed to fetch');
+      const shown = script.after[next];
+      next += 1;
+      return json(200, { apps: [], hub: { native: script.native, job: shown } });
+    }
+    if (init?.method === 'POST') {
+      posted.push(path);
+      if (script.refuse) return json(409, { error: { code: 'not_updatable', message: 'no' } });
+      next = 0;
+      return json(200, { result: 'queued' });
+    }
+    return json(404, { error: { code: 'not_found', message: path } });
+  }) as typeof fetch;
+  return { hub: new Hub(fetchFn), posted, token };
+}
+
+describe('the update of the hub itself', () => {
+  const handed = job({ parts: [{ part: 'native', outcome: 'ok', result: 'handed_over' }] });
+
+  it('words the hand-over, as the end of the job and as its last step', () => {
+    expect(handedOver(handed)).toBe(true);
+    expect(handedOver(job({ state: 'running', step: 'handing_over' }))).toBe(true);
+    expect(handedOver(job({ state: 'running', step: 'downloading' }))).toBe(false);
+    expect(handedOver(job({ parts: [{ part: 'native', outcome: 'ok', result: 'installed' }] }))).toBe(false);
+    expect(handedOver(null)).toBe(false);
+    expect(jobLabel(handed)).toEqual({ kind: 'ok', text: 'Handed over: the new build installs itself' });
+    expect(jobLabel(job({ state: 'running', step: 'handing_over' })).text).toBe('Handing over to the new build…');
+    expect(partText({ part: 'native', outcome: 'ok', result: 'handed_over' })).toBe('Program: handed over');
+  });
+
+  it('asks the hub to update itself, follows it to the hand-over and says the page must pair again', async () => {
+    const { hub, posted, token } = selfHub({
+      native: 'ready',
+      after: [job({ state: 'running', step: 'downloading' }), job({ state: 'running', step: 'attesting' }), handed],
+    });
+    const app = new App(hub, store(token), instant);
+    await app.start(null);
+    expect(app.hubSelf).toEqual({ native: 'ready', job: null });
+    await app.updateHub();
+    expect(posted).toEqual(['/api/hub/update-self']);
+    await until(() => app.toast?.text.includes('pair this page') === true);
+    expect(app.toast?.kind).toBe('ok');
+    expect(handedOver(app.hubSelf?.job)).toBe(true);
+    // A second press asks nothing more of a hub that is on its way out.
+    await app.updateHub();
+    expect(posted).toEqual(['/api/hub/update-self']);
+  });
+
+  it('stops following at the step of the hand-over, when the hub is gone before it says the end', async () => {
+    const { hub, token } = selfHub({ native: 'ready', after: [job({ state: 'running', step: 'handing_over' })] });
+    const app = new App(hub, store(token), instant);
+    await app.start(null);
+    await app.updateHub();
+    await until(() => app.toast?.text.includes('pair this page') === true);
+    expect(app.phase).toBe('ready');
+  });
+
+  it('says what stopped an update of the hub that never got to the hand-over', async () => {
+    const failed = job({ state: 'failed', parts: [{ part: 'native', outcome: 'failed', result: 'checksum_failed' }] });
+    const { hub, token } = selfHub({ native: 'ready', after: [job({ state: 'running', step: 'verifying' }), failed] });
+    const app = new App(hub, store(token), instant);
+    await app.start(null);
+    await app.updateHub();
+    await until(() => app.toast?.kind === 'error');
+    expect(app.toast?.text).toBe(
+      'The hub was not updated: Update failed: a file of the release does not match SHA256SUMS',
+    );
+  });
+
+  it('says why the hub cannot update itself when it refuses, and nothing of it from an older hub', async () => {
+    const refused = selfHub({ native: 'workstation', after: [], refuse: true });
+    const app = new App(refused.hub, store(refused.token), instant);
+    await app.start(null);
+    await app.updateHub();
+    expect(app.toast?.kind).toBe('error');
+    expect(app.toast?.text).toContain('The hub cannot update itself here: not on the workstation');
+
+    const older = selfHub({ native: 'ready', after: [], noHub: true });
+    const other = new App(older.hub, store(older.token), instant);
+    await other.start(null);
+    expect(other.hubSelf).toBeNull();
   });
 });

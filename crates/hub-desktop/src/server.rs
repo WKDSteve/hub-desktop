@@ -273,7 +273,7 @@ fn key_of(query: Option<&str>) -> &str {
 
 /// The routes that change something (a `POST`, a session and a JSON body): `{id}` stands for an app. The
 /// tests ask each of them without a session, with a wrong content type and with a body that is not one.
-pub const MUTATION_ROUTES: [&str; 8] = [
+pub const MUTATION_ROUTES: [&str; 9] = [
     "apps/{id}/launch",
     "apps/{id}/mode",
     "rescan",
@@ -282,6 +282,7 @@ pub const MUTATION_ROUTES: [&str; 8] = [
     "update-all",
     "apps/{id}/autostart",
     "ci/settings",
+    "update-self",
 ];
 
 /// What a click sends: a mode, or nothing (the default of the app). Nothing else is read.
@@ -515,11 +516,33 @@ async fn switch_autostart(
 }
 
 /// `GET /api/hub/updates`: per listed app what can be updated on this machine (`ready` or why not) and its last
-/// update, with the last lines of what the steps printed; and `releases`, the origin the page asks for rolling
-/// releases (the one the `connect-src` of its pages allows).
+/// update, with the last lines of what the steps printed; `hub`, the same for the hub itself; and `releases`, the
+/// origin the page asks for rolling releases (the one the `connect-src` of its pages allows).
 async fn updates(State(core): State<Arc<Core<HubRuntime>>>) -> Json<Value> {
-    let views = core.rt().updater().views().await;
-    Json(json!({ "apps": views, "releases": core.rt().releases().origin() }))
+    let updater = Arc::clone(core.rt().updater());
+    let views = updater.views().await;
+    Json(json!({
+        "apps": views,
+        "hub": updater.self_view(),
+        "releases": core.rt().releases().origin(),
+    }))
+}
+
+/// `POST /api/hub/update-self`: queue an update of the hub itself from its rolling build. The body is `{}`; nothing
+/// in it is read. Its install stops this hub: the page then pairs with the new one.
+async fn update_self(State(core): State<Arc<Core<HubRuntime>>>, _body: Bytes) -> Response {
+    match core.rt().updater().request_self() {
+        Ok(Queued::Queued) => Json(json!({ "result": "queued" })).into_response(),
+        Ok(Queued::Already) => Json(json!({ "result": "already" })).into_response(),
+        Err(UpdateError::NotUpdatable(why)) => appkit_hub::error_body(
+            StatusCode::CONFLICT,
+            "not_updatable",
+            &format!("the hub cannot update itself here ({why})"),
+        ),
+        Err(UpdateError::UnknownApp) => {
+            appkit_hub::error_body(StatusCode::NOT_FOUND, "not_found", "no such app")
+        }
+    }
 }
 
 /// `POST /api/hub/apps/{id}/update`: queue an update of one app. The body is `{}`; nothing in it is read: what
@@ -596,6 +619,10 @@ fn routes(core: &Arc<Core<HubRuntime>>) -> Router<Arc<Core<HubRuntime>>> {
         .route(
             &IDENTITY.route(MUTATION_ROUTES[7]),
             post(ci_settings).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &IDENTITY.route(MUTATION_ROUTES[8]),
+            post(update_self).layer(DefaultBodyLimit::max(small)),
         )
 }
 

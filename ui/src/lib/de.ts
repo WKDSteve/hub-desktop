@@ -390,4 +390,16 @@ export const DE: Record<string, string> = {
   'pwsh did not start': 'pwsh ließ sich nicht starten',
   'no runner of that name is stopped here': 'hier ist kein Runner dieses Namens gestoppt',
   'a start of that runner is on its way': 'ein Start dieses Runners läuft gerade',
+  'Handing over to the new build…': 'Übergabe an den neuen Build …',
+  'Handed over: the new build installs itself': 'Übergeben: der neue Build installiert sich selbst',
+  'handed over': 'übergeben',
+  'The hub is being updated already.': 'Der Hub wird bereits aktualisiert.',
+  'Updating the hub…': 'Aktualisiere den Hub …',
+  'The hub cannot update itself here: {why}': 'Der Hub kann sich hier nicht selbst aktualisieren: {why}',
+  'The new build of the hub installs itself: this hub stops. Open the hub again and pair this page.':
+    'Der neue Build des Hubs installiert sich: dieser Hub endet. Öffne den Hub erneut und kopple diese Seite neu.',
+  'The hub was not updated: {what}': 'Der Hub wurde nicht aktualisiert: {what}',
+  'The update stops the hub and starts the new build; this page then has to be paired again.':
+    'Das Update beendet den Hub und startet den neuen Build; diese Seite muss danach neu gekoppelt werden.',
+  'Update the hub': 'Hub aktualisieren',
 };

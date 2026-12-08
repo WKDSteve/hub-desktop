@@ -180,7 +180,8 @@ in either.
 Which hub runs: "Options" → "About" shows its version and, for a rolling build or one of `build-install.ps1`, the commit
 it was built from (`Hub 0.1.0 (build abc1234)`; "with uncommitted changes" when the checkout had some). A release shows
 the version alone; `hub-desktop --version` says the same. **Check for updates** asks about such a hub too: when the
-rolling release names a newer commit, "About" says so and links to it.
+rolling release names a newer commit, "About" says so and links to it; on the private machine it also offers **Update
+the hub** (see [Update the hub itself](#update-the-hub-itself)).
 
 ### A hub in the background ends itself (without an icon)
 
@@ -253,6 +254,21 @@ when one fails. The section **Updates** shows where each one is, what came of it
 
 The page only names the app; what runs is decided by the catalog of the hub and what it found on the machine, never
 by the request.
+
+### Update the hub itself
+
+The hub is not one of its tiles and not part of **Update all**. When **Check for updates** found a newer rolling build
+of the hub, "Options" → "About" offers **Update the hub** (Windows, private machine, as for the programs above). It
+takes the same way as a program of the kit: `gh` downloads `SHA256SUMS` and `hub-desktop-windows-x86_64.exe` of the
+rolling build `latest`, the hub checks the file against the sums and its attestation, asks it `--version`, and then
+starts its `install`. That install stops the hub that asked for it, so it is started apart from the hub (its own
+process group, not ended with the hub) and goes on alone: it copies the new program beside the old one, stops the hub,
+moves it over and starts the hub again from it. The page says before the click that it must be paired again
+afterwards; a new pairing comes from the link or the icon of the new hub.
+
+Anything that fails before the install starts (download, sums, attestation, `--version`) leaves the hub running as it
+was, and "About" says why. When the install itself fails, the kit brings the old hub back. The folder the install ran
+from stays below `<config>/updates` until the next hub removes it.
 
 ### The programs the hub starts
 

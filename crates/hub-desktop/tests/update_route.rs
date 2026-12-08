@@ -2,7 +2,7 @@
 //! for a web variant and for a native build (never PowerShell or a script), what is refused (a dirty clone, another
 //! branch, the workstation, a file that does not match its sums), that "update all" goes on after a failure, and
 //! that the runner of the program collects the output, the exit code and ends a step whose time is up together
-//! with what it started.
+//! with what it started. The hub itself: the same checks, and its install handed to a process apart from the hub.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -39,6 +39,10 @@ struct FakeRunner {
     steps: Mutex<Vec<Step>>,
     /// Closed: a pull says a line and then waits until it is open again.
     gate: std::sync::atomic::AtomicBool,
+    /// Every step started apart from the hub (`start_apart`).
+    apart: Mutex<Vec<Step>>,
+    /// Set: a start apart fails, as a program that cannot be started.
+    apart_fails: std::sync::atomic::AtomicBool,
 }
 
 impl FakeRunner {
@@ -86,6 +90,14 @@ impl Runner for FakeRunner {
             on_line(line.clone());
         }
         Ok(ran)
+    }
+
+    fn start_apart(&self, step: &Step) -> Result<(), String> {
+        if self.apart_fails.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(format!("could not start {}", step.program.display()));
+        }
+        self.apart.lock().unwrap().push(step.clone());
+        Ok(())
     }
 }
 
@@ -211,6 +223,8 @@ impl Hub {
         let runner = Arc::new(FakeRunner {
             tools: tools.clone(),
             gate: std::sync::atomic::AtomicBool::new(true),
+            apart: Mutex::new(Vec::new()),
+            apart_fails: std::sync::atomic::AtomicBool::new(false),
             answer,
             seen: Mutex::new(Vec::new()),
             steps: Mutex::new(Vec::new()),
@@ -317,6 +331,56 @@ impl Hub {
             assert!(std::time::Instant::now() < end, "{id}: {app}");
             tokio::time::sleep(Duration::from_millis(30)).await;
         }
+    }
+
+    /// The update of the hub itself once it is no longer queued or running.
+    async fn self_finished(&self) -> Value {
+        let end = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let doc = self.updates().await;
+            let state = doc["hub"]["job"]["state"].as_str().unwrap_or("").to_owned();
+            if !state.is_empty() && state != "queued" && state != "running" {
+                return doc["hub"]["job"].clone();
+            }
+            assert!(std::time::Instant::now() < end, "{doc}");
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    }
+
+    /// The steps started apart from the hub, as `<args...>`, with the name of their program's file.
+    fn apart(&self) -> Vec<(String, String)> {
+        let steps = self.runner.apart.lock().unwrap();
+        steps
+            .iter()
+            .map(|s| {
+                let file = s
+                    .program
+                    .file_name()
+                    .map(|f| f.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let args: Vec<String> = s
+                    .args
+                    .iter()
+                    .map(|a| a.to_string_lossy().into_owned())
+                    .collect();
+                (file, args.join(" "))
+            })
+            .collect()
+    }
+
+    /// The download folders of updates of the hub itself that are still there.
+    fn self_folders(&self) -> Vec<PathBuf> {
+        std::fs::read_dir(self.machine.path("cfg-hub/updates"))
+            .map(|d| {
+                d.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        p.file_name()
+                            .is_some_and(|n| n.to_string_lossy().starts_with("hub-desktop-"))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     fn seen(&self) -> Vec<String> {
@@ -1264,4 +1328,258 @@ fn the_system_runner_keeps_what_a_step_started_only_when_the_step_says_so() {
         std::thread::sleep(Duration::from_millis(2500));
         assert_eq!(mark.exists(), stays, "{leftovers:?}");
     }
+}
+
+/// The answers of the rolling build of the hub itself whose file matches its sums (or, with `tamper`, does not),
+/// attested; the build answers `--version` with `version` (`fail` for a file that does not run).
+#[cfg(windows)]
+fn hub_release(name: &str, step: &Step, tamper: bool, version: &Ran) -> Ran {
+    if name == "gh" && arg(step, 0) == "attestation" {
+        return ok(&["Verification succeeded!"]);
+    }
+    if name == "gh" {
+        let dir = PathBuf::from(arg(step, 10));
+        let build = b"a hub".to_vec();
+        let sums = format!("{}  hub-desktop-windows-x86_64.exe\n", sums::hex_of(&build));
+        let body: &[u8] = if tamper { b"another hub" } else { &build };
+        std::fs::write(dir.join("hub-desktop-windows-x86_64.exe"), body).unwrap();
+        std::fs::write(dir.join("SHA256SUMS"), sums).unwrap();
+        return ok(&["downloaded"]);
+    }
+    if name == "build" && arg(step, 0) == "--version" {
+        return version.clone();
+    }
+    fail(&["unexpected"])
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn the_hub_updates_itself_through_the_same_checks_and_hands_its_install_to_a_process_apart() {
+    let hub = Hub::new(
+        "hub-update-self",
+        Setup {
+            tasks_web: false,
+            ..Setup::default()
+        },
+        Box::new(|name, step| hub_release(name, step, false, &ok(&["hub-desktop 0.1.0"]))),
+    )
+    .await;
+    let doc = hub.updates().await;
+    assert_eq!(doc["hub"]["native"], "ready", "{doc}");
+    assert!(doc["hub"]["job"].is_null(), "{doc}");
+    // The hub is no app of its catalog, and "Update all" leaves it alone.
+    assert!(
+        doc["apps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["id"] != "hub-desktop"),
+        "{doc}"
+    );
+    hub.post("/api/hub/update-all", "{}").await;
+    assert!(hub.updates().await["hub"]["job"].is_null());
+
+    // What an earlier update of the hub left (its install ran from there) goes before the new download.
+    let left = hub.machine.path("cfg-hub/updates/hub-desktop-1-2");
+    std::fs::create_dir_all(&left).unwrap();
+    std::fs::write(left.join("hub-desktop-windows-x86_64.exe"), b"old").unwrap();
+    // A folder of an update of an app is not the hub's.
+    let other = hub.machine.path("cfg-hub/updates/tasks-1-2");
+    std::fs::create_dir_all(&other).unwrap();
+
+    let reply = hub.post("/api/hub/update-self", "{}").await;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    assert_eq!(reply.json()["result"], "queued");
+    let job = hub.self_finished().await;
+    assert_eq!(job["state"], "done", "{job}");
+    assert_eq!(part(&job, "native")["result"], "handed_over", "{job}");
+    assert_eq!(job["attestation"], "attested", "{job}");
+    let seen = hub.seen();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert!(
+        seen[0].starts_with(
+            "gh release download latest -R WKDSteve/hub-desktop -p SHA256SUMS -p hub-desktop-windows-x86_64.exe -D "
+        ),
+        "{seen:?}"
+    );
+    assert!(
+        seen[1].ends_with(
+            r"\hub-desktop-windows-x86_64.exe -R WKDSteve/hub-desktop --signer-workflow WKDSteve/hub-desktop/.github/workflows/rolling.yml"
+        ),
+        "{seen:?}"
+    );
+    assert_eq!(seen[2], "build --version", "{seen:?}");
+    // The install is no child of the hub (it stops the hub): it is started apart, the checked file with the one
+    // argument `install`, from the download folder, which stays for it.
+    assert_eq!(
+        hub.apart(),
+        [(
+            "hub-desktop-windows-x86_64.exe".to_owned(),
+            "install".to_owned()
+        )]
+    );
+    let started = hub.runner.apart.lock().unwrap()[0].clone();
+    assert_eq!(started.leftovers, Leftovers::Keep);
+    assert!(started.program.is_file());
+    let folders = hub.self_folders();
+    assert_eq!(folders.len(), 1, "{folders:?}");
+    assert_eq!(started.cwd, folders[0]);
+    assert!(!left.exists());
+    assert!(other.exists());
+    assert!(
+        seen.iter()
+            .all(|s| !s.to_lowercase().contains("powershell") && !s.contains(".ps1")),
+        "{seen:?}"
+    );
+    let shown = job["lines"].to_string();
+    assert!(
+        shown.contains("$ hub-desktop-windows-x86_64 install"),
+        "{shown}"
+    );
+    assert!(shown.contains("this hub stops"), "{shown}");
+
+    // A hub that handed over is on its way out: it starts no second install.
+    let again = hub.post("/api/hub/update-self", "{}").await;
+    assert_eq!(again.json()["result"], "already", "{again:?}");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(hub.apart().len(), 1);
+    assert_eq!(hub.seen().len(), 3);
+    hub.server.shutdown().await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn an_update_of_the_hub_that_fails_before_the_hand_over_starts_nothing_and_keeps_no_download()
+{
+    let cases: [(&str, bool, Ran, &str); 3] = [
+        (
+            "tampered",
+            true,
+            ok(&["hub-desktop 0.1.0"]),
+            "checksum_failed",
+        ),
+        (
+            "no-program",
+            false,
+            fail(&["not a program"]),
+            "install_failed",
+        ),
+        (
+            "apart-fails",
+            false,
+            ok(&["hub-desktop 0.1.0"]),
+            "install_failed",
+        ),
+    ];
+    for (name, tamper, version, code) in cases {
+        let hub = Hub::new(
+            &format!("hub-update-self-{name}"),
+            Setup {
+                tasks_web: false,
+                ..Setup::default()
+            },
+            Box::new(move |n, step| hub_release(n, step, tamper, &version)),
+        )
+        .await;
+        if name == "apart-fails" {
+            hub.runner
+                .apart_fails
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        hub.post("/api/hub/update-self", "{}").await;
+        let job = hub.self_finished().await;
+        assert_eq!(job["state"], "failed", "{name}: {job}");
+        assert_eq!(part(&job, "native")["result"], code, "{name}: {job}");
+        assert!(hub.apart().is_empty(), "{name}");
+        assert!(hub.self_folders().is_empty(), "{name}");
+        hub.server.shutdown().await;
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn an_update_of_the_hub_whose_attestation_does_not_verify_starts_nothing() {
+    let hub = Hub::new(
+        "hub-update-self-attest",
+        Setup {
+            tasks_web: false,
+            ..Setup::default()
+        },
+        Box::new(|name, step| {
+            if name == "gh" && arg(step, 0) == "attestation" {
+                return fail(&["Error: verification failed: the signer workflow does not match"]);
+            }
+            hub_release(name, step, false, &ok(&["hub-desktop 0.1.0"]))
+        }),
+    )
+    .await;
+    hub.post("/api/hub/update-self", "{}").await;
+    let job = hub.self_finished().await;
+    assert_eq!(
+        part(&job, "native")["result"],
+        "attestation_failed",
+        "{job}"
+    );
+    assert!(hub.seen().iter().all(|s| !s.starts_with("build")));
+    assert!(hub.apart().is_empty());
+    hub.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn on_the_workstation_the_hub_does_not_update_itself() {
+    let hub = Hub::new(
+        "hub-update-self-workstation",
+        Setup {
+            role: Role::Workstation,
+            tasks_web: false,
+            ..Setup::default()
+        },
+        Box::new(|_, _| ok(&[])),
+    )
+    .await;
+    assert_eq!(hub.updates().await["hub"]["native"], "workstation");
+    let reply = hub.post("/api/hub/update-self", "{}").await;
+    assert_eq!(reply.status, 409, "{reply:?}");
+    assert_eq!(reply.json()["error"]["code"], "not_updatable", "{reply:?}");
+    assert!(hub.updates().await["hub"]["job"].is_null());
+    assert!(hub.seen().is_empty());
+    assert!(hub.apart().is_empty());
+    hub.server.shutdown().await;
+}
+
+/// A step started apart is not waited for and is not bound to the hub: the program runs on after the call returned.
+#[test]
+fn the_system_runner_starts_a_step_apart_without_waiting_for_it() {
+    let machine = Machine::new("hub-runner-apart");
+    let program = machine.program(&format!("tools/fake{}", std::env::consts::EXE_SUFFIX));
+    let mark = machine.path("apart.mark");
+    let step = Step {
+        program,
+        args: vec![
+            "--sleep".into(),
+            "1500".into(),
+            "--mark".into(),
+            mark.clone().into_os_string(),
+        ],
+        cwd: machine.path(""),
+        leftovers: Leftovers::Keep,
+    };
+    let started = std::time::Instant::now();
+    SystemRunner.start_apart(&step).unwrap();
+    assert!(started.elapsed() < Duration::from_millis(1500));
+    assert!(!mark.exists());
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    while !mark.exists() {
+        assert!(
+            std::time::Instant::now() < end,
+            "the program apart never ran"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // A program that is no file is refused before anything starts.
+    let missing = Step {
+        program: machine.path("tools/none.exe"),
+        ..step
+    };
+    assert!(SystemRunner.start_apart(&missing).is_err());
 }

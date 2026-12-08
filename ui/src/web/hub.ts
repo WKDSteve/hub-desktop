@@ -243,6 +243,10 @@ export class WebHub implements HubApi, Presence {
     throw new Error('the web hub runs nothing');
   }
 
+  async updateSelf(): Promise<UpdateResult> {
+    throw new Error('the web hub runs nothing');
+  }
+
   async mark(id: string, missing: boolean): Promise<void> {
     const ids = await this.#ids();
     // Only an app with a web variant can be missing; the menu offers nothing else.

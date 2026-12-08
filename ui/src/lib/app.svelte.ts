@@ -11,6 +11,7 @@ import {
   type HubApi,
   type LaunchAsk,
   type Mode,
+  type SelfUpdateInfo,
   type UpdateInfo,
   type UpdateJob,
 } from './api';
@@ -18,7 +19,7 @@ import { CI_NONE, type CiView } from './ci';
 import { kitText } from './kittext';
 import { type CasesView, type MonitorReading, NOT_CONFIGURED } from './monitor';
 import { askable, differs, SELF_ID, selfApp, type UpdateChecker } from './updates';
-import { active, roundText, updatable, whyNot } from './updating';
+import { active, handedOver, jobLabel, reasonText, roundText, updatable, whyNot } from './updating';
 import type { Tab } from './tabs';
 import { t } from './i18n.svelte';
 
@@ -133,6 +134,8 @@ export class App {
   checking = $state(false);
   /** What the hub can update of each app, and its last update, by app id. */
   updates = $state<Record<string, UpdateInfo>>({});
+  /** What the hub can do about an update of itself, and its last one; `null`: it says nothing (web hub, older hub). */
+  hubSelf = $state<SelfUpdateInfo | null>(null);
   /** The tab in front. */
   tab = $state<Tab>('apps');
   /** The app whose update output the Updates tab opens (set by the tile menu, read once by the tab). */
@@ -240,6 +243,7 @@ export class App {
       this.phase = 'ready';
       // Updates that run since before this page was opened are followed too.
       if (Object.values(this.updates).some((u) => active(u.job))) void this.watchUpdates();
+      if (this.updatingHub) void this.watchHub();
     } catch (e) {
       // A refused session already moved the phase to `unpaired`; a refused code is the same thing for the person.
       if (e instanceof ApiError && (e.status === 401 || e.status === 400)) {
@@ -280,6 +284,7 @@ export class App {
       const list = await this.hub.updates();
       this.checker?.useOrigin(list.releases);
       this.updates = Object.fromEntries(list.apps.map((u) => [u.id, u]));
+      this.hubSelf = list.hub ?? null;
     } catch {
       // A refused session already moved the phase; anything else keeps what is shown.
     }
@@ -337,6 +342,49 @@ export class App {
       void this.watchUpdates();
     } catch {
       this.say('error', t('The hub did not answer.'));
+    }
+  }
+
+  /** An update of the hub itself is queued or running. */
+  get updatingHub(): boolean {
+    return active(this.hubSelf?.job);
+  }
+
+  /**
+   * Update the hub itself from its rolling build. Its install stops this hub and starts the new one: the page says so
+   * before (Options) and after, and pairs again when the new hub refuses the old session.
+   */
+  async updateHub(): Promise<void> {
+    // A hub that handed its install over is on its way out: nothing more is asked of it.
+    if (!this.canUpdate || this.phase !== 'ready' || this.updatingHub || handedOver(this.hubSelf?.job)) return;
+    try {
+      const result = await this.hub.updateSelf();
+      this.say('ok', result === 'already' ? t('The hub is being updated already.') : t('Updating the hub…'));
+      await this.#readUpdates();
+      void this.watchHub();
+    } catch (e) {
+      const code = e instanceof ApiError && e.code === 'not_updatable' ? this.hubSelf?.native : null;
+      this.say(
+        'error',
+        code && code !== 'ready'
+          ? t('The hub cannot update itself here: {why}', { why: reasonText(code) })
+          : t('The hub did not answer.'),
+      );
+    }
+  }
+
+  /** Read the update of the hub itself every second until it ended or was handed over, then say what came of it. */
+  async watchHub(): Promise<void> {
+    while (this.phase === 'ready' && this.updatingHub && !handedOver(this.hubSelf?.job)) {
+      await this.#beat();
+      await this.#readUpdates();
+    }
+    const job = this.hubSelf?.job;
+    if (this.phase !== 'ready' || !job) return;
+    if (handedOver(job)) {
+      this.say('ok', t('The new build of the hub installs itself: this hub stops. Open the hub again and pair this page.'));
+    } else if (job.state === 'failed' || job.state === 'skipped') {
+      this.say('error', t('The hub was not updated: {what}', { what: jobLabel(job).text }));
     }
   }
 
