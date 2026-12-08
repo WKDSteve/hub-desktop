@@ -377,6 +377,23 @@ describe('a run asked of testing-desktop', () => {
       expect(monitorReads - before).toBe(code === 'unknown_file' ? 1 : 0);
     }
   });
+
+  it('reads the red cases that are shown again when the export no longer has the file', async () => {
+    const asked: string[] = [];
+    const { hub } = fakeHub({
+      acceptCode: 'c',
+      apps: [testing],
+      cases: (path) => (asked.push(path), json({ state: 'ready', key: 'a-0123456789ab', local_read: true, cases_red: asked.length - 1, cases_omitted: 0, cases: [] })),
+      run: () => json({ error: { code: 'unknown_file', message: 'x' } }, 404),
+    });
+    const app = new App(hub, memory());
+    await app.start('c');
+    await app.toggleCases('a-0123456789ab');
+    expect(app.cases).toMatchObject({ cases_red: 0 });
+    await app.runTests('a', 'a-0123456789ab', 'x');
+    expect(asked).toHaveLength(2);
+    expect(app.cases).toMatchObject({ cases_red: 1 });
+  });
 });
 
 describe('signing out', () => {

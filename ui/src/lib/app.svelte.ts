@@ -496,6 +496,17 @@ export class App {
       this.say('error', runRefusal(e));
       if (e instanceof ApiError && ['unknown_repo', 'unknown_file', 'no_export'].includes(e.code)) {
         await this.#readMonitor();
+        // The red cases that are shown are of the export as it was: read them again too.
+        const open = this.openCases;
+        if (open !== null) {
+          let read: CasesView;
+          try {
+            read = await this.hub.monitorCases(open);
+          } catch {
+            read = { state: 'failed' };
+          }
+          if (this.openCases === open) this.cases = read;
+        }
       }
     }
   }
