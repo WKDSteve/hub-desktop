@@ -31,27 +31,19 @@ local stage = table.concat({
   "        print(f'{src} -> {dst}')",
 }, "\n")
 
----The real binary against a machine of the run, as ui/e2e/fixture.ts makes it (the apps hub, hub-machine, hub-overlay,
----hub-export): every folder it looks at is in the run's folder, so it finds no app, no vault and no settings of the
----person but what `prepare` writes there, and NVIM_MACHINE_ROLE=workstation keeps it from installing releases. Both
----ports are 0, a free one for each run: with fixed ports the hub of the sheet before may still answer on them while
----the next one starts, which then ends ("already running"). The sheets open the link the hub prints, which names its
----port. HUB_DESKTOP_NO_LAUNCH prints the pairing link instead of opening a browser. The binary embeds ui/dist, so the
----build makes the interface first (a build without it embeds a placeholder).
----@param prepare string[]|nil what `prepare` writes into the run's folder (tools/sheet-machine.mjs)
+---The real binary against an empty machine of the run (the app hub): every folder it looks at is in the run's folder,
+---so it finds no app, no vault and no settings of the person, and NVIM_MACHINE_ROLE=workstation keeps it from
+---installing releases. Both ports are 0, a free one for each run: with fixed ports the hub of the sheet before may
+---still answer on them while the next one starts, which then ends ("already running"). The sheets open the link the
+---hub prints, which names its port. HUB_DESKTOP_NO_LAUNCH prints the pairing link instead of opening a browser. The
+---binary embeds ui/dist, so the build makes the interface first (a build without it embeds a placeholder).
 ---@return table
-local function hub(prepare)
-  local build = {
-    { "pnpm", "--dir", "ui", "build" },
-    { "cargo", "build", "-p", "hub-desktop", "--locked" },
-  }
-  if prepare then
-    -- the fake program of crates/fake-app that sheet-machine.mjs puts where the hub looks for each app
-    build[2] = { "cargo", "build", "-p", "hub-desktop", "-p", "fake-app", "--locked" }
-  end
+local function hub()
   return {
-    build = build,
-    prepare = prepare,
+    build = {
+      { "pnpm", "--dir", "ui", "build" },
+      { "cargo", "build", "-p", "hub-desktop", "--locked" },
+    },
     run = { "target/debug/hub-desktop" .. exe },
     env = {
       HUB_DESKTOP_CONFIG_DIR = "${temp}/cfg-hub",
@@ -75,11 +67,22 @@ local function hub(prepare)
   }
 end
 
----tools/sheet-machine.mjs on the run's folder, with these options.
----@param ... string
----@return string[]
-local function machine(...)
-  return { "node", "tools/sheet-machine.mjs", "${temp}", ... }
+---A machine of ui/e2e/machine.ts (SHEET_MACHINES) in the run's folder, made and started by ui/e2e/demo.ts: the
+---machine of the e2e tests, so the sheets and the e2e tests share one fake of every app, of the testing export and of
+---GitHub's releases. The script makes every folder in ${temp}, picks free ports, keeps the workstation's role (nothing
+---is installed) and starts the hub with an environment of its own; it prints the pairing link and ends the hub when the
+---sheet closes its stdin. The fake program of crates/fake-app stands for every installed app.
+---@param name string the machine (`--machine=` of demo.ts)
+---@return table
+local function demo(name)
+  return {
+    build = {
+      { "pnpm", "--dir", "ui", "build" },
+      { "cargo", "build", "-p", "hub-desktop", "-p", "fake-app", "--locked" },
+    },
+    run = { "node", "ui/e2e/demo.ts", "${temp}", "--machine=" .. name },
+    ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
+  }
 end
 
 return {
@@ -141,28 +144,17 @@ return {
     apps = {
       -- An empty machine: no app is installed (see `hub` above).
       ["hub"] = hub(),
-      -- tasks, rules and docmap installed as the fake program of crates/fake-app (tiles).
-      ["hub-machine"] = hub(machine()),
+      -- tasks, rules and docmap installed (tiles).
+      ["hub-machine"] = demo("installed"),
       -- The same with a catalog-overlay.json that hides docmap and streamtap and puts rules first (overlay).
-      ["hub-overlay"] = hub(
-        machine("--overlay", '{"schema":"hub-catalog/1","hidden":["docmap","streamtap"],"order":["rules","tasks"]}')
-      ),
-      -- The same with a testing export of four repositories that config.json names (testing-monitor).
-      ["hub-export"] = hub(machine("--testing-export")),
-      -- The demo machine of ui/e2e/demo.ts (the machine of the e2e tests, ui/e2e/machine.ts, in the run's folder):
+      ["hub-overlay"] = demo("overlay"),
+      -- The same with testing-desktop and a testing export of four repositories that config.json names
+      -- (testing-monitor).
+      ["hub-export"] = demo("export"),
       -- tasks installed, its hub running with a build, and a fake of GitHub's releases that names a newer one, which
       -- the debug build of the hub is told by HUB_DESKTOP_RELEASES_ORIGIN (a release build ignores it). "Check for
-      -- updates" then shows the filled button "Update" on the tile of Tasks (button-looks). The script makes every
-      -- folder in ${temp}, picks free ports, keeps the workstation's role (nothing is installed) and starts the hub
-      -- with an environment of its own; it prints the pairing link and ends the hub when the sheet closes its stdin.
-      ["hub-demo"] = {
-        build = {
-          { "pnpm", "--dir", "ui", "build" },
-          { "cargo", "build", "-p", "hub-desktop", "-p", "fake-app", "--locked" },
-        },
-        run = { "node", "ui/e2e/demo.ts", "${temp}" },
-        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
-      },
+      -- updates" then shows the filled button "Update" on the tile of Tasks (button-looks).
+      ["hub-demo"] = demo("demo"),
       -- hub.html of the web variant from disk, next to the page of a neighbour (tools/sheet-web-hub.mjs): no hub, no
       -- server (web-hub).
       ["web-hub"] = {

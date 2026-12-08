@@ -151,6 +151,29 @@ export const DEMO: Machine = {
   releases: { 'WKDSteve/tasks-desktop': DEMO_BUILDS.released },
 };
 
+/** tasks, rules and docmap installed as the fake program, which only logs its start; nothing runs. */
+const INSTALLED: Machine = {
+  tasks: { native: true, web: false, vault: true },
+  rules: true,
+  docmap: true,
+  ai: 'none',
+};
+
+/**
+ * The machines of the test sheets, by the name e2e/demo.ts takes (`--machine=<name>`, .testing.lua): `demo` (above),
+ * `installed` (tiles), the same with an overlay of the catalog that hides docmap and streamtap and puts rules first
+ * (`overlay`), and the same with testing-desktop and the testing export of the e2e tests (`export`, testing-monitor).
+ */
+export const SHEET_MACHINES = {
+  demo: DEMO,
+  installed: INSTALLED,
+  overlay: {
+    ...INSTALLED,
+    overlay: JSON.stringify({ schema: 'hub-catalog/1', hidden: ['docmap', 'streamtap'], order: ['rules', 'tasks'] }),
+  },
+  export: { ...INSTALLED, testing: true, testingExport: 'fleet' },
+} as const satisfies Record<string, Machine>;
+
 export interface Hub {
   port: number;
   webPort: number;

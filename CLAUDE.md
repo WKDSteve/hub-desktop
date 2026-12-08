@@ -176,10 +176,13 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   (`UpdateChecker.useOrigin`, `releasesOrigin`: GitHub oder `http://127.0.0.1:<port>`, alles andere GitHub), nie aus
   dem Link oder `localStorage`; was ein Fake nennt, liegt unter einem eigenen Schlüssel. Belegt von
   `tests/releases_origin.rs` (in der CI auch mit `--release`) und `e2e/update.spec.ts` (Demo-Maschine).
-- Demo-Maschine der Testblätter: `ui/e2e/machine.ts` ist die Maschine der e2e-Tests ohne Playwright (`startHub`,
-  `DEMO`), `node ui/e2e/demo.ts <ordner>` legt `DEMO` in einem Ordner an (laufender Fake-tasks-hub mit `build`, Fake
-  der Releases mit neuerem Build), startet den Hub, druckt den Pairing-Link und endet mit stdin. App `hub-demo` in
-  `.testing.lua`, Blatt `button-looks` (Knopf „Update“).
+- Maschinen der Testblätter: `ui/e2e/machine.ts` ist die eine Maschine der e2e-Tests und der Blätter, ohne Playwright
+  (`startHub`, `SHEET_MACHINES`). `node ui/e2e/demo.ts <ordner> [--machine=demo|installed|overlay|export]` legt eine
+  davon in einem Ordner an, startet den Hub, druckt den Pairing-Link und endet mit stdin. `demo` (Standard, `DEMO`):
+  laufender Fake-tasks-hub mit `build`, Fake der Releases mit neuerem Build (App `hub-demo`, Blatt `button-looks`,
+  Knopf „Update“); `installed`, `overlay`, `export` sind die Apps `hub-machine`, `hub-overlay`, `hub-export` von
+  `.testing.lua` (Blätter `tiles`, `overlay`, `testing-monitor`). Eine neue Maschine für ein Blatt kommt in
+  `SHEET_MACHINES`, nie in ein zweites Skript.
 - Der Hub selbst geht mit in dieselbe Runde (`updates::selfApp`, Schlüssel `SELF_ID` = `hub-desktop`, Repo
   `WKDSteve/hub-desktop`), mit dem Build aus seinem `hello` (über appkit ab v0.89.0); ein Release und ein lokaler Build
   `…dirty` sind keine Commit-ID und werden nie gefragt. Einen neueren Build nennt „Options“ → „About“

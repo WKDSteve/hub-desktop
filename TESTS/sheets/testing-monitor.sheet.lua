@@ -1,5 +1,5 @@
--- The section Testing on a machine of the run (.testing.lua, app "hub-export": config.json names a testing export of
--- four repositories, tools/sheet-machine.mjs): a light per repository, red first, each said in words, the red
+-- The section Testing on a machine of the run (.testing.lua, app "hub-export": config.json names the testing export of
+-- four repositories of ui/e2e/machine.ts): a light per repository, red first, each said in words, the red
 -- cases of the red one by file and line, as text, and the buttons that ask testing-desktop (a fake program of the
 -- run) for a run: the hub starts it with `open --run`, and the page says that Testing asks before it runs.
 --   testing sheets step testing-monitor --headed
