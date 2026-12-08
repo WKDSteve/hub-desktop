@@ -14,8 +14,14 @@ cannot be run locally:
     the match, and pipefail turns that into a red Linux leg (the first run failed so).
 
 In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows, the Linux
-and the macOS file with `test -f` before it counts, the Linux and the macOS leg are `experimental: false`, and
-publish expects exactly 3 files.
+and the macOS file with `test -f` before it counts, and the Linux and the macOS leg are `experimental: false`. The
+rolling build expects exactly 3 files; the release 4, the bare Windows program beside its archive (a hub of a tag
+release updates itself from it), required with `test -f` too.
+
+The channel of a build (crates/hub-desktop/src/channel.rs) is compiled in by these workflows: every build of the
+release sets `HUB_DESKTOP_RELEASE: "1"` (both build jobs) and none sets `HUB_DESKTOP_BUILD`; the rolling build never
+sets `HUB_DESKTOP_RELEASE`. A release without the mark would be a local build that is offered no update; a rolling
+build with it would be neither.
 
 The release (.github/workflows/release.yml) builds the Unix legs in a job of its own, build-unix: its publish
 holds `!cancelled()`, `needs.check.result == 'success'`, `needs.build.result == 'success'` and
@@ -68,6 +74,11 @@ def publish_guard(publish: str, unix_job: str, also_success: tuple[str, ...] = (
 WINDOWS_LINUX = (("Windows", "windows"), ("Linux", "x86_64-unknown-linux-gnu"))
 # Rolling build and release: macOS is a required leg too since it was green in 10 runs in a row (2026-11-30).
 ROLLING_FILES = WINDOWS_LINUX + (("macOS", "aarch64-apple-darwin"),)
+# The release: also the bare program for Windows (the file the update of a hub of a tag release downloads).
+RELEASE_FILES = ROLLING_FILES + (("bare Windows program", "hub-desktop-windows-x86_64.exe"),)
+
+# The mark of a build of a tag release, as a step sets it.
+RELEASE_MARK = re.compile(r'^\s+HUB_DESKTOP_RELEASE: "1"\s*$', re.M)
 
 
 def required_files(publish: str, systems: tuple[tuple[str, str], ...] = WINDOWS_LINUX) -> list[str]:
@@ -108,16 +119,24 @@ def release_problems(text: str) -> list[str]:
     if not build_unix:
         found.append("no build-unix job")
     else:
-        found += all_legs_required(build_unix, "build-unix", publish)
+        found += all_legs_required(build_unix, "build-unix", publish, RELEASE_FILES)
+    for name in ("build", "build-unix"):
+        if not RELEASE_MARK.search(job(text, name)):
+            found.append(f'{name}: the program is not built with HUB_DESKTOP_RELEASE: "1"')
+    if "HUB_DESKTOP_BUILD" in text:
+        found.append("a release sets HUB_DESKTOP_BUILD (the mark of a rolling build)")
     return found + piped_listings(text)
 
 
-def all_legs_required(build: str, job_name: str, publish: str) -> list[str]:
-    """Linux and macOS are no experimental legs, publish requires all three files and expects exactly 3."""
+def all_legs_required(build: str, job_name: str, publish: str,
+                      files: tuple[tuple[str, str], ...] = ROLLING_FILES) -> list[str]:
+    """Linux and macOS are no experimental legs, publish requires every file and expects exactly that many."""
     found = leg_required(build, job_name, "linux") + leg_required(build, job_name, "macos")
-    found += required_files(publish, ROLLING_FILES)
-    if not re.search(r"^\s+expect: 3\s*$", publish, re.M):
-        found.append("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)")
+    found += required_files(publish, files)
+    if not re.search(rf"^\s+expect: {len(files)}\s*$", publish, re.M):
+        names = [system for system, _ in files]
+        named = ", ".join(names[:-1]) + " and " + names[-1]
+        found.append(f"publish: expect is not fixed at {len(files)} ({named} are all required)")
     return found
 
 
@@ -134,6 +153,8 @@ def problems(text: str) -> list[str]:
     download = re.search(r"^\s+pattern: (rolling-.*)$", publish, re.M)
     if not download or "needs.prepare.outputs.short" not in download.group(1):
         found.append("publish: the artifact pattern is not bound to needs.prepare.outputs.short")
+    if "HUB_DESKTOP_RELEASE" in text:
+        found.append("the rolling build sets HUB_DESKTOP_RELEASE (the mark of a tag release)")
     return found + piped_listings(text)
 
 

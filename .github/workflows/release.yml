@@ -4,6 +4,8 @@
 #
 # What it makes (the Tauri shell comes with M7):
 #   hub-desktop-X.Y.Z-x86_64-pc-windows-msvc.zip      the program for Windows
+#   hub-desktop-windows-x86_64.exe                   the same program, bare: what a hub of an earlier tag release
+#                                                    downloads to update itself (crates/hub-desktop/src/update.rs)
 #   hub-desktop-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz the program for Linux (x86-64)
 #   hub-desktop-X.Y.Z-aarch64-apple-darwin.tar.gz     the program for macOS on Apple silicon
 #   install.ps1, install.sh                          install exactly this release for the current user
@@ -23,6 +25,11 @@
 # files and the checksums are made by the action publish of appkit's release-kit, pinned by the
 # commit of the tag that Cargo.lock pins (tools/check-appkit-pin.py checks that they agree); a
 # published release is never touched again (NREL-10).
+#
+# Every build of a release is marked as one (HUB_DESKTOP_RELEASE=1, compiled in): such a hub is offered the newest
+# higher tag release as its update and checks it as attested by this workflow (crates/hub-desktop/src/channel.rs);
+# without the mark it would take itself for a local build and be offered nothing. tools/check-rolling-workflow.py
+# keeps the mark in both build jobs and out of the rolling build.
 #
 # Actions are pinned by commit (NREL-03); a job gets only the rights it needs.
 
@@ -108,7 +115,11 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
       - name: Build the program
+        env:
+          HUB_DESKTOP_RELEASE: "1"
         run: cargo build --release --locked -p hub-desktop
+      # The archive (install.ps1 of the kit unpacks it) and the program beside it (the update of a hub of a tag
+      # release runs no script and unpacks nothing), both summed and attested by publish.
       - name: Pack
         id: pack
         env:
@@ -120,7 +131,9 @@ jobs:
           cp target/release/hub-desktop.exe stage/
           cp LICENSE stage/
           (cd stage && 7z a -tzip "../dist/${name}.zip" . >/dev/null)
+          cp target/release/hub-desktop.exe dist/hub-desktop-windows-x86_64.exe
           echo "file=dist/${name}.zip" >> "$GITHUB_OUTPUT"
+          echo "program=dist/hub-desktop-windows-x86_64.exe" >> "$GITHUB_OUTPUT"
       # A temp dir of this job, empty at the start: the shared temp dir of the runner holds the leftovers of
       # every earlier run, so a count there is never zero. TEMP and TMP are read on Windows, TMPDIR elsewhere.
       # `New-Item` fails when the folder is there already, so "empty at the start" is checked, not assumed.
@@ -137,6 +150,7 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
           FILE: ${{ steps.pack.outputs.file }}
+          PROGRAM: ${{ steps.pack.outputs.program }}
         run: |
           set -eu
           mkdir -p check
@@ -146,6 +160,10 @@ jobs:
             echo "::error::the program in the archive says '$got', the tag says $VERSION"
             exit 1
           fi
+          if ! cmp -s check/hub-desktop.exe "$PROGRAM"; then
+            echo "::error::the bare program is not the program in the archive"
+            exit 1
+          fi
           pwsh -NoProfile -File scripts/test-install.ps1 target/release/hub-desktop.exe
           sh scripts/test-install.sh target/release/hub-desktop.exe
       - name: The install scripts left nothing in the temp dir
@@ -153,7 +171,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows
-          path: ${{ steps.pack.outputs.file }}
+          path: |
+            ${{ steps.pack.outputs.file }}
+            ${{ steps.pack.outputs.program }}
           if-no-files-found: error
           retention-days: 3
 
@@ -195,6 +215,8 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
       - name: Build the program
+        env:
+          HUB_DESKTOP_RELEASE: "1"
         run: cargo build --release --locked -p hub-desktop
       - name: Pack and check the archive
         id: pack
@@ -254,8 +276,8 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
-      # Windows, Linux and macOS are all required (a draft is never cut without one of them, so no file of an earlier
-      # cut is left over).
+      # Windows (its archive and its bare program), Linux and macOS are all required (a draft is never cut without one
+      # of them, so no file of an earlier cut is left over).
       - name: Which files are there
         env:
           VERSION: ${{ needs.check.outputs.version }}
@@ -263,6 +285,7 @@ jobs:
           set -eu
           ls -la dist
           test -f "dist/hub-desktop-${VERSION}-x86_64-pc-windows-msvc.zip" || { echo "::error::no Windows archive"; exit 1; }
+          test -f "dist/hub-desktop-windows-x86_64.exe" || { echo "::error::no bare Windows program"; exit 1; }
           test -f "dist/hub-desktop-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || { echo "::error::no Linux archive"; exit 1; }
           test -f "dist/hub-desktop-${VERSION}-aarch64-apple-darwin.tar.gz" || { echo "::error::no macOS archive"; exit 1; }
       - uses: WKDSteve/appkit/release-kit/publish@bd0f52e44b611e649476c6d73a46619fa06a4b93 # v0.105.0
@@ -270,7 +293,7 @@ jobs:
           token: ${{ github.token }}
           tag: ${{ github.ref_name }}
           files: dist
-          expect: 3
+          expect: 4
           app: hub-desktop
           windows-kind: hub
           windows-program: hub-desktop.exe

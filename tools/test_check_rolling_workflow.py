@@ -82,6 +82,10 @@ class CheckRollingWorkflow(unittest.TestCase):
 RELEASE = """jobs:
   build:
     runs-on: [self-hosted, windows]
+    steps:
+      - name: Build the program
+        env:
+          HUB_DESKTOP_RELEASE: "1"
   build-unix:
     strategy:
       matrix:
@@ -93,6 +97,9 @@ RELEASE = """jobs:
             triple: aarch64-apple-darwin
             experimental: false
     steps:
+      - name: Build the program
+        env:
+          HUB_DESKTOP_RELEASE: "1"
       - run: |
           tar -tzf "dist/$name" > stage.list
           grep -qx "./hub-desktop" stage.list
@@ -104,9 +111,10 @@ RELEASE = """jobs:
           test -f "dist/hub-desktop-${VERSION}-x86_64-pc-windows-msvc.zip" || exit 1
           test -f "dist/hub-desktop-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || exit 1
           test -f "dist/hub-desktop-${VERSION}-aarch64-apple-darwin.tar.gz" || exit 1
+          test -f "dist/hub-desktop-windows-x86_64.exe" || exit 1
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
-          expect: 3
+          expect: 4
 """
 
 
@@ -163,9 +171,27 @@ class CheckReleaseWorkflow(unittest.TestCase):
         self.assertIn("publish: no test -f requires the macOS file", check.release_problems(text))
 
     def test_release_that_counts_its_files(self):
-        text = RELEASE.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
-        self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
-                      check.release_problems(text))
+        text = RELEASE.replace("expect: 4", "expect: ${{ steps.files.outputs.count }}")
+        self.assertIn("publish: expect is not fixed at 4 (Windows, Linux, macOS and bare Windows program are all "
+                      "required)", check.release_problems(text))
+        # The three archives alone are one short: the hub of a tag release would find no program to update from.
+        self.assertIn("publish: expect is not fixed at 4 (Windows, Linux, macOS and bare Windows program are all "
+                      "required)", check.release_problems(RELEASE.replace("expect: 4", "expect: 3")))
+
+    def test_release_without_the_bare_program(self):
+        text = RELEASE.replace('          test -f "dist/hub-desktop-windows-x86_64.exe" || exit 1\n', "")
+        self.assertIn("publish: no test -f requires the bare Windows program file", check.release_problems(text))
+
+    def test_a_release_build_without_its_mark(self):
+        once = RELEASE.replace('        env:\n          HUB_DESKTOP_RELEASE: "1"\n', "", 1)
+        self.assertEqual(check.release_problems(once), ['build: the program is not built with HUB_DESKTOP_RELEASE: "1"'])
+        other = RELEASE.replace('HUB_DESKTOP_RELEASE: "1"', 'HUB_DESKTOP_RELEASE: "true"')
+        self.assertIn('build-unix: the program is not built with HUB_DESKTOP_RELEASE: "1"',
+                      check.release_problems(other))
+
+    def test_a_release_with_the_mark_of_a_rolling_build(self):
+        text = RELEASE.replace('HUB_DESKTOP_RELEASE: "1"', 'HUB_DESKTOP_RELEASE: "1"\n          HUB_DESKTOP_BUILD: x', 1)
+        self.assertIn("a release sets HUB_DESKTOP_BUILD (the mark of a rolling build)", check.release_problems(text))
 
 
 class CheckRollingRequiredLegs(unittest.TestCase):
@@ -190,6 +216,10 @@ class CheckRollingRequiredLegs(unittest.TestCase):
         text = GOOD.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
         self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
                       check.problems(text))
+
+    def test_a_rolling_build_with_the_mark_of_a_tag_release(self):
+        text = GOOD.replace("expect: 3", 'expect: 3\n        env:\n          HUB_DESKTOP_RELEASE: "1"')
+        self.assertIn("the rolling build sets HUB_DESKTOP_RELEASE (the mark of a tag release)", check.problems(text))
 
 
 class CheckMain(unittest.TestCase):
