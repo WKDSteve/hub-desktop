@@ -285,9 +285,14 @@ Name the export folder of [testing.nvim](https://github.com/WKDSteve/testing.nvi
 light for each repository: red, check (partly run, outdated, CI running or unknown), green, or no result. The worst
 of the local result, the local pipeline and the CI wins. A row whose last local run was red has a **Red cases**
 button: it shows the red cases of that run by file and line, with the message, expected and actual as plain text (as
-testing.nvim wrote them into the export, already without paths of your machine). The hub reads the folder (`testing export --out`) and starts
-nothing; the history and the start of a run stay with testing.nvim. A folder that cannot be read is said in one
-sentence, without its path.
+testing.nvim wrote them into the export, already without paths of your machine). The hub reads the folder (`testing export --out`);
+the history stays with testing.nvim. A folder that cannot be read is said in one sentence, without its path.
+
+With [testing-desktop](https://github.com/WKDSteve/testing-desktop) installed, each row has a **Run…** button, and
+each red case a **Run this file…** button. The hub starts testing-desktop with `open --run <key>` (and
+`--file <file of the case>`); testing-desktop opens its own page, which asks whether to start the run. Only a click
+there starts it: the hub never starts a run itself and never reads a secret of testing-desktop. It takes a repository
+and a file only when the export, read at that moment, has them (a page that names another one starts nothing).
 
 ## CI watcher
 

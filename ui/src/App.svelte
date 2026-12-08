@@ -361,6 +361,8 @@
           open={app.openCases}
           cases={app.cases}
           ontoggle={(key) => void app.toggleCases(key)}
+          canRun={app.canRun}
+          onrun={(name, key, file) => void app.runTests(name, key, file)}
         />
       </div>
     {:else if tab === 'updates'}

@@ -53,6 +53,9 @@ export type LaunchResult = 'started' | 'starting' | 'opened' | 'setup_required';
 /** What a stop came to: the app was asked, it does not run, or another start or stop of it is on its way. */
 export type StopResult = 'stopping' | 'not_running' | 'starting';
 
+/** What a run asked of testing-desktop came to: its program was started, or a start of it is on its way. */
+export type RunResult = 'started' | 'starting';
+
 /** What a click asks for; `setup` is the first-start questions of an app. */
 export type LaunchAsk = Mode | 'setup';
 
@@ -131,6 +134,11 @@ export interface HubApi {
   monitor(): Promise<MonitorReading>;
   /** The red cases of the last run of one repository of the export. */
   monitorCases(key: string): Promise<CasesReading>;
+  /**
+   * Ask testing-desktop for a run of a repository of the export (of the spec file of a red case): its page opens and
+   * asks the person; the hub starts no run (the web hub has none).
+   */
+  runTests(key: string, file?: string): Promise<RunResult>;
   /** What the CI watcher is at, and the hints of its last round (the web hub has none). */
   ci(): Promise<CiView>;
   /** Switch the CI watcher and set its interval in minutes (`config.json`). */
@@ -194,6 +202,14 @@ export class Hub extends HubClient implements HubApi {
     const doc = await this.json<CasesReading>(`${this.route('monitor/cases')}?key=${encodeURIComponent(key)}`);
     if (doc.state === 'not_configured' || doc.state === 'problem') return doc;
     if (doc.state === 'ready' && Array.isArray(doc.cases)) return doc;
+    throw new ApiError(502, 'bad_reply', 'unexpected answer');
+  }
+
+  /** The hub takes the key and the file only when its export has them; the answer comes at once. */
+  async runTests(key: string, file?: string): Promise<RunResult> {
+    const body = file === undefined ? { key } : { key, file };
+    const doc = await this.postJson<{ result?: unknown }>(this.route('monitor/run'), body);
+    if (doc.result === 'started' || doc.result === 'starting') return doc.result;
     throw new ApiError(502, 'bad_reply', 'unexpected answer');
   }
 

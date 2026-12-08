@@ -196,11 +196,12 @@ async fn setup_is_asked_as_a_mode_and_opens_the_page_of_the_app() {
 /// JSON, a body that is too large.
 #[tokio::test]
 async fn the_guard_stands_in_front_of_every_route_that_changes_something() {
-    let hub = Hub::new("hub-route-guard", &[]).await;
-    let program = hub.machine.tasks_program();
-    let host = format!("127.0.0.1:{}", hub.server.addr().port());
-    let origin = format!("http://{host}");
-    for name in MUTATION_ROUTES {
+    // A hub per route: all routes at one hub would ask more often than the limit of mutations per window allows.
+    for (n, name) in MUTATION_ROUTES.into_iter().enumerate() {
+        let hub = Hub::new(&format!("hub-route-guard-{n}"), &[]).await;
+        let program = hub.machine.tasks_program();
+        let host = format!("127.0.0.1:{}", hub.server.addr().port());
+        let origin = format!("http://{host}");
         let path = format!("/api/hub/{}", name.replace("{id}", "tasks"));
         let post = |headers: Vec<(&str, String)>, body: &str| {
             let headers: Vec<(String, String)> = headers
@@ -264,13 +265,13 @@ async fn the_guard_stands_in_front_of_every_route_that_changes_something() {
         )
         .await;
         assert_eq!(large.status, 413, "{large:?}");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(
+            starts_of(&program).is_empty(),
+            "nothing the guard refused started anything ({path})"
+        );
+        hub.server.shutdown().await;
     }
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(
-        starts_of(&program).is_empty(),
-        "nothing the guard refused started anything"
-    );
-    hub.server.shutdown().await;
 }
 
 /// A `GET` of the launch route is no start.

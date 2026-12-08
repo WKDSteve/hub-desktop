@@ -257,7 +257,16 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   timeout, crash, xpass), höchstens 200, nach Datei und Zeile; Texte ohne Steuerzeichen (Zeilenumbruch und Tab bleiben),
   4 KiB; ohne `local_read` keine Fälle und unbekannte Zahlen. Die Seite zeigt sie nur als Text (`<pre>`), Knopf
   "Red cases" nur an Zeilen mit rotem lokalem Ergebnis.
-- Offen: Lauf starten über den Einstieg von testing-desktop (gibt es noch nicht).
+- Lauf starten (Entscheidung 2026-12-07): `POST /api/hub/monitor/run` `{ "key", "file"? }` (in `MUTATION_ROUTES`).
+  `Monitor::run_ask` nimmt `key` nur, wenn die Flotte des Exports ihn jetzt hat, `file` nur als Datei eines roten Falls
+  aus `repos/<key>.json` (gleiche Leserregeln wie `cases`), beides zusätzlich in der Form, die `open` verlangt
+  (`is_run_key`, `is_run_file` = testing-desktop `is_repo_key`/`is_file_text`). Nur daraus entsteht ein `RunAsk`;
+  `Launcher::run_tests` startet damit das erkannte Programm von `testing` (`Native::AppKitHub`, `testing-hub`) mit
+  `open --run <key> [--file <file>]`, Single-Flight wie ein Start. testing-desktop baut den gepairten Link selbst und
+  fragt; der Hub liest kein Secret und ruft nie `POST /api/testing/run/start`. `runnable` an Zeile und Fall sagt der
+  Seite, ob die Form passt; Knöpfe „Run…“/„Run this file…“ nur mit installiertem testing-desktop (`App.canRun`),
+  sonst ein Satz. Tests: `tests/monitor_run.rs` (fake-app als `testing-hub`), e2e mit `Machine.testing`. Der echte
+  Weg bis zum Klick in testing-desktop: Abnahme `testing-desktop/abnahme-open-run-oeffnet-im-echten-browser-die-frage-nach`.
 
 ## CI-Beobachter (`ciwatch.rs`)
 

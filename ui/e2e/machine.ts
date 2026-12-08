@@ -29,6 +29,8 @@ export interface Machine {
   docmap: boolean;
   /** ai-desktop: not installed, or installed and its port is free, serves its health, or answers as somebody else. */
   ai: 'none' | 'stopped' | 'running' | 'busy';
+  /** The program of testing-desktop (`testing-hub`), which the monitor asks for a run. */
+  testing?: boolean;
   /** The hub of tasks runs: `hub.json` in its config folder and a server that answers `hello` as that hub. */
   tasksRunning?: boolean;
   /** The build the running hub of tasks says hello with (a short commit id); without it, it names none. */
@@ -156,7 +158,7 @@ export interface Hub {
   /** A one-time pairing link of the hub (`hub-desktop link`). */
   link(): string;
   /** The starts the fake program of an app logged (its argument lists). */
-  starts(app: 'tasks' | 'rules' | 'docmap' | 'ai'): string[][];
+  starts(app: keyof typeof PROGRAMS): string[][];
   /** The links the hub opened in "the browser" (a file in the test). */
   opened(): string[];
   /** `config.json` of the hub. */
@@ -186,6 +188,7 @@ const PROGRAMS = {
   rules: 'Local/rules-desktop/bin/rules-hub',
   docmap: 'Local/docmap-desktop/docmap-desktop',
   ai: 'Local/Programs/ai-desktop/app/ai-desktop',
+  testing: 'Local/testing-desktop/bin/testing-hub',
 } as const;
 
 function freePort(): Promise<number> {
@@ -249,6 +252,7 @@ export async function startHub(
   if (machine.rules) install(PROGRAMS.rules);
   if (machine.docmap) install(PROGRAMS.docmap);
   if (machine.ai !== 'none') install(PROGRAMS.ai);
+  if (machine.testing) install(PROGRAMS.testing);
   mkdirSync(at('Repos'), { recursive: true });
   mkdirSync(at('vault'), { recursive: true });
 

@@ -21,6 +21,8 @@
     open = null,
     cases = { state: 'loading' },
     ontoggle = () => {},
+    canRun = false,
+    onrun = () => {},
   }: {
     monitor: MonitorReading;
     /** What the CI watcher of the hub is at; its hints show the section even without an export folder. */
@@ -29,6 +31,10 @@
     open?: string | null;
     cases?: CasesView;
     ontoggle?: (key: string) => void;
+    /** testing-desktop is installed and can be asked for a run (`open --run`). */
+    canRun?: boolean;
+    /** Ask testing-desktop for a run of a repository, or of the spec file of a red case. */
+    onrun?: (name: string, key: string, file?: string) => void;
   } = $props();
 
   const hints = $derived(ciLines(ci));
@@ -56,6 +62,9 @@
       <p class="none" role="status">{t('The testing export cannot be shown: {why}.', { why: hubText(monitor.problem) })}</p>
     {:else}
       <p class="stamp">{stamped(monitor.generated_at)}</p>
+      {#if !canRun && monitor.repos.length > 0}
+        <p class="none" data-no-run>{t('Install Testing to start a run from here.')}</p>
+      {/if}
       {#if monitor.repos.length > 0}
         <ul class="rows">
           {#each monitor.repos as repo (repo.key)}
@@ -66,17 +75,30 @@
               </span>
               <span class="name" translate="no">{repo.name}</span>
               <span class="what">{parts(repo, monitor.local_read).join(' · ')}</span>
-              {#if hasCases(repo)}
-                <button
-                  type="button"
-                  class="toggle"
-                  aria-expanded={open === repo.key}
-                  aria-controls={`cases-${repo.key}`}
-                  onclick={() => ontoggle(repo.key)}
-                >
-                  {t('Red cases')}
-                </button>
-              {/if}
+              <span class="actions">
+                {#if hasCases(repo)}
+                  <button
+                    type="button"
+                    class="toggle"
+                    aria-expanded={open === repo.key}
+                    aria-controls={`cases-${repo.key}`}
+                    onclick={() => ontoggle(repo.key)}
+                  >
+                    {t('Red cases')}
+                  </button>
+                {/if}
+                {#if canRun && repo.runnable}
+                  <button
+                    type="button"
+                    class="toggle"
+                    data-run
+                    aria-label={t('Run the tests of {name} in Testing', { name: repo.name })}
+                    onclick={() => onrun(repo.name, repo.key)}
+                  >
+                    {t('Run…')}
+                  </button>
+                {/if}
+              </span>
               {#if open === repo.key}
                 <div class="cases" id={`cases-${repo.key}`} role="region" aria-label={t('Red cases of {name}', { name: repo.name })}>
                   {#if cases.state === 'loading'}
@@ -98,6 +120,17 @@
                           <div class="case-head">
                             <span class="where" translate="no">{where(c)}</span>
                             <span class="status">{t(STATUS_WORDS[c.status])}{c.flaky ? t(', flaky') : ''}</span>
+                            {#if canRun && repo.runnable && c.runnable}
+                              <button
+                                type="button"
+                                class="toggle"
+                                data-run-file
+                                aria-label={t('Run this file in Testing: {file} of {name}', { file: c.file, name: repo.name })}
+                                onclick={() => onrun(repo.name, repo.key, c.file)}
+                              >
+                                {t('Run this file…')}
+                              </button>
+                            {/if}
                           </div>
                           <div class="case-title">{title(c)}</div>
                           {#if c.message}<pre class="text" translate="no">{c.message}</pre>{/if}
@@ -202,6 +235,18 @@
   }
   .toggle:hover {
     background: var(--line);
+  }
+  .toggle:active {
+    scale: 0.97;
+  }
+  .toggle:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .actions {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
   }
   .cases {
     grid-column: 1 / -1;

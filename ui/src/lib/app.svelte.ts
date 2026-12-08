@@ -17,7 +17,7 @@ import {
 } from './api';
 import { CI_NONE, type CiView } from './ci';
 import { kitText } from './kittext';
-import { type CasesView, type MonitorReading, NOT_CONFIGURED } from './monitor';
+import { type CasesView, type MonitorReading, NOT_CONFIGURED, TESTING_ID } from './monitor';
 import { askable, differs, SELF_ID, selfApp, type UpdateChecker } from './updates';
 import { active, handedOver, jobLabel, reasonText, roundText, updatable, whyNot } from './updating';
 import type { Tab } from './tabs';
@@ -104,6 +104,22 @@ function refusal(name: string, e: unknown): string {
       return t('The web variants are not served: the port of the listener is taken.');
     default:
       return t('{name} could not be started.', { name });
+  }
+}
+
+/** What the page says when testing-desktop was not asked for a run. */
+function runRefusal(e: unknown): string {
+  if (!(e instanceof ApiError)) return t('The hub did not answer.');
+  switch (e.code) {
+    case 'not_installed':
+    case 'not_available':
+      return t('Testing is not installed: install it to start a run from here.');
+    case 'unknown_repo':
+    case 'unknown_file':
+    case 'no_export':
+      return t('The export no longer has this: the monitor is read again.');
+    default:
+      return t('Testing could not be started.');
   }
 }
 
@@ -453,6 +469,35 @@ export class App {
     }
     // Another row may have been opened while this one was read.
     if (this.openCases === key) this.cases = read;
+  }
+
+  /** testing-desktop can be asked for a run: the real hub found its program (`open --run`, `launch.rs`). */
+  get canRun(): boolean {
+    return this.presence === null && this.apps.some((a) => a.id === TESTING_ID && a.native);
+  }
+
+  /**
+   * Ask testing-desktop for a run of a repository of the monitor, or of the spec file of one of its red cases. Its page
+   * opens and asks; only a click there starts the run. A key or file the export no longer has reads the monitor again.
+   */
+  async runTests(name: string, key: string, file?: string): Promise<void> {
+    if (!this.canRun || this.phase !== 'ready') return;
+    try {
+      const result = await this.hub.runTests(key, file);
+      this.say(
+        'ok',
+        result === 'starting'
+          ? t('Testing is already starting.')
+          : file === undefined
+            ? t('Testing opens and asks before {name} runs.', { name })
+            : t('Testing opens and asks before {file} of {name} runs.', { file, name }),
+      );
+    } catch (e) {
+      this.say('error', runRefusal(e));
+      if (e instanceof ApiError && ['unknown_repo', 'unknown_file', 'no_export'].includes(e.code)) {
+        await this.#readMonitor();
+      }
+    }
   }
 
   /** The web hub has no machine to look at again. */

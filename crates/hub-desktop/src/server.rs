@@ -25,7 +25,7 @@ use serde_json::{json, Value};
 use crate::ciwatch::Watcher;
 use crate::detect::Detector;
 use crate::launch::{LaunchError, Launcher, Outcome, Request};
-use crate::monitor::Monitor;
+use crate::monitor::{Monitor, RunRefused};
 use crate::prefs::{Prefs, PrefsError};
 use crate::releases::Releases;
 use crate::update::{Queued, UpdateError, Updater};
@@ -271,9 +271,95 @@ fn key_of(query: Option<&str>) -> &str {
         .unwrap_or_default()
 }
 
+/// What the button of the monitor sends: a repository of the export and, for a red case, its file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RunBody {
+    key: String,
+    file: Option<String>,
+}
+
+/// `POST /api/hub/monitor/run` `{ "key": "<key>", "file"?: "<file>" }`: ask testing-desktop for a run of a repository
+/// of the export (of the spec file of a red case). The hub takes the key and the file only when the export, read now,
+/// has them; it starts the program of testing-desktop with `open --run`, whose page asks the person. The hub starts
+/// no run itself.
+async fn monitor_run(State(core): State<Arc<Core<HubRuntime>>>, body: Bytes) -> Response {
+    let Ok(parsed) = serde_json::from_slice::<RunBody>(&body) else {
+        return appkit_hub::error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "the body is not {\"key\": ..., \"file\"?: ...}",
+        );
+    };
+    let monitor = Arc::clone(core.rt().monitor());
+    let asked =
+        tokio::task::spawn_blocking(move || monitor.run_ask(&parsed.key, parsed.file.as_deref()))
+            .await;
+    let ask = match asked {
+        Ok(Ok(ask)) => ask,
+        Ok(Err(RunRefused::NoExport)) => {
+            return appkit_hub::error_body(
+                StatusCode::CONFLICT,
+                "no_export",
+                "no export folder of testing.nvim is named",
+            );
+        }
+        Ok(Err(RunRefused::UnknownRepo)) => {
+            return appkit_hub::error_body(
+                StatusCode::NOT_FOUND,
+                "unknown_repo",
+                "the export has no such repository",
+            );
+        }
+        Ok(Err(RunRefused::UnknownFile)) => {
+            return appkit_hub::error_body(
+                StatusCode::NOT_FOUND,
+                "unknown_file",
+                "the last run of the repository has no such red case",
+            );
+        }
+        Err(_) => {
+            return appkit_hub::error_body(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "run_failed",
+                "the export could not be read",
+            );
+        }
+    };
+    let launcher = Arc::clone(core.rt().launcher());
+    match launcher.run_tests(&ask).await {
+        Ok(Outcome::Starting) => Json(json!({ "result": "starting" })).into_response(),
+        Ok(_) => Json(json!({ "result": "started" })).into_response(),
+        Err(LaunchError::UnknownApp) => appkit_hub::error_body(
+            StatusCode::CONFLICT,
+            "not_available",
+            "testing-desktop is not listed",
+        ),
+        Err(LaunchError::NotInstalled) => appkit_hub::error_body(
+            StatusCode::CONFLICT,
+            "not_installed",
+            "testing-desktop is not installed",
+        ),
+        Err(LaunchError::NotAvailable(_)) => appkit_hub::error_body(
+            StatusCode::CONFLICT,
+            "not_available",
+            "testing-desktop cannot be asked for a run",
+        ),
+        Err(other) => {
+            // What went wrong may hold a path: it goes to the console of the hub, not to the page.
+            eprintln!("monitor run: {other:?}");
+            appkit_hub::error_body(
+                StatusCode::BAD_GATEWAY,
+                "start_failed",
+                "testing-desktop could not be started",
+            )
+        }
+    }
+}
+
 /// The routes that change something (a `POST`, a session and a JSON body): `{id}` stands for an app. The
 /// tests ask each of them without a session, with a wrong content type and with a body that is not one.
-pub const MUTATION_ROUTES: [&str; 9] = [
+pub const MUTATION_ROUTES: [&str; 10] = [
     "apps/{id}/launch",
     "apps/{id}/mode",
     "rescan",
@@ -283,6 +369,7 @@ pub const MUTATION_ROUTES: [&str; 9] = [
     "apps/{id}/autostart",
     "ci/settings",
     "update-self",
+    "monitor/run",
 ];
 
 /// What a click sends: a mode, or nothing (the default of the app). Nothing else is read.
@@ -623,6 +710,10 @@ fn routes(core: &Arc<Core<HubRuntime>>) -> Router<Arc<Core<HubRuntime>>> {
         .route(
             &IDENTITY.route(MUTATION_ROUTES[8]),
             post(update_self).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &IDENTITY.route(MUTATION_ROUTES[9]),
+            post(monitor_run).layer(DefaultBodyLimit::max(small)),
         )
 }
 

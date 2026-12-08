@@ -19,6 +19,8 @@ export interface RepoLight {
   /** A state word of the contract; `null`: the CI was not asked. */
   ci_remote: string | null;
   ts: string | null;
+  /** The key has the form testing-desktop takes for a run; missing (an older hub): no run is offered. */
+  runnable?: boolean;
 }
 
 export type MonitorReading =
@@ -27,6 +29,9 @@ export type MonitorReading =
   | { state: 'ready'; generated_at: string | null; local_read: boolean; repos: RepoLight[] };
 
 export const NOT_CONFIGURED: MonitorReading = { state: 'not_configured' };
+
+/** The catalog id of testing-desktop, which the monitor asks for a run (`launch::TESTING_ID`). */
+export const TESTING_ID = 'testing';
 
 export type CaseStatus = 'fail' | 'error' | 'timeout' | 'crash' | 'xpass';
 
@@ -41,6 +46,8 @@ export interface RedCase {
   expected: string | null;
   actual: string | null;
   flaky: boolean;
+  /** The file has the form testing-desktop takes for a run; missing (an older hub): no run is offered. */
+  runnable?: boolean;
 }
 
 export type CasesReading =

@@ -28,7 +28,11 @@ use crate::catalog::{self, Entry, Mode, Native, TicketLogin};
 use crate::client;
 use crate::config::Env;
 use crate::detect::{AppState, Detector, Run};
+use crate::monitor::RunAsk;
 use crate::userenv::UserEnv;
+
+/// The catalog id of testing-desktop, the one app the monitor asks for a run.
+pub const TESTING_ID: &str = "testing";
 
 /// How the hub opens a page in the browser.
 #[derive(Debug, Clone)]
@@ -288,6 +292,46 @@ impl Launcher {
         )?;
         self.wait_until_stopped(entry, flight);
         Ok(Outcome::Stopping)
+    }
+
+    /// Ask testing-desktop for a run the monitor offers: its program, found by the detection, with
+    /// `open --run <key> [--file <file>]`. It starts its hub when needed and opens its page with the question; only
+    /// a click there starts the run. The hub reads no secret of it and starts no run itself. A [`RunAsk`] is made
+    /// only by the monitor, from the export as it is now.
+    ///
+    /// # Errors
+    ///
+    /// [`LaunchError`]: nothing was started.
+    pub async fn run_tests(self: &Arc<Self>, ask: &RunAsk) -> Result<Outcome, LaunchError> {
+        let entry = self.shown(TESTING_ID)?;
+        if !matches!(entry.native, Some(Native::AppKitHub { identity, .. }) if identity.app == catalog::TESTING.app)
+        {
+            return Err(LaunchError::NotAvailable("run"));
+        }
+        let Some(flight) = self.begin(entry.id) else {
+            return Ok(Outcome::Starting);
+        };
+        let state = self.detector.look_one(entry).await;
+        let program = state.native.clone().ok_or(LaunchError::NotInstalled)?;
+        let cwd = program
+            .parent()
+            .ok_or_else(|| LaunchError::Failed("the program has no folder".to_owned()))?
+            .to_path_buf();
+        let opts = LaunchOpts {
+            cwd: &cwd,
+            window: Window::Default,
+        };
+        match ask.file() {
+            Some(file) => self.spawn_app(
+                &program,
+                &["open", "--run", ask.key(), "--file", file],
+                &opts,
+                &[],
+            )?,
+            None => self.spawn_app(&program, &["open", "--run", ask.key()], &opts, &[])?,
+        };
+        self.wait_until_running(entry, flight);
+        Ok(Outcome::Started)
     }
 
     /// Until the app no longer answers (or the time is up); the next look then sees it.

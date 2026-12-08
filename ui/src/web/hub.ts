@@ -11,6 +11,7 @@ import type {
   LaunchAsk,
   LaunchResult,
   Mode,
+  RunResult,
   StopResult,
   UpdateInfo,
   UpdateResult,
@@ -218,6 +219,11 @@ export class WebHub implements HubApi, Presence {
 
   async monitorCases(): Promise<CasesReading> {
     return { state: 'not_configured' };
+  }
+
+  /** A page of a file starts nothing (it has no monitor, so it shows no button). */
+  async runTests(): Promise<RunResult> {
+    throw new Error('the web hub starts nothing');
   }
 
   /** A page of a file has no CI watcher. */

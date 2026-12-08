@@ -55,6 +55,20 @@ export const DE: Record<string, string> = {
   'The testing export cannot be shown: {why}.': 'Der Testing-Export lässt sich nicht anzeigen: {why}.',
   'Red cases': 'Rote Fälle',
   'Red cases of {name}': 'Rote Fälle von {name}',
+  'Install Testing to start a run from here.': 'Installiere Testing, um von hier einen Lauf zu starten.',
+  'Run the tests of {name} in Testing': 'Laufen lassen: die Tests von {name} in Testing',
+  'Run…': 'Laufen lassen …',
+  'Run this file in Testing: {file} of {name}': 'Diese Datei in Testing laufen lassen: {file} von {name}',
+  'Run this file…': 'Diese Datei laufen lassen …',
+  'Testing is not installed: install it to start a run from here.':
+    'Testing ist nicht installiert: installiere es, um von hier einen Lauf zu starten.',
+  'The export no longer has this: the monitor is read again.':
+    'Der Export enthält das nicht mehr: der Monitor wird neu gelesen.',
+  'Testing could not be started.': 'Testing ließ sich nicht starten.',
+  'Testing is already starting.': 'Testing startet bereits.',
+  'Testing opens and asks before {name} runs.': 'Testing öffnet sich und fragt, bevor {name} läuft.',
+  'Testing opens and asks before {file} of {name} runs.':
+    'Testing öffnet sich und fragt, bevor {file} von {name} läuft.',
   'Reading the cases…': 'Lese die Fälle …',
   'The hub did not answer.': 'Der Hub hat nicht geantwortet.',
   'No export folder is named.': 'Es ist kein Export-Ordner angegeben.',

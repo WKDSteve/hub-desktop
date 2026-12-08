@@ -79,6 +79,8 @@ pub struct RepoLight {
     pub ci_remote: Option<&'static str>,
     /// When the local result was made, as the document says (UTC).
     pub ts: Option<String>,
+    /// The key has the form `testing-desktop open --run` takes: the page may offer a run of it.
+    pub runnable: bool,
 }
 
 /// What the page gets.
@@ -113,6 +115,8 @@ pub struct RedCase {
     pub expected: Option<String>,
     pub actual: Option<String>,
     pub flaky: bool,
+    /// The file has the form `testing-desktop open --run … --file` takes: the page may offer a run of it.
+    pub runnable: bool,
 }
 
 /// What the page gets for the red cases of one repository.
@@ -189,6 +193,107 @@ impl Monitor {
             Err(problem) => CasesReading::Problem { problem },
         }
     }
+
+    /// A run a page asks for, taken only when the export, read now, has it: `key` a repository of the fleet, and
+    /// `file`, if given, the file of a red case of its last run (`repos/<key>.json`, read as [`Monitor::cases`]
+    /// reads it). Both must also have the form `testing-desktop open --run` takes; it checks them again.
+    ///
+    /// # Errors
+    ///
+    /// [`RunRefused`]: nothing may be started.
+    pub fn run_ask(&self, key: &str, file: Option<&str>) -> Result<RunAsk, RunRefused> {
+        if !is_run_key(key) {
+            return Err(RunRefused::UnknownRepo);
+        }
+        if file.is_some_and(|f| !is_run_file(f)) {
+            return Err(RunRefused::UnknownFile);
+        }
+        match self.read() {
+            Reading::Ready { repos, .. } if repos.iter().any(|r| r.key == key) => {}
+            Reading::NotConfigured => return Err(RunRefused::NoExport),
+            _ => return Err(RunRefused::UnknownRepo),
+        }
+        if let Some(file) = file {
+            let CasesReading::Ready { cases, .. } = self.cases(key) else {
+                return Err(RunRefused::UnknownFile);
+            };
+            if !cases.iter().any(|c| c.file == file) {
+                return Err(RunRefused::UnknownFile);
+            }
+        }
+        Ok(RunAsk {
+            key: key.to_owned(),
+            file: file.map(str::to_owned),
+        })
+    }
+}
+
+/// A run of testing-desktop the export has: only [`Monitor::run_ask`] makes one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunAsk {
+    key: String,
+    file: Option<String>,
+}
+
+impl RunAsk {
+    /// The key of the repository (`<name>-<12 hex digits>`).
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// The spec file of a red case, as the export names it (testing.nvim takes it as a part of the file name).
+    #[must_use]
+    pub fn file(&self) -> Option<&str> {
+        self.file.as_deref()
+    }
+}
+
+/// Why a run is not taken (fixed words; nothing of the request in them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunRefused {
+    /// No export folder is named.
+    NoExport,
+    /// The key is no repository of the export as it is now (or not of the form a run takes).
+    UnknownRepo,
+    /// The file is no red case of that repository's last run (or not of the form a run takes).
+    UnknownFile,
+}
+
+/// The longest file part `testing-desktop open --run … --file` takes.
+const MAX_RUN_FILE: usize = 100;
+/// The longest key it takes.
+const MAX_RUN_KEY: usize = 140;
+
+/// A key `testing-desktop open --run` takes (its `engine::is_repo_key`): `<name>-<12 hex digits>`, the name of
+/// letters, digits, `_`, `.` and `-`, and not `.` or `..`.
+#[must_use]
+pub fn is_run_key(key: &str) -> bool {
+    let Some((name, hash)) = key.rsplit_once('-') else {
+        return false;
+    };
+    key.len() <= MAX_RUN_KEY
+        && !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        && name != "."
+        && name != ".."
+        && hash.len() == 12
+        && hash.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A file part `testing-desktop open --run … --file` takes (its `launch::is_file_text`): letters, digits,
+/// `_ - . /`, not starting with `- . /`, no `..`, at most 100 characters.
+#[must_use]
+pub fn is_run_file(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= MAX_RUN_FILE
+        && !text.starts_with(['-', '.', '/'])
+        && !text.contains("..")
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-' | b'/'))
 }
 
 /// A key of the export: `<name>-<hex>`, letters, digits, `.`, `_` and `-`, not starting with a dot. Anything else
@@ -285,8 +390,10 @@ fn red_word(word: &str) -> Option<&'static str> {
 
 fn red_case(value: &Value) -> Option<RedCase> {
     let status = red_word(value.get("status")?.as_str()?)?;
+    let file = cut(value.get("file"), MAX_LABEL, false)?;
     Some(RedCase {
-        file: cut(value.get("file"), MAX_LABEL, false)?,
+        runnable: is_run_file(&file),
+        file,
         line: count(value.get("line")).filter(|n| *n > 0),
         status,
         name: cut(value.get("name"), MAX_LABEL, false).unwrap_or_default(),
@@ -520,7 +627,6 @@ fn row(value: &Value) -> Option<RepoLight> {
     ];
     let light = lights.into_iter().flatten().min().unwrap_or(Light::Unknown);
     Some(RepoLight {
-        key,
         name,
         light,
         local: word,
@@ -529,6 +635,8 @@ fn row(value: &Value) -> Option<RepoLight> {
         ci_local,
         ci_remote,
         ts: local_doc.and_then(|l| stamp(l.get("ts"))),
+        runnable: is_run_key(&key),
+        key,
     })
 }
 
@@ -1079,5 +1187,135 @@ mod tests {
         assert!(repos
             .iter()
             .all(|r| !r.key.is_empty() && !r.name.is_empty()));
+    }
+
+    /// An export with a fleet of the one repository `key` and its document with `cases`, both listed with their sizes.
+    fn run_folder(key: &str, cases: Value) -> Scratch {
+        let dir = Scratch::new("hub-run-ask");
+        let fleet_text = fleet(json!([{ "key": key, "name": "a", "local": { "verdict": "red" } }]));
+        let doc = repo_doc(key, cases);
+        std::fs::create_dir_all(dir.path().join("repos")).unwrap();
+        std::fs::write(dir.path().join(FLEET), &fleet_text).unwrap();
+        std::fs::write(dir.path().join("repos").join(format!("{key}.json")), &doc).unwrap();
+        let manifest = json!({
+            "schema": "testing-export/1", "kind": "manifest", "form": "export",
+            "files": [
+                { "path": FLEET, "sha256": "0".repeat(64), "bytes": fleet_text.len() },
+                { "path": format!("repos/{key}.json"), "sha256": "0".repeat(64), "bytes": doc.len() }
+            ]
+        });
+        std::fs::write(dir.path().join(MANIFEST), manifest.to_string()).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_run_is_taken_only_for_a_repository_and_a_red_file_of_the_export() {
+        let key = "alpha.nvim-0123456789ab";
+        let dir = run_folder(
+            key,
+            json!([
+                red("TESTS/core_spec.lua", 3, "fail"),
+                red("TESTS/x y_spec.lua", 1, "fail")
+            ]),
+        );
+        let monitor = Monitor::new(Some(dir.path().to_path_buf()));
+        let whole = monitor.run_ask(key, None).unwrap();
+        assert_eq!((whole.key(), whole.file()), (key, None));
+        let one = monitor.run_ask(key, Some("TESTS/core_spec.lua")).unwrap();
+        assert_eq!(one.file(), Some("TESTS/core_spec.lua"));
+        // A key of the right form that the fleet does not have, and one of another form.
+        assert_eq!(
+            monitor.run_ask("beta.nvim-0123456789ab", None),
+            Err(RunRefused::UnknownRepo)
+        );
+        for bad in [
+            "alpha.nvim",
+            "-0123456789ab",
+            "a-0123456789aZ",
+            "../x-0123456789ab",
+            "",
+        ] {
+            assert_eq!(
+                monitor.run_ask(bad, None),
+                Err(RunRefused::UnknownRepo),
+                "{bad}"
+            );
+        }
+        // A file of the right form that is no red case, a part of a red one, and a red one `open` would refuse.
+        for bad in [
+            "TESTS/other_spec.lua",
+            "core",
+            "TESTS/x y_spec.lua",
+            "--root",
+            "../TESTS/core_spec.lua",
+        ] {
+            assert_eq!(
+                monitor.run_ask(key, Some(bad)),
+                Err(RunRefused::UnknownFile),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            Monitor::new(None).run_ask(key, None),
+            Err(RunRefused::NoExport)
+        );
+    }
+
+    #[test]
+    fn the_page_learns_which_keys_and_files_a_run_can_name() {
+        let key = "alpha.nvim-0123456789ab";
+        let dir = run_folder(
+            key,
+            json!([
+                red("TESTS/core_spec.lua", 3, "fail"),
+                red(r"TESTS\win_spec.lua", 1, "fail")
+            ]),
+        );
+        let monitor = Monitor::new(Some(dir.path().to_path_buf()));
+        assert!(ready(monitor.read())[0].runnable);
+        let CasesReading::Ready { cases, .. } = monitor.cases(key) else {
+            panic!("not ready");
+        };
+        let runnable: Vec<_> = cases
+            .iter()
+            .map(|c| (c.file.as_str(), c.runnable))
+            .collect();
+        assert_eq!(
+            runnable,
+            [
+                ("TESTS/core_spec.lua", true),
+                (r"TESTS\win_spec.lua", false)
+            ]
+        );
+        assert!(!one(json!({ "key": "a-1", "name": "a" })).runnable);
+    }
+
+    #[test]
+    fn the_forms_are_those_of_testing_desktop_open() {
+        for ok in [
+            "a-0123456789ab",
+            "my_x.nvim-ABCDEF012345",
+            "a-b-0123456789ab",
+        ] {
+            assert!(is_run_key(ok), "{ok}");
+        }
+        for bad in [
+            "a-0123456789a",
+            "a-0123456789abc",
+            ".-0123456789ab",
+            "..-0123456789ab",
+            "a/b-0123456789ab",
+        ] {
+            assert!(!is_run_key(bad), "{bad}");
+        }
+        assert!(!is_run_key(&format!("{}-0123456789ab", "a".repeat(128))));
+        for ok in ["core", "TESTS/core_spec.lua", "a-b.c_d"] {
+            assert!(is_run_file(ok), "{ok}");
+        }
+        for bad in ["", "-x", ".x", "/x", "a/../b", "a b", r"a\b", "a;b"] {
+            assert!(!is_run_file(bad), "{bad}");
+        }
+        assert!(is_run_file(&"a".repeat(100)));
+        assert!(!is_run_file(&"a".repeat(101)));
     }
 }

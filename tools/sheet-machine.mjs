@@ -2,7 +2,7 @@
 // hub-export. It writes into <root> (the folder of the run, ${temp}) what ui/e2e/fixture.ts writes for an e2e test, in
 // the layout the env of those apps names: the fake program of crates/fake-app (built by the app's `build`) for tasks,
 // rules and docmap under Local/, a vault, and on request the overlay of the catalog and a testing export with the
-// config.json that names it. It starts nothing and ends; no dependency beyond node.
+// config.json that names it (and then testing-desktop, so that the monitor offers a run). It starts nothing and ends; no dependency beyond node.
 //
 // usage: node tools/sheet-machine.mjs <root> [--overlay <json>] [--testing-export]
 
@@ -44,6 +44,11 @@ for (const dir of ["Repos", "vault", "cfg-hub"]) mkdirSync(at(dir), { recursive:
 if (overlay !== undefined) writeFileSync(at("cfg-hub/catalog-overlay.json"), overlay);
 
 if (args.includes("--testing-export")) {
+  // testing-desktop as well (Machine.testing of ui/e2e/machine.ts): the monitor then offers a run, which starts this
+  // fake program with `open --run` (it logs its argument list in fake-app.log next to it and ends)
+  const testing = at(`Local/testing-desktop/bin/testing-hub${exe}`);
+  mkdirSync(dirname(testing), { recursive: true });
+  copyFileSync(fake, testing);
   // the fleet of ui/e2e/fixture.ts: one repository of each light, alpha red with two red cases
   const dir = at("Export");
   mkdirSync(join(dir, "repos"), { recursive: true });

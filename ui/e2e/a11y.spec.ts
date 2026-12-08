@@ -95,13 +95,16 @@ for (const scheme of ['light', 'dark'] as const) {
     });
 
     test('with the monitor shown', async ({ page, hubOn }) => {
-      const hub = await hubOn({ ...FULL, testingExport: 'fleet' });
+      // With testing-desktop: the buttons of a run are in the rows and in the cases.
+      const hub = await hubOn({ ...FULL, testing: true, testingExport: 'fleet' });
       await hub.open(page);
       await openTab(page, 'Testing');
       await expect(page.getByRole('region', { name: 'Testing' })).toBeVisible();
       await showsThePointer(page.getByRole('button', { name: 'Red cases' }));
       await page.getByRole('button', { name: 'Red cases' }).click();
       await expect(page.getByRole('region', { name: 'Red cases of alpha.nvim' }).locator('[data-case]')).toHaveCount(2);
+      await expect(page.locator('[data-run-file]')).toHaveCount(2);
+      await showsThePointer(page.getByRole('button', { name: 'Run the tests of alpha.nvim in Testing' }));
       const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
       expect(result.violations, JSON.stringify(result.violations.map((v) => [v.id, v.nodes.map((n) => n.html)]), null, 1)).toEqual([]);
     });

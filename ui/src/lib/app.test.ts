@@ -15,6 +15,10 @@ function fakeHub(
     login?: { on: boolean; refuse?: boolean };
     /** `POST /api/session/logout` answers with this status (200: the session is closed). */
     logout?: number;
+    /** The list of apps instead of tasks alone. */
+    apps?: unknown[];
+    /** `POST /api/hub/monitor/run` with its body. */
+    run?: (body: unknown) => Response;
   } = {},
 ) {
   const asked: { path: string; auth: string | null }[] = [];
@@ -40,6 +44,8 @@ function fakeHub(
     if (path === '/api/hub/hello') {
       return json(200, { instance: 'i', version: '1.2.3', build: 'abc1234', engine: { ready: false, problem: null } });
     }
+    if (path === '/api/hub/apps' && options.apps) return json(200, { apps: options.apps });
+    if (path === '/api/hub/monitor/run' && options.run) return options.run(JSON.parse(String(init?.body)));
     if (path === '/api/hub/apps') return json(200, { apps: [{ id: 'tasks', name: 'Tasks', ...(options.login ? { autostart: options.login.on } : {}) }] });
     if (path === '/api/hub/apps/tasks/autostart' && options.login) {
       if (options.login.refuse) return json(502, { error: { code: 'autostart_failed', message: 'no' } });
@@ -313,6 +319,63 @@ describe('the red cases of the monitor', () => {
     await first;
     expect(app.openCases).toBe('second');
     expect(app.cases).toEqual(ready('second'));
+  });
+});
+
+describe('a run asked of testing-desktop', () => {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const testing = { id: 'testing', name: 'Testing', native: true };
+
+  it('sends the key, and the file of a red case, and says that Testing asks first', async () => {
+    const bodies: unknown[] = [];
+    const { hub } = fakeHub({ acceptCode: 'c', apps: [testing], run: (b) => (bodies.push(b), json({ result: 'started' })) });
+    const app = new App(hub, memory());
+    await app.start('c');
+    expect(app.canRun).toBe(true);
+    await app.runTests('alpha.nvim', 'alpha.nvim-0123456789ab');
+    expect(app.toast?.text).toBe('Testing opens and asks before alpha.nvim runs.');
+    await app.runTests('alpha.nvim', 'alpha.nvim-0123456789ab', 'TESTS/core_spec.lua');
+    expect(app.toast?.text).toBe('Testing opens and asks before TESTS/core_spec.lua of alpha.nvim runs.');
+    expect(bodies).toEqual([
+      { key: 'alpha.nvim-0123456789ab' },
+      { key: 'alpha.nvim-0123456789ab', file: 'TESTS/core_spec.lua' },
+    ]);
+  });
+
+  it('offers no run without the program of testing-desktop, and asks nothing then', async () => {
+    const bodies: unknown[] = [];
+    for (const apps of [[{ ...testing, native: false }], [{ id: 'tasks', name: 'Tasks', native: true }]]) {
+      const { hub } = fakeHub({ acceptCode: 'c', apps, run: (b) => (bodies.push(b), json({ result: 'started' })) });
+      const app = new App(hub, memory());
+      await app.start('c');
+      expect(app.canRun).toBe(false);
+      await app.runTests('a', 'a-0123456789ab');
+    }
+    expect(bodies).toEqual([]);
+  });
+
+  it('says why nothing was started, and reads the monitor again when the export no longer has it', async () => {
+    let monitorReads = 0;
+    const cases: [number, string, string][] = [
+      [404, 'unknown_file', 'The export no longer has this: the monitor is read again.'],
+      [409, 'not_installed', 'Testing is not installed: install it to start a run from here.'],
+      [502, 'start_failed', 'Testing could not be started.'],
+    ];
+    for (const [status, code, text] of cases) {
+      const { hub } = fakeHub({
+        acceptCode: 'c',
+        apps: [testing],
+        monitor: () => (monitorReads++, json({ state: 'not_configured' })),
+        run: () => json({ error: { code, message: code } }, status),
+      });
+      const app = new App(hub, memory());
+      await app.start('c');
+      const before = monitorReads;
+      await app.runTests('a', 'a-0123456789ab', 'x');
+      expect(app.toast).toMatchObject({ kind: 'error', text });
+      expect(monitorReads - before).toBe(code === 'unknown_file' ? 1 : 0);
+    }
   });
 });
 

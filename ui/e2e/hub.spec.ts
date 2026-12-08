@@ -643,6 +643,67 @@ test('a red row opens its red cases by file and line, as text, and closes them a
   expect(hub.starts('tasks')).toEqual([]);
 });
 
+test('a row asks testing-desktop for a run with open --run and its key; Testing asks before it runs', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...FULL, testing: true, testingExport: 'fleet' });
+  await hub.open(page);
+  await openTab(page, 'Testing');
+  const monitor = page.getByRole('region', { name: 'Testing' });
+  const runs: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/hub/monitor/run')) runs.push(r.postData() ?? '');
+  });
+  // Every row of the export offers a run; none says Testing is missing.
+  await expect(monitor.locator('[data-run]')).toHaveCount(4);
+  await expect(monitor.locator('[data-no-run]')).toHaveCount(0);
+  await monitor.getByRole('button', { name: 'Run the tests of alpha.nvim in Testing' }).click();
+  await expect(page.getByText('Testing opens and asks before alpha.nvim runs.')).toBeVisible();
+  await until(() => hub.starts('testing').length === 1, 'the start of testing-desktop');
+  expect(hub.starts('testing')).toEqual([['open', '--run', 'alpha.nvim-0123456789ab']]);
+  // One click is one request; the hub opens no page itself (testing-desktop does, with its own pairing code).
+  expect(runs).toEqual([JSON.stringify({ key: 'alpha.nvim-0123456789ab' })]);
+  expect(hub.opened()).toEqual([]);
+  expect(hub.starts('tasks')).toEqual([]);
+});
+
+test('a red case asks for a run of its file', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...FULL, testing: true, testingExport: 'fleet' });
+  await hub.open(page);
+  await openTab(page, 'Testing');
+  await page.locator('[data-repo="alpha.nvim"]').getByRole('button', { name: 'Red cases' }).click();
+  const cases = page.getByRole('region', { name: 'Red cases of alpha.nvim' });
+  await expect(cases.locator('[data-run-file]')).toHaveCount(2);
+  await cases.getByRole('button', { name: 'Run this file in Testing: TESTS/z_spec.lua of alpha.nvim' }).click();
+  await expect(page.getByText('Testing opens and asks before TESTS/z_spec.lua of alpha.nvim runs.')).toBeVisible();
+  await until(() => hub.starts('testing').length === 1, 'the start of testing-desktop');
+  expect(hub.starts('testing')).toEqual([['open', '--run', 'alpha.nvim-0123456789ab', '--file', 'TESTS/z_spec.lua']]);
+});
+
+test('a key the export does not have starts nothing, and the page says so', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...FULL, testing: true, testingExport: 'fleet' });
+  // The page asks for a repository the export does not have (a page that was open while the export changed).
+  await page.route('**/api/hub/monitor/run', (route) =>
+    route.continue({ postData: JSON.stringify({ key: 'omega.nvim-0123456789ab' }) }),
+  );
+  await hub.open(page);
+  await openTab(page, 'Testing');
+  await page.getByRole('button', { name: 'Run the tests of alpha.nvim in Testing' }).click();
+  await expect(page.getByText('The export no longer has this: the monitor is read again.')).toBeVisible();
+  await new Promise((r) => setTimeout(r, 500));
+  expect(hub.starts('testing')).toEqual([]);
+});
+
+test('without testing-desktop the monitor offers no run and says how to get one', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...FULL, testingExport: 'fleet' });
+  await hub.open(page);
+  await openTab(page, 'Testing');
+  const monitor = page.getByRole('region', { name: 'Testing' });
+  await expect(monitor.locator('[data-no-run]')).toHaveText('Install Testing to start a run from here.');
+  await expect(monitor.locator('[data-run]')).toHaveCount(0);
+  await monitor.locator('[data-repo="alpha.nvim"]').getByRole('button', { name: 'Red cases' }).click();
+  await expect(page.getByRole('region', { name: 'Red cases of alpha.nvim' }).locator('[data-case]')).toHaveCount(2);
+  await expect(monitor.locator('[data-run-file]')).toHaveCount(0);
+});
+
 test('an export that cannot be read is said in a sentence, without its path', async ({ page, hubOn }) => {
   const hub = await hubOn({ ...FULL, testingExport: 'broken' });
   await hub.open(page);
