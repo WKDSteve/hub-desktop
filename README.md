@@ -264,7 +264,8 @@ rolling build `latest`, the hub checks the file against the sums and its attesta
 starts its `install`. That install stops the hub that asked for it, so it is started apart from the hub (its own
 process group, not ended with the hub) and goes on alone: it copies the new program beside the old one, stops the hub,
 moves it over and starts the hub again from it. The page says before the click that it must be paired again
-afterwards; a new pairing comes from the link or the icon of the new hub.
+afterwards; a new pairing comes from the link or the icon of the new hub. From the hand-over on, the old hub starts
+no update of an app (it would end with the hub in the middle of its install): one that waited is skipped and says so.
 
 Anything that fails before the install starts (download, sums, attestation, `--version`) leaves the hub running as it
 was, and "About" says why. When the install itself fails, the kit brings the old hub back. The folder the install ran

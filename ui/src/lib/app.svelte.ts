@@ -321,7 +321,14 @@ export class App {
       await this.#readUpdates();
       void this.watchUpdates();
     } catch (e) {
-      const why = e instanceof ApiError && e.code === 'not_updatable' ? whyNot(this.updates[app.id]) : t('The hub did not answer.');
+      // After the hand-over of its own install the hub takes no update: that, not the plan of the app, is why.
+      const replaced = handedOver(this.hubSelf?.job);
+      const why =
+        e instanceof ApiError && e.code === 'not_updatable'
+          ? replaced
+            ? t('Cannot be updated here: {why}', { why: reasonText('hub_updating') })
+            : whyNot(this.updates[app.id])
+          : t('The hub did not answer.');
       this.say('error', `${app.name}: ${why}`);
     }
   }

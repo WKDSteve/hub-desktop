@@ -402,4 +402,6 @@ export const DE: Record<string, string> = {
   'The update stops the hub and starts the new build; this page then has to be paired again.':
     'Das Update beendet den Hub und startet den neuen Build; diese Seite muss danach neu gekoppelt werden.',
   'Update the hub': 'Hub aktualisieren',
+  'the hub is being replaced by its new build; open it again and update then':
+    'der Hub wird durch seinen neuen Build ersetzt; öffne ihn erneut und aktualisiere dann',
 };

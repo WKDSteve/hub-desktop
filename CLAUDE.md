@@ -221,7 +221,9 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `MUTATION_ROUTES`), Stand unter `hub` in `GET /api/hub/updates` (`Updater::self_view`). Dieselben Schritte wie
   `Setup::Program` (`fetch`: Download, Summen, Attestierung; dann `--version`), aus `SELF_REPO`/`SELF_FILE`; nur das
   `install` startet `Runner::start_apart` (appkit `launch::spawn`, nicht an den Hub gebunden), denn es stoppt den Hub.
-  Der Job endet mit `handed_over`; danach nimmt der Hub keine zweite Anfrage an (`already`). Der Download-Ordner der
+  Der Job endet mit `handed_over`; danach nimmt der Hub keine zweite Anfrage an (`already`) und startet kein
+  App-Update mehr (es wäre ein Kind des gehenden Hubs): neue Anfragen `hub_updating`, Wartendes `skipped`
+  (`Updater::leave_the_queue`). Der Download-Ordner der
   Übergabe bleibt, `Updater::sweep_self` räumt ihn beim nächsten Start bzw. Selbst-Update. Seite: Knopf "Update the
   hub" unter "Options" → "About" nur bei bekanntem neuerem Build (`[data-hub-update-button]`, Hinweis auf das neue
   Pairing per `aria-describedby`). Tests: `tests/update_route.rs` (Fake-Runner mit `start_apart`), e2e mit

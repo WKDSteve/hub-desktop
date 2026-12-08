@@ -701,6 +701,16 @@ struct Inner {
     working: bool,
 }
 
+impl Inner {
+    /// The install of the hub itself was handed over ([`Updater::replaced`]).
+    fn replaced(&self) -> bool {
+        self.jobs.get(SELF_ID).is_some_and(JobView::handed_over)
+    }
+}
+
+/// Why an update is not run: the hub hands over to its new build, which stops it.
+const HUB_UPDATING: &str = "hub_updating";
+
 /// Removes a download folder when the run ends, however it ends, unless it is kept.
 struct Scrap(Option<PathBuf>);
 
@@ -785,6 +795,9 @@ impl Updater {
         let entry = catalog::find(id)
             .filter(|e| !self.detector.hides(e.id))
             .ok_or(UpdateError::UnknownApp)?;
+        if self.replaced() {
+            return Err(UpdateError::NotUpdatable(HUB_UPDATING));
+        }
         let plan = Plan::of(&self.detector.look_one(entry).await, &self.cfg);
         if !plan.any() {
             return Err(UpdateError::NotUpdatable(plan.why_not()));
@@ -798,6 +811,9 @@ impl Updater {
 
     /// Queue an update of every listed app that has something to update; the number newly queued.
     pub async fn request_all(self: &Arc<Self>) -> usize {
+        if self.replaced() {
+            return 0;
+        }
         let apps = self.detector.apps().await;
         let ids: Vec<&'static str> = apps
             .iter()
@@ -805,6 +821,15 @@ impl Updater {
             .map(|state| state.entry.id)
             .collect();
         self.enqueue(&ids)
+    }
+
+    /// The install of a new build of this hub was handed over: it stops this hub soon. An update of an app started
+    /// now would be a child of a hub on its way out, ended with it in the middle of its install.
+    fn replaced(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|inner| inner.replaced())
+            .unwrap_or(false)
     }
 
     /// Whether the hub can update itself here: as the native part of a program of the kit, on this machine.
@@ -883,6 +908,10 @@ impl Updater {
         };
         let mut added = 0;
         for id in ids {
+            // Nothing new after a hand-over (see `replaced`), the hub itself included.
+            if inner.replaced() {
+                break;
+            }
             if inner
                 .jobs
                 .get(id)
@@ -918,7 +947,28 @@ impl Updater {
                 }
             };
             self.run_app(next).await;
+            if next == SELF_ID && self.replaced() {
+                self.leave_the_queue();
+                return;
+            }
         }
+    }
+
+    /// After the hand-over of the install of the hub: what is still queued is not started (it would end with this
+    /// hub); each job says why.
+    fn leave_the_queue(&self) {
+        let Ok(mut inner) = self.inner.lock() else {
+            return;
+        };
+        let left: Vec<&'static str> = inner.queue.drain(..).collect();
+        for id in left {
+            if let Some(job) = inner.jobs.get_mut(id) {
+                job.state = JobState::Skipped;
+                job.step = None;
+                job.parts = vec![PartView::of("native", Outcome::Skipped(HUB_UPDATING))];
+            }
+        }
+        inner.working = false;
     }
 
     fn change(&self, id: &'static str, f: impl FnOnce(&mut JobView)) {

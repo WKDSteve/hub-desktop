@@ -32,6 +32,7 @@ const REASONS: Record<string, string> = {
   no_work_folder: msg('there is no folder for the download'),
   not_ready: msg('it is not ready'),
   not_found: msg('it is not in the catalog'),
+  hub_updating: msg('the hub is being replaced by its new build; open it again and update then'),
 };
 
 export function reasonText(code: string): string {

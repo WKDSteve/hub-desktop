@@ -352,6 +352,21 @@ describe('the update of the hub itself', () => {
     expect(app.phase).toBe('ready');
   });
 
+  it('names the hand-over as the reason when the hub refuses an update of an app after it', async () => {
+    const script = { native: 'ready', after: [handed], refuse: false };
+    const { hub, token } = selfHub(script);
+    const app = new App(hub, store(token), instant);
+    await app.start(null);
+    await app.updateHub();
+    await until(() => handedOver(app.hubSelf?.job));
+    script.refuse = true;
+    await app.update({ id: 'tasks', name: 'Tasks' } as HubApp);
+    expect(app.toast).toEqual({
+      kind: 'error',
+      text: 'Tasks: Cannot be updated here: the hub is being replaced by its new build; open it again and update then',
+    });
+  });
+
   it('says what stopped an update of the hub that never got to the hand-over', async () => {
     const failed = job({ state: 'failed', parts: [{ part: 'native', outcome: 'failed', result: 'checksum_failed' }] });
     const { hub, token } = selfHub({ native: 'ready', after: [job({ state: 'running', step: 'verifying' }), failed] });

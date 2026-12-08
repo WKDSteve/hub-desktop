@@ -1525,6 +1525,68 @@ async fn an_update_of_the_hub_whose_attestation_does_not_verify_starts_nothing()
     hub.server.shutdown().await;
 }
 
+/// After the hand-over the hub is on its way out: an update of an app that waited behind it is not started (its
+/// install would end with the hub), and no new one is taken.
+#[cfg(windows)]
+#[tokio::test]
+async fn after_the_hand_over_the_hub_starts_no_update_of_an_app() {
+    let heads = Mutex::new(0);
+    let hub = Hub::new(
+        "hub-update-self-queue",
+        Setup::default(),
+        Box::new(move |name, step| {
+            if let Some(ran) = clean_git(name, step, true, &heads) {
+                return ran;
+            }
+            hub_release(name, step, false, &ok(&["hub-desktop 0.1.0"]))
+        }),
+    )
+    .await;
+    hub.machine.program(&format!(
+        "Local/rules-desktop/bin/{}",
+        hub_desktop::catalog::RULES.program_file()
+    ));
+    // tasks-web pulls and waits; the hub and then rules queue behind it.
+    hub.runner
+        .gate
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        hub.post("/api/hub/apps/tasks/update", "{}").await.status,
+        200
+    );
+    assert_eq!(
+        hub.post("/api/hub/update-self", "{}").await.json()["result"],
+        "queued"
+    );
+    assert_eq!(
+        hub.post("/api/hub/apps/rules/update", "{}").await.json()["result"],
+        "queued"
+    );
+    hub.runner
+        .gate
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(hub.finished("tasks").await["state"], "done");
+    let job = hub.self_finished().await;
+    assert_eq!(part(&job, "native")["result"], "handed_over", "{job}");
+    let rules = hub.finished("rules").await;
+    assert_eq!(rules["state"], "skipped", "{rules}");
+    assert_eq!(part(&rules, "native")["result"], "hub_updating", "{rules}");
+    assert!(
+        hub.seen().iter().all(|s| !s.contains("rules")),
+        "{:?}",
+        hub.seen()
+    );
+    // A new request is refused in words; "Update all" queues nothing.
+    let reply = hub.post("/api/hub/apps/tasks/update", "{}").await;
+    assert_eq!(reply.status, 409, "{reply:?}");
+    assert!(reply.body.contains("hub_updating"), "{reply:?}");
+    assert_eq!(
+        hub.post("/api/hub/update-all", "{}").await.json()["queued"],
+        0
+    );
+    hub.server.shutdown().await;
+}
+
 #[tokio::test]
 async fn on_the_workstation_the_hub_does_not_update_itself() {
     let hub = Hub::new(
