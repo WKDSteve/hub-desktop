@@ -164,21 +164,45 @@ mod tests {
 
     /// The case the budget is for: a port that takes the connection and says nothing. The probe is over
     /// at the budget, not after the five seconds of a client with a patience of its own.
-    #[tokio::test]
+    ///
+    /// The clock is tokio's paused one, so "the budget and no more" is exact and no load on the machine
+    /// can stretch it. A paused runtime moves its clock to the next timer as soon as it has nothing to
+    /// run, also while a socket is still on its way; so a busy task keeps it running (`yield_now` polls
+    /// the sockets without moving the clock) until the server has read the request. From then on the
+    /// probe only waits for an answer, and the one timer the clock can move to is the end of the budget.
+    #[tokio::test(start_paused = true)]
     async fn a_server_that_accepts_and_hangs_costs_the_budget_and_no_more() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
+        let asked = Arc::new(AtomicBool::new(false));
+        let server_asked = Arc::clone(&asked);
         let _held = tokio::spawn(async move {
             let mut streams = Vec::new();
-            while let Ok((stream, _)) = listener.accept().await {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf).await;
+                server_asked.store(true, Ordering::SeqCst);
                 streams.push(stream);
+            }
+        });
+        let busy_asked = Arc::clone(&asked);
+        let busy = tokio::spawn(async move {
+            while !busy_asked.load(Ordering::SeqCst) {
+                tokio::task::yield_now().await;
             }
         });
         let start = Instant::now();
         assert_eq!(get(port, "/x").await, Probe::Other);
         let took = start.elapsed();
-        assert!(took >= BUDGET - Duration::from_millis(20), "{took:?}");
-        assert!(took < Duration::from_millis(900), "{took:?}");
+        busy.await.unwrap();
+        assert!(
+            asked.load(Ordering::SeqCst),
+            "the server never read the request"
+        );
+        assert_eq!(took, BUDGET);
     }
 
     #[tokio::test]

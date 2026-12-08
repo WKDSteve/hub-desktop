@@ -35,4 +35,4 @@ winit = { version = "0.30.13", default-features = false }
 [dev-dependencies]
 appkit-scratch.workspace = true
 appkit-testkit.workspace = true
-tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "test-util"] }
