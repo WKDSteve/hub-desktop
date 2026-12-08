@@ -762,7 +762,15 @@ async fn the_watcher_runs_a_round_after_the_first_wait_and_again_every_time_unti
         gate.open_calls() == 0
     })
     .await;
-    let rounds = fake.calls().len();
+    // "No call open" means "the round is over" only because a round of this world is one call: the list of the
+    // tasks command, empty, and nothing more to ask. A world with tasks would make rounds of several calls, and
+    // the count could fall between two of them.
+    let calls = fake.calls();
+    assert!(
+        calls.iter().all(|call| call.iter().any(|a| a == "list")),
+        "a round here is one call (the list): {calls:?}"
+    );
+    let rounds = calls.len();
     assert!(rounds >= 3, "{rounds} rounds");
     // The held round ended after the loop: what it found reached nobody.
     assert_eq!(watcher.last(), Some(ciwatch::Round::default()));
