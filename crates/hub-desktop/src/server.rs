@@ -27,6 +27,7 @@ use crate::detect::Detector;
 use crate::launch::{LaunchError, Launcher, Outcome, Request};
 use crate::monitor::Monitor;
 use crate::prefs::{Prefs, PrefsError};
+use crate::releases::Releases;
 use crate::update::{Queued, UpdateError, Updater};
 use crate::IDENTITY;
 
@@ -40,6 +41,7 @@ pub struct HubRuntime {
     monitor: Arc<Monitor>,
     updater: Arc<Updater>,
     ci: Arc<Watcher>,
+    releases: Releases,
 }
 
 impl HubRuntime {
@@ -65,7 +67,20 @@ impl HubRuntime {
             monitor,
             updater,
             ci,
+            releases: Releases::Github,
         }
+    }
+
+    /// Where the page asks for rolling releases (GitHub without this).
+    #[must_use]
+    pub fn with_releases(mut self, releases: Releases) -> Self {
+        self.releases = releases;
+        self
+    }
+
+    #[must_use]
+    pub fn releases(&self) -> Releases {
+        self.releases
     }
 
     #[must_use]
@@ -129,10 +144,13 @@ pub struct ServerConfig {
     pub updater: Arc<Updater>,
     /// What the CI watcher is at (`ciwatch::Watcher::off` where it does not run).
     pub ci: Arc<Watcher>,
+    /// Where the page asks for rolling releases: GitHub, or the fake of a demo machine (a debug build only,
+    /// [`Releases::of`]).
+    pub releases: Releases,
 }
 
 /// The one other address the page may fetch from: GitHub, for the update badge (`ui/src/lib/updates.ts`).
-pub const RELEASES_ORIGIN: &str = "https://api.github.com";
+pub const RELEASES_ORIGIN: &str = crate::releases::GITHUB;
 
 /// The names (below `/api/hub/`) of the routes that need a session. The security matrix reads them
 /// from here: a route added to [`routes`] and left out of this list would be a route the matrix
@@ -497,10 +515,11 @@ async fn switch_autostart(
 }
 
 /// `GET /api/hub/updates`: per listed app what can be updated on this machine (`ready` or why not) and its last
-/// update, with the last lines of what the steps printed.
+/// update, with the last lines of what the steps printed; and `releases`, the origin the page asks for rolling
+/// releases (the one the `connect-src` of its pages allows).
 async fn updates(State(core): State<Arc<Core<HubRuntime>>>) -> Json<Value> {
     let views = core.rt().updater().views().await;
-    Json(json!({ "apps": views }))
+    Json(json!({ "apps": views, "releases": core.rt().releases().origin() }))
 }
 
 /// `POST /api/hub/apps/{id}/update`: queue an update of one app. The body is `{}`; nothing in it is read: what
@@ -592,6 +611,7 @@ pub async fn start(cfg: ServerConfig) -> std::io::Result<RunningServer> {
     let monitor = cfg.monitor;
     let updater = cfg.updater;
     let ci = cfg.ci;
+    let releases = cfg.releases;
     let for_build = (
         Arc::clone(&detector),
         Arc::clone(&launcher),
@@ -612,11 +632,19 @@ pub async fn start(cfg: ServerConfig) -> std::io::Result<RunningServer> {
             version: crate::VERSION,
             build_id: crate::BUILD,
             // `hello` needs no session; no route of the hub is coarse (rate limited on its own) yet. The page
-            // may ask GitHub, and nobody else, for the update badge (public release data, no token).
-            guard_rules: GuardRules::new(IDENTITY.route("hello"), Vec::<String>::new())
-                .with_connect_src(RELEASES_ORIGIN),
+            // may ask GitHub, and nobody else, for the update badge (public release data, no token); a debug
+            // build told so asks the fake of a demo machine instead (`Releases::of`).
+            guard_rules: match releases {
+                Releases::Github => GuardRules::new(IDENTITY.route("hello"), Vec::<String>::new())
+                    .with_connect_src(RELEASES_ORIGIN),
+                Releases::Fake(port) => {
+                    GuardRules::new(IDENTITY.route("hello"), Vec::<String>::new())
+                        .with_loopback_connect_src(port)
+                }
+            },
             ui: cfg.ui,
-            runtime: HubRuntime::new(detector, launcher, prefs, monitor, updater, ci),
+            runtime: HubRuntime::new(detector, launcher, prefs, monitor, updater, ci)
+                .with_releases(releases),
             // There is no vault to choose, so no runtime is ever made again.
             build: Arc::new(move |()| {
                 HubRuntime::new(
@@ -627,6 +655,7 @@ pub async fn start(cfg: ServerConfig) -> std::io::Result<RunningServer> {
                     Arc::clone(&for_build.4),
                     Arc::clone(&for_build.5),
                 )
+                .with_releases(releases)
             }),
             vaults: None,
         },

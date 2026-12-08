@@ -1,15 +1,20 @@
--- The looks of the hub's controls on an empty machine of the run (.testing.lua): the tool button "Look again" and the
--- tile of Tasks, each at rest, under the pointer and with the keyboard focus, light and dark. The colours themselves
--- are checked by ui/e2e/a11y.spec.ts; this sheet leaves the shots for the judgement whether one sees the difference.
--- The filled buttons (Open setup, the update of a tile) need installed apps, which a sheet's app cannot lay out.
+-- The looks of the hub's controls on the demo machine of the run (.testing.lua, app hub-demo): the tool button "Look
+-- again", the tile of Tasks and the filled button "Update" of that tile, each at rest, under the pointer and with the
+-- keyboard focus, light and dark. The colours themselves are checked by ui/e2e/a11y.spec.ts; this sheet leaves the
+-- shots for the judgement whether one sees the difference. "Update" shows after "Check for updates": the hub of Tasks
+-- on the machine names an older build than the fake of GitHub's releases (ui/e2e/demo.ts), and its web page can be
+-- updated even on the workstation's role. The update itself is never started. "Update" is left out of the Tab order
+-- (the entry Update of the tile's menu is the keyboard's way); its focus shot shows the ring the kit gives a control
+-- that gets the focus all the same.
 --   testing sheets step button-looks --headed
 return {
   id = "hub-desktop.button-looks",
   feature = "hub-desktop.button-states",
-  title = "hub-desktop: a button and a tile at rest, under the pointer and with focus, light and dark",
+  title = "hub-desktop: a button, a tile and a filled button at rest, under the pointer and with focus, light and"
+    .. " dark",
   task = "hub-desktop/live-check-knopf-und-kachel-des-hubs-hell-und-dunkel-in-ruhe",
   engine = "browser",
-  app = "hub",
+  app = "hub-demo",
   sizes = { { cols = 1000, rows = 700 } },
   steps = {
     { scheme = "light" },
@@ -64,9 +69,40 @@ return {
     { expect = "document.querySelector('[data-tile=\"tasks\"]').matches(':focus-visible')", note = "the focus ring shows" },
     { shot = "tile-focus-dark" },
     { blur = true, note = "the focus off again" },
+
+    { click = 'role=button[name="Check for updates"]', note = "asks the fake of the demo machine, not GitHub" },
+    { wait = "document.querySelector('[data-tile=\"tasks\"] ~ .do-update') !== null", timeout = 15000, note = "the tile of Tasks offers its update" },
+    { hover = "main h2" },
+    { expect = "!document.querySelector('[data-tile=\"tasks\"] ~ .do-update').matches(':hover')" },
+    { shot = "update-rest-dark" },
+    { hover = '[data-tile="tasks"] ~ .do-update' },
+    { expect = "document.querySelector('[data-tile=\"tasks\"] ~ .do-update').matches(':hover')" },
+    { shot = "update-hover-dark" },
+    { hover = "main h2" },
+    { press = "Shift", note = "the last input is the keyboard again: after the click on Check for updates a focus would show no ring" },
+    { focus = '[data-tile="tasks"] ~ .do-update' },
+    { expect = "document.querySelector('[data-tile=\"tasks\"] ~ .do-update').matches(':focus-visible')", note = "the focus ring shows" },
+    { shot = "update-focus-dark" },
+    { blur = true, note = "the focus off again" },
+    { scheme = "light" },
+    { expect = "!matchMedia('(prefers-color-scheme: dark)').matches", note = "the page sees the light scheme" },
+    { hover = "main h2" },
+    { expect = "!document.querySelector('[data-tile=\"tasks\"] ~ .do-update').matches(':hover')" },
+    { shot = "update-rest-light" },
+    { hover = '[data-tile="tasks"] ~ .do-update' },
+    { expect = "document.querySelector('[data-tile=\"tasks\"] ~ .do-update').matches(':hover')" },
+    { shot = "update-hover-light" },
+    { hover = "main h2" },
+    { press = "Shift", note = "the last input is the keyboard again: after the click on Check for updates a focus would show no ring" },
+    { focus = '[data-tile="tasks"] ~ .do-update' },
+    { expect = "document.querySelector('[data-tile=\"tasks\"] ~ .do-update').matches(':focus-visible')", note = "the focus ring shows" },
+    { shot = "update-focus-light" },
+    { blur = true, note = "the focus off again" },
   },
   judge = {
     "Under the pointer the button Look again and the tile of Tasks clearly change their fill, light and dark",
+    "The filled button Update stands out from its tile at rest, and under the pointer its fill clearly changes,"
+      .. " light and dark",
     "With the focus a ring around each is plainly visible, light and dark",
     "Their texts stay readable in every state",
   },

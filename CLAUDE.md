@@ -160,6 +160,17 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   Gelesen wird aus `releases/tags/latest` allein der Titel `Rolling build (<sha>)`; jede andere Form heißt "nicht bekannt", nie ein Badge.
   Erlaubt ist das durch `GuardRules::with_connect_src(RELEASES_ORIGIN)` in `server.rs` (appkit ab v0.30.0, die CSP bleibt sonst
   `connect-src 'self'`); `hub.html` hat `connect-src 'none'` und keinen Knopf.
+- Demo-Schalter (nur Debug-Build): `HUB_DESKTOP_RELEASES_ORIGIN=http://127.0.0.1:<port>` (genau so, sonst GitHub mit
+  Hinweis in der Konsole) biegt den Badge auf einen lokalen Fake um: `releases::Releases::of` (ein Release-Build
+  ignoriert die Variable, `cfg!(debug_assertions)`), CSP über appkit `with_loopback_connect_src` statt
+  `with_connect_src`, und `GET /api/hub/updates` nennt den Origin als `releases`. Die Seite lernt ihn nur dort
+  (`UpdateChecker.useOrigin`, `releasesOrigin`: GitHub oder `http://127.0.0.1:<port>`, alles andere GitHub), nie aus
+  dem Link oder `localStorage`; was ein Fake nennt, liegt unter einem eigenen Schlüssel. Belegt von
+  `tests/releases_origin.rs` (in der CI auch mit `--release`) und `e2e/update.spec.ts` (Demo-Maschine).
+- Demo-Maschine der Testblätter: `ui/e2e/machine.ts` ist die Maschine der e2e-Tests ohne Playwright (`startHub`,
+  `DEMO`), `node ui/e2e/demo.ts <ordner>` legt `DEMO` in einem Ordner an (laufender Fake-tasks-hub mit `build`, Fake
+  der Releases mit neuerem Build), startet den Hub, druckt den Pairing-Link und endet mit stdin. App `hub-demo` in
+  `.testing.lua`, Blatt `button-looks` (Knopf „Update“).
 - Der Hub selbst geht mit in dieselbe Runde (`updates::selfApp`, Schlüssel `SELF_ID` = `hub-desktop`, Repo
   `WKDSteve/hub-desktop`), mit dem Build aus seinem `hello` (über appkit ab v0.89.0); ein Release und ein lokaler Build
   `…dirty` sind keine Commit-ID und werden nie gefragt. Einen neueren Build nennt „Options“ → „About“

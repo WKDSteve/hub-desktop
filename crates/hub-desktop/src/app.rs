@@ -18,6 +18,7 @@ use crate::machine::Role;
 use crate::monitor::Monitor;
 use crate::overlay::Overlay;
 use crate::prefs::Prefs;
+use crate::releases::Releases;
 use crate::server::{self, ServerConfig};
 use crate::ui::UiFiles;
 use crate::update::{SystemRunner, Tools, UpdateConfig, Updater};
@@ -208,6 +209,21 @@ pub async fn serve_until(
             .requiring_attestation(file.app.update.require_attestation),
         Arc::new(SystemRunner),
     ));
+    // Where the page asks for rolling releases: GitHub; a debug build told so asks the fake of a demo machine. The
+    // hub says so, so a hub that asks elsewhere is never taken for one that asks GitHub.
+    let releases = Releases::of(&env);
+    if releases != Releases::Github {
+        eprintln!(
+            "note: the page asks {} for releases ({}), not GitHub",
+            releases.origin(),
+            crate::releases::VAR
+        );
+    } else if env.get(crate::releases::VAR).is_some() {
+        eprintln!(
+            "note: {} is ignored (a debug build takes http://127.0.0.1:<port> only, a release build nothing)",
+            crate::releases::VAR
+        );
+    }
     let make_cfg = |port: u16| ServerConfig {
         addr: std::net::SocketAddr::from(([127, 0, 0, 1], port)),
         limits: Limits::default(),
@@ -222,6 +238,7 @@ pub async fn serve_until(
         monitor: Arc::clone(&monitor),
         updater: Arc::clone(&updater),
         ci: Arc::clone(&ci),
+        releases,
     };
     // The port is part of the origin, so the wanted one is tried first. When it is taken the server
     // still starts, on another port, and says so: the page then has another origin.

@@ -149,6 +149,20 @@ return {
       ),
       -- The same with a testing export of four repositories that config.json names (testing-monitor).
       ["hub-export"] = hub(machine("--testing-export")),
+      -- The demo machine of ui/e2e/demo.ts (the machine of the e2e tests, ui/e2e/machine.ts, in the run's folder):
+      -- tasks installed, its hub running with a build, and a fake of GitHub's releases that names a newer one, which
+      -- the debug build of the hub is told by HUB_DESKTOP_RELEASES_ORIGIN (a release build ignores it). "Check for
+      -- updates" then shows the filled button "Update" on the tile of Tasks (button-looks). The script makes every
+      -- folder in ${temp}, picks free ports, keeps the workstation's role (nothing is installed) and starts the hub
+      -- with an environment of its own; it prints the pairing link and ends the hub when the sheet closes its stdin.
+      ["hub-demo"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "hub-desktop", "-p", "fake-app", "--locked" },
+        },
+        run = { "node", "ui/e2e/demo.ts", "${temp}" },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
+      },
       -- hub.html of the web variant from disk, next to the page of a neighbour (tools/sheet-web-hub.mjs): no hub, no
       -- server (web-hub).
       ["web-hub"] = {

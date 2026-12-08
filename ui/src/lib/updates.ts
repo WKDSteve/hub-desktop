@@ -8,6 +8,23 @@ import type { HubApp } from './api';
 /** The one address besides the hub that the page may reach (the same as `with_connect_src` in the hub). */
 export const RELEASES_ORIGIN = 'https://api.github.com';
 
+/**
+ * The origin the checker asks, from what the hub named (`releases` of `GET /api/hub/updates`): GitHub, unless the hub
+ * names a fake on loopback (`http://127.0.0.1:<port>`, only a debug build with `HUB_DESKTOP_RELEASES_ORIGIN` does).
+ * Anything else, or nothing, is GitHub: the page never learns the origin from the link or its own storage, and asking
+ * an origin the hub did not allow would only be refused by its `connect-src`.
+ */
+export function releasesOrigin(named: unknown): string {
+  if (typeof named !== 'string') return RELEASES_ORIGIN;
+  try {
+    const url = new URL(named);
+    const fake = url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port !== '' && url.origin === named;
+    return fake ? named : RELEASES_ORIGIN;
+  } catch {
+    return RELEASES_ORIGIN;
+  }
+}
+
 /** An app is asked about at most this often. */
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -96,9 +113,9 @@ export function selfApp(build: string | null): HubApp {
   };
 }
 
-/** The release the rolling build is published as. */
-export function releaseUrl(repo: { owner: string; name: string }): string {
-  return `${RELEASES_ORIGIN}/repos/${repo.owner}/${repo.name}/releases/tags/latest`;
+/** The release the rolling build is published as, at GitHub or at the origin the hub named. */
+export function releaseUrl(repo: { owner: string; name: string }, origin: string = RELEASES_ORIGIN): string {
+  return `${origin}/repos/${repo.owner}/${repo.name}/releases/tags/latest`;
 }
 
 /** Whether the last question is old enough for a new one. A time in the future (a clock set back) is not young. */
@@ -138,6 +155,8 @@ export interface Round {
 }
 
 export class UpdateChecker {
+  #origin = RELEASES_ORIGIN;
+
   constructor(
     private readonly fetchFn: typeof fetch,
     private readonly memory: Memory | null,
@@ -145,8 +164,23 @@ export class UpdateChecker {
     private readonly timeoutMs: number = ASK_TIMEOUT_MS,
   ) {}
 
+  /** Ask where the hub says (`releases` of its list of updates), see `releasesOrigin`. */
+  useOrigin(named: unknown): void {
+    this.#origin = releasesOrigin(named);
+  }
+
+  /** The origin the next question goes to. */
+  get origin(): string {
+    return this.#origin;
+  }
+
+  /** What a fake names is kept apart from what GitHub named: it must never pass for GitHub's answer of the day. */
+  #key(id: string): string {
+    return this.#origin === RELEASES_ORIGIN ? KEY + id : `${KEY}${this.#origin}.${id}`;
+  }
+
   #read(id: string): Kept | null {
-    const raw = safely(() => this.memory?.getItem(KEY + id) ?? null, null);
+    const raw = safely(() => this.memory?.getItem(this.#key(id)) ?? null, null);
     if (raw === null) return null;
     const doc = safely<unknown>(() => JSON.parse(raw), null);
     if (typeof doc !== 'object' || doc === null) return null;
@@ -157,7 +191,7 @@ export class UpdateChecker {
   }
 
   #keep(id: string, kept: Kept): void {
-    safely(() => this.memory?.setItem(KEY + id, JSON.stringify(kept)), undefined);
+    safely(() => this.memory?.setItem(this.#key(id), JSON.stringify(kept)), undefined);
   }
 
   /**
@@ -166,7 +200,7 @@ export class UpdateChecker {
    */
   async #ask(app: HubApp): Promise<string | null | undefined> {
     try {
-      const res = await this.fetchFn(releaseUrl(app.repo), {
+      const res = await this.fetchFn(releaseUrl(app.repo, this.#origin), {
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         headers: { Accept: 'application/vnd.github+json' },

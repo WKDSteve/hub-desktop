@@ -278,6 +278,7 @@ export class App {
     if (!this.canUpdate) return;
     try {
       const list = await this.hub.updates();
+      this.checker?.useOrigin(list.releases);
       this.updates = Object.fromEntries(list.apps.map((u) => [u.id, u]));
     } catch {
       // A refused session already moved the phase; anything else keeps what is shown.

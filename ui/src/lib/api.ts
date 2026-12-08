@@ -80,6 +80,16 @@ export interface UpdateJob {
   attestation?: string | null;
 }
 
+/** `GET /api/hub/updates`: what can be updated of each app, and where the page asks for releases. */
+export interface Updates {
+  apps: UpdateInfo[];
+  /**
+   * The origin the update badge asks for rolling releases, as the hub allows it in its `connect-src`: GitHub, or the
+   * fake of a demo machine a debug build was told about (`HUB_DESKTOP_RELEASES_ORIGIN`). Missing: GitHub.
+   */
+  releases?: string;
+}
+
 /** What can be updated of an app on this machine: `ready`, the code of why not, or `null` (that part is not installed). */
 export interface UpdateInfo {
   id: string;
@@ -115,7 +125,7 @@ export interface HubApi {
   /** Switch the CI watcher and set its interval in minutes (`config.json`). */
   saveCi(on: boolean, intervalMin: number): Promise<void>;
   /** What can be updated of each app here, and its last update (the web hub has none). */
-  updates(): Promise<{ apps: UpdateInfo[] }>;
+  updates(): Promise<Updates>;
   /** Queue an update of one app; what runs is the hub's to decide. */
   update(id: string): Promise<UpdateResult>;
   /** Queue an update of every app that has something to update; the number queued. */
@@ -186,9 +196,11 @@ export class Hub extends HubClient implements HubApi {
     return this.post(this.route('ci/settings'), { on, interval_min: intervalMin });
   }
 
-  async updates(): Promise<{ apps: UpdateInfo[] }> {
-    const doc = await this.json<{ apps?: unknown }>(this.route('updates'));
-    if (Array.isArray(doc.apps)) return { apps: doc.apps as UpdateInfo[] };
+  async updates(): Promise<Updates> {
+    const doc = await this.json<{ apps?: unknown; releases?: unknown }>(this.route('updates'));
+    if (Array.isArray(doc.apps)) {
+      return { apps: doc.apps as UpdateInfo[], ...(typeof doc.releases === 'string' ? { releases: doc.releases } : {}) };
+    }
     throw new ApiError(502, 'bad_reply', 'unexpected answer');
   }
 

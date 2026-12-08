@@ -1,4 +1,4 @@
-import { expect, FULL, PAGE_AFTER, PAGE_BEFORE, test, openTab } from './fixture';
+import { DEMO, DEMO_BUILDS, expect, FULL, PAGE_AFTER, PAGE_BEFORE, test, openTab } from './fixture';
 
 // Updates through the real hub. The machine of the tests is the workstation (see the fixture): the programs are never
 // installed, the clone of tasks-web is a real git clone one commit behind an origin in the folder of the test.
@@ -129,3 +129,35 @@ for (const [word, state, result, text] of [
     }
   });
 }
+
+test('on the demo machine the badge asks the fake of the releases, never GitHub, and the tile offers its update', async ({
+  page,
+  hubOn,
+}) => {
+  const hub = await hubOn(DEMO);
+  const github: string[] = [];
+  const fake: string[] = [];
+  page.on('request', (r) => {
+    const url = new URL(r.url());
+    if (url.hostname === 'api.github.com') github.push(r.url());
+    else if (url.pathname.endsWith('/releases/tags/latest')) fake.push(r.url());
+  });
+  await hub.open(page);
+  await expect(tile(page, 'tasks')).toBeVisible();
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  const button = page.getByRole('button', { name: 'Update Tasks' });
+  await expect(button).toBeVisible();
+  await expect(tile(page, 'tasks')).toContainText('Update available');
+  // Asked at the fake the hub named (its connect-src allowed it), about tasks-desktop, and nothing of GitHub.
+  expect(fake.some((u) => u.includes('/repos/WKDSteve/tasks-desktop/'))).toBe(true);
+  expect(fake.every((u) => u.startsWith('http://127.0.0.1:'))).toBe(true);
+  expect(github).toEqual([]);
+  // The build the fake named is the one kept for the badge (apart from what GitHub named).
+  const kept = await page.evaluate(() =>
+    Object.entries(localStorage)
+      .filter(([k]) => k.startsWith('hub-desktop.update.'))
+      .map(([k, v]) => [k, (JSON.parse(v) as { available: string | null }).available]),
+  );
+  expect(kept).toContainEqual([expect.stringMatching(/^hub-desktop\.update\.http:\/\/127\.0\.0\.1:\d+\.tasks$/), DEMO_BUILDS.released]);
+  expect(kept.some(([k]) => k === 'hub-desktop.update.tasks')).toBe(false);
+});

@@ -48,6 +48,7 @@ impl Subject for Hub {
                 monitor: Arc::new(Monitor::new(None)),
                 updater: Arc::new(Updater::disabled(Arc::clone(&detector), launcher)),
                 ci: Arc::new(hub_desktop::ciwatch::Watcher::off("a test")),
+                releases: hub_desktop::releases::Releases::Github,
             })
             .await
         })

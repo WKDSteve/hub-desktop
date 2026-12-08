@@ -7,6 +7,7 @@ import {
   DAY_MS,
   differs,
   due,
+  releasesOrigin,
   releaseUrl,
   selfApp,
   stateOf,
@@ -129,6 +130,12 @@ describe('releaseUrl and due', () => {
     );
   });
 
+  it('asks at the origin it is given', () => {
+    expect(releaseUrl({ owner: 'WKDSteve', name: 'tasks-desktop' }, 'http://127.0.0.1:4711')).toBe(
+      'http://127.0.0.1:4711/repos/WKDSteve/tasks-desktop/releases/tags/latest',
+    );
+  });
+
   it('allows one question a day, and none sooner, whatever the clock says', () => {
     expect(due(null, 1_000)).toBe(true);
     expect(due(1_000, 1_000 + DAY_MS)).toBe(true);
@@ -154,7 +161,62 @@ function memory(initial: Record<string, string> = {}): Memory & { data: Record<s
 
 const ok = (name: unknown) => new Response(release(name), { status: 200 });
 
+describe('releasesOrigin', () => {
+  it('takes GitHub or a fake on loopback with a port, as the hub names it', () => {
+    expect(releasesOrigin('https://api.github.com')).toBe('https://api.github.com');
+    expect(releasesOrigin('http://127.0.0.1:4711')).toBe('http://127.0.0.1:4711');
+  });
+
+  it('takes nothing else: any other origin, form or type is GitHub', () => {
+    for (const named of [
+      undefined,
+      null,
+      42,
+      '',
+      'http://127.0.0.1',
+      'http://127.0.0.1:4711/',
+      'http://127.0.0.1:4711/repos',
+      'https://127.0.0.1:4711',
+      'http://localhost:4711',
+      'http://127.0.0.2:4711',
+      'http://[::1]:4711',
+      'http://user@127.0.0.1:4711',
+      'http://127.0.0.1:4711.example.com',
+      'https://evil.example.com',
+      'javascript:alert(1)',
+      'not a url',
+    ]) {
+      expect(releasesOrigin(named), String(named)).toBe('https://api.github.com');
+    }
+  });
+});
+
 describe('UpdateChecker', () => {
+  it('asks the fake the hub names, and keeps its answer apart from what GitHub named', async () => {
+    const store = memory();
+    const g = github(() => ok('Rolling build (1234567)'));
+    const checker = new UpdateChecker(g.fetchFn, store, () => 1000);
+    checker.useOrigin('http://127.0.0.1:4711');
+    expect(checker.origin).toBe('http://127.0.0.1:4711');
+    expect((await checker.check([app()])).states).toEqual({ tasks: 'available' });
+    expect(g.asked[0]?.url).toBe('http://127.0.0.1:4711/repos/WKDSteve/tasks-desktop/releases/tags/latest');
+    expect(Object.keys(store.data)).toEqual(['hub-desktop.update.http://127.0.0.1:4711.tasks']);
+    // Back at GitHub (the hub names no fake any more): the fake's answer does not count, GitHub is asked.
+    checker.useOrigin(undefined);
+    expect(checker.origin).toBe('https://api.github.com');
+    await checker.check([app()]);
+    expect(g.asked).toHaveLength(2);
+    expect(g.asked[1]?.url).toBe('https://api.github.com/repos/WKDSteve/tasks-desktop/releases/tags/latest');
+  });
+
+  it('asks GitHub when the hub names an origin it may not take', async () => {
+    const g = github(() => ok('Rolling build (1234567)'));
+    const checker = new UpdateChecker(g.fetchFn, memory());
+    checker.useOrigin('https://evil.example.com');
+    await checker.check([app()]);
+    expect(g.asked[0]?.url).toBe('https://api.github.com/repos/WKDSteve/tasks-desktop/releases/tags/latest');
+  });
+
   it('asks GitHub without a token, a cookie or a referrer, and finds a newer build', async () => {
     const g = github(() => ok('Rolling build (1234567)'));
     const round = await new UpdateChecker(g.fetchFn, memory()).check([app()]);

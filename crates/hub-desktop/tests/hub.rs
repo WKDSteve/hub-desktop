@@ -49,6 +49,7 @@ async fn start_with(
         monitor: Arc::new(monitor),
         updater: Arc::new(Updater::disabled(Arc::clone(&detector), launcher)),
         ci: Arc::new(ci),
+        releases: hub_desktop::releases::Releases::Github,
     })
     .await
     .expect("the hub starts");
