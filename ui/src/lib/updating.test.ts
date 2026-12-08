@@ -179,6 +179,11 @@ describe('the words of an attestation', () => {
   });
 });
 
+// Node loads its fetch machinery (undici) at the first `Response`: some 25 ms, and seconds on a machine under full
+// load, all of it charged to whichever case reads an answer first. It is loaded here, while the file is collected,
+// so a case pays only for its own steps (its waits are promises and an instant clock, no time of the machine).
+await new Response('{}').json();
+
 describe('App and updates', () => {
   it('updates one app, follows it until it is done and says what came of it', async () => {
     const running: UpdateInfo[] = [
