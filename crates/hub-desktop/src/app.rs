@@ -336,12 +336,27 @@ pub async fn serve_until(
             crate::ciwatch::MINUTE,
         ))
     });
+    let following_links = link_icons(&env).map(|icons| {
+        let detector = Arc::clone(&detector);
+        tokio::spawn(crate::linkicon::watch(
+            icons,
+            move || {
+                let detector = Arc::clone(&detector);
+                async move { detector.installed_count().await }
+            },
+            crate::linkicon::FIRST_LOOK,
+            crate::linkicon::EVERY,
+        ))
+    });
     let presence = running.presence();
     tokio::select! {
         () = stop => {}
         () = until_over(&running, &presence, &dir, &env, opts.alone) => {}
     }
-    for watching in [watching, watching_runners].into_iter().flatten() {
+    for watching in [watching, watching_runners, following_links]
+        .into_iter()
+        .flatten()
+    {
         watching.abort();
     }
     // Only this hub's files: a next hub that a `start` brought up while this one ends has written its own. Its secret
@@ -350,6 +365,15 @@ pub async fn serve_until(
     running.shutdown().await;
     stop_web(web).await;
     Ok(())
+}
+
+/// The links of the hub that follow the number of installed apps (`linkicon.rs`): only on Windows,
+/// and never for a test (`ciwatch::allowed`: a hub of a test must not touch the links of the person).
+fn link_icons(env: &Env) -> Option<Arc<crate::linkicon::LinkIcons>> {
+    if !cfg!(windows) || crate::ciwatch::allowed(env).is_err() {
+        return None;
+    }
+    crate::linkicon::LinkIcons::of_this_program().map(Arc::new)
 }
 
 /// The CI watcher (`ciwatch.rs`) and, when it may run, its programs: never for a test (`ciwatch::allowed`). Whether
@@ -652,6 +676,20 @@ pub fn launch(url: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    /// A hub of a test (its config folder set, as every test that starts the binary does) never
+    /// touches the links of the person.
+    #[test]
+    fn a_hub_of_a_test_leaves_the_links_alone() {
+        for marker in [
+            "HUB_DESKTOP_CONFIG_DIR",
+            "HUB_DESKTOP_NO_LAUNCH",
+            "HUB_DESKTOP_NO_LOGIN_SYNC",
+        ] {
+            let env = super::Env::from_pairs([(marker, "1")]);
+            assert!(super::link_icons(&env).is_none(), "{marker}");
+        }
+    }
+
     /// The hub a start started for the page is stopped again when the page cannot be opened; one that ran already, or a
     /// page that opened, leaves the hub as it is.
     #[tokio::test]

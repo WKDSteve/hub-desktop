@@ -391,6 +391,24 @@ impl Detector {
         found
     }
 
+    /// How many apps the page counts as installed (those the person did not hide, the program or the
+    /// web page there), looked at now: without the login entries (no program is run) and without
+    /// touching the cache. The links of the hub follow it (`linkicon`).
+    pub async fn installed_count(&self) -> usize {
+        let env = self.env();
+        let roots = web_roots(self.web_root.as_deref(), &env);
+        let mut count = 0;
+        for entry in CATALOG.iter().filter(|e| !self.overlay.hides(e.id)) {
+            if detect(entry, &env, &roots, no_autostart())
+                .await
+                .installed()
+            {
+                count += 1;
+            }
+        }
+        count
+    }
+
     /// One app, from the same look.
     pub async fn app(&self, id: &str) -> Option<AppState> {
         self.apps().await.iter().find(|a| a.entry.id == id).cloned()

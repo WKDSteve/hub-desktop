@@ -100,12 +100,21 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
 ## Icons (Regel APP-11)
 
 - Eigene Icons: `assets/icons/hub-*/`; `hub-<variante>-<n>` hat n Speichen (1 bis 10). Leiste und Tab zeigen so viele wie
-  installierte Apps (`logoFor`), Programm und Links fest fünf (`hub-desktop`). Die Icons der Kacheln gehören den Repos der
+  installierte Apps (`logoFor`), das Programm fest fünf (`hub-desktop`), die eigenen Links wie die Leiste (`linkicon.rs`). Die Icons der Kacheln gehören den Repos der
   Apps: `assets/icons/_borrowed/` hält gepinnte Kopien, `SOURCES.json` nennt Repo, Pfad, Commit und SHA-256. Nie von Hand ändern; `python tools/sync-app-icons.py
   --update` holt alle vom `main` der Besitzer (braucht `gh`, streamtap ist privat), ohne Argument prüft es offline.
 - Neue App im Katalog: Eintrag in `SOURCES.json` (`repo`, `path`), `--update`. Ohne Icon zeigt die Kachel den Anfangsbuchstaben.
 - Das Programm trägt sein Icon selbst: `assets/hub-desktop.res` (schreibt der Generator, nie von Hand) gibt `build.rs` dem
-  Linker; Explorer und die Links zeigen es, `tests/program_icon.rs` prüft es.
+  Linker; Explorer zeigt die erste Gruppe (fünf Speichen), danach folgen `hub-desktop-1` bis `-10` (Index n = n Speichen,
+  `hub-desktop.exe,<n>`); `tests/program_icon.rs` prüft alle elf und lässt Windows sie zählen. Neu erzeugen:
+  `node icons.mjs res <hub-desktop.ico> <hub-desktop-1.ico> … <hub-desktop-10.ico> assets/hub-desktop.res` im
+  tasks-vault (`TOOLS/scripts/app-icons`; `install` tut es mit).
+- Links (`linkicon.rs`, nur Windows, nie in einem Test: `ciwatch::allowed`): 10 s nach dem Start und dann jede Minute
+  zählt der Hub die installierten Apps wie die Seite (`Detector::installed_count`, ohne Login-Einträge, ohne Cache)
+  und gibt seinen Links bei geänderter Speichenzahl das passende Icon, über appkit `shell_link::set_icon` (nur Links,
+  deren Ziel genau das laufende Programm ist; nichts angelegt, nichts Fremdes geändert, Fehler nur ins Log). Wo die
+  Links liegen, sagt appkit `background::link_paths`. Tests nur gegen Links im Testordner (`tests/linkicon.rs`); der
+  Handlauf (Desktop, Startmenü, Taskleiste) ist eine Abnahme-Task.
 - `ui/src/lib/icons.ts` wählt die Variante nach dem, was die Kachel öffnet. Vite macht daraus eine Datei (Hub, CSP
   `img-src 'self'`) oder eine `data:`-URL (`hub.html`, CSP `img-src data:`).
 

@@ -12,6 +12,7 @@ pub mod config;
 pub mod detect;
 pub mod family_cli;
 pub mod launch;
+pub mod linkicon;
 pub mod login;
 pub mod machine;
 pub mod monitor;

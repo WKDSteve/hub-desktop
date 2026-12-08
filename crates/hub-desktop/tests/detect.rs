@@ -605,3 +605,25 @@ async fn the_build_of_a_running_app_is_taken_from_hello_in_its_short_form_only()
         None
     );
 }
+
+/// The links of the hub count what the page counts: the installed apps the overlay does not hide.
+#[tokio::test]
+async fn the_installed_count_is_that_of_the_page() {
+    let machine = Machine::new("hub-detect-count");
+    let detector = Detector::with_ttl(machine.env(&[]), None, Duration::ZERO);
+    assert_eq!(detector.installed_count().await, 0);
+    machine.tasks_program();
+    machine.touch(&format!("Local/pult/bin/{}", catalog::PULT.program_file()));
+    let page = detector
+        .apps()
+        .await
+        .iter()
+        .filter(|a| a.installed())
+        .count();
+    assert_eq!(page, 2);
+    assert_eq!(detector.installed_count().await, page);
+
+    let overlay = Overlay::parse(r#"{"schema":"hub-catalog/1","hidden":["pult"]}"#).unwrap();
+    let hiding = Detector::with_ttl(machine.env(&[]), None, Duration::ZERO).with_overlay(overlay);
+    assert_eq!(hiding.installed_count().await, 1);
+}
