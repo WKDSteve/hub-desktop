@@ -1702,7 +1702,7 @@ async fn a_hub_of_a_tag_release_updates_itself_to_the_newest_higher_tag_release(
     assert_eq!(seen.len(), 4, "{seen:?}");
     assert_eq!(
         seen[0],
-        "gh release list -R WKDSteve/hub-desktop --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq .[].tagName"
+        "gh release list -R WKDSteve/hub-desktop --exclude-drafts --exclude-pre-releases --limit 30 --json tagName --jq .[].tagName"
     );
     assert!(
         seen[1].starts_with(

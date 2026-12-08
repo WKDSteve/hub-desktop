@@ -74,6 +74,11 @@ pub const RELEASE_WORKFLOW: &str = "release.yml";
 /// The rolling build: the release an app and a rolling hub are updated from.
 pub const ROLLING_TAG: &str = "latest";
 
+/// How many tag releases the update of a hub of a tag release reads (`gh release list --limit`, newest first): fewer
+/// than a step keeps lines of ([`MAX_LINES`], the last ones), or the newest would be the ones dropped. The page reads
+/// as many (`RELEASES_PER_PAGE` of `ui/src/lib/updates.ts`).
+pub const TAG_LIST_LIMIT: usize = 30;
+
 /// What `gh attestation verify` came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
@@ -1361,6 +1366,7 @@ impl Updater {
         gh: &Path,
         dir: &Path,
     ) -> Result<Option<String>, &'static str> {
+        let limit = TAG_LIST_LIMIT.to_string();
         let list = Step::new(
             gh,
             &[
@@ -1371,7 +1377,7 @@ impl Updater {
                 "--exclude-drafts".as_ref(),
                 "--exclude-pre-releases".as_ref(),
                 "--limit".as_ref(),
-                "100".as_ref(),
+                limit.as_ref(),
                 "--json".as_ref(),
                 "tagName".as_ref(),
                 "--jq".as_ref(),
@@ -1581,6 +1587,27 @@ fn unique() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A step keeps only its last lines, and `gh release list` names the newest release first: a list longer than the
+    /// lines kept would lose the newest tag releases, the ones the hub updates to (with room for a few lines of gh on
+    /// stderr).
+    #[test]
+    fn the_list_of_tag_releases_fits_in_the_lines_a_step_keeps() {
+        let asked = std::hint::black_box(TAG_LIST_LIMIT);
+        assert!(asked + 5 <= MAX_LINES, "{asked} of {MAX_LINES}");
+        let mut tail = Tail::default();
+        for n in (0..asked).rev() {
+            tail.push(format!("v0.{n}.0"));
+        }
+        for warning in 0..5 {
+            tail.push(format!("warning {warning}"));
+        }
+        // The newest tag, named first, is still there.
+        assert_eq!(
+            tail.0.front().map(String::as_str),
+            Some(format!("v0.{}.0", asked - 1).as_str())
+        );
+    }
 
     #[test]
     fn a_line_of_output_is_plain_text_of_a_bounded_length() {
