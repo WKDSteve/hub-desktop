@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './fixture';
+import { colorsOf, nodeColors } from '../e2e/hubmark';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
 
@@ -21,11 +22,14 @@ test('the page lists the apps, asks nothing of the network and breaks no rule of
   await expect.poll(() => drawn('[data-tile] img')).toEqual(Array(8).fill(true));
   await expect.poll(() => drawn('.kit-brand img')).toEqual([true]);
   await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml/);
-  // One spoke per app in "Installed" (here the two pages next to this one) and the centre of the hub, in tab and bar.
-  const circles = async (url: string | null) => decodeURIComponent(url ?? '').match(/<circle/g)?.length;
-  await expect(page.getByRole('region', { name: 'Installed' }).locator('[data-tile]')).toHaveCount(2);
-  await expect.poll(async () => circles(await page.locator('head link[rel="icon"]').getAttribute('href'))).toBe(3);
-  await expect.poll(async () => circles(await page.locator('.kit-brand img').getAttribute('src'))).toBe(3);
+  // One node per app in "Installed" (here the two pages next to this one), in the colour of each, in tab and bar.
+  const installed = page.getByRole('region', { name: 'Installed' }).locator('[data-tile]');
+  await expect(installed).toHaveCount(2);
+  const colors = colorsOf(await installed.evaluateAll((all) => all.map((t) => (t as HTMLElement).dataset['tile'] ?? '')));
+  expect(colors).toHaveLength(2);
+  const drawnColors = async (url: string | null) => nodeColors(decodeURIComponent((url ?? '').replace(/^data:image\/svg\+xml,/, '')));
+  await expect.poll(async () => drawnColors(await page.locator('head link[rel="icon"]').getAttribute('href'))).toEqual(colors);
+  await expect.poll(async () => drawnColors(await page.locator('.kit-brand img').getAttribute('src'))).toEqual(colors);
   await expect(page.getByRole('button', { name: 'Look again' })).toHaveCount(0);
   // GitHub is out of reach for this file (connect-src 'none'): there is no button for the update badge.
   await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);

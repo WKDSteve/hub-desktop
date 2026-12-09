@@ -12,6 +12,7 @@ pub mod ciwatch;
 pub mod config;
 pub mod detect;
 pub mod family_cli;
+pub mod hubicon;
 pub mod launch;
 pub mod linkicon;
 pub mod login;

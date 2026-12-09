@@ -2,7 +2,7 @@
 //!
 //! They live in the library so that their parts can be tested; `main.rs` only reads the arguments.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -338,13 +338,13 @@ pub async fn serve_until(
             crate::ciwatch::MINUTE,
         ))
     });
-    let following_links = link_icons(&env).map(|icons| {
+    let following_links = link_icons(&env, &dir).map(|icons| {
         let detector = Arc::clone(&detector);
         tokio::spawn(crate::linkicon::watch(
             icons,
             move || {
                 let detector = Arc::clone(&detector);
-                async move { detector.installed_count().await }
+                async move { detector.installed_ids().await }
             },
             crate::linkicon::FIRST_LOOK,
             crate::linkicon::EVERY,
@@ -371,11 +371,11 @@ pub async fn serve_until(
 
 /// The links of the hub that follow the number of installed apps (`linkicon.rs`): only on Windows,
 /// and never for a test (`ciwatch::allowed`: a hub of a test must not touch the links of the person).
-fn link_icons(env: &Env) -> Option<Arc<crate::linkicon::LinkIcons>> {
+fn link_icons(env: &Env, config_dir: &Path) -> Option<Arc<crate::linkicon::LinkIcons>> {
     if !cfg!(windows) || crate::ciwatch::allowed(env).is_err() {
         return None;
     }
-    crate::linkicon::LinkIcons::of_this_program().map(Arc::new)
+    crate::linkicon::LinkIcons::of_this_program(config_dir).map(Arc::new)
 }
 
 /// The release this hub is a build of (where its update comes from); a debug build told another says so.
@@ -705,7 +705,10 @@ mod tests {
             "HUB_DESKTOP_NO_LOGIN_SYNC",
         ] {
             let env = super::Env::from_pairs([(marker, "1")]);
-            assert!(super::link_icons(&env).is_none(), "{marker}");
+            assert!(
+                super::link_icons(&env, std::path::Path::new("cfg")).is_none(),
+                "{marker}"
+            );
         }
     }
 

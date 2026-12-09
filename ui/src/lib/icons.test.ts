@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { markOf } from './hubmark';
 import { iconOf, logo, logoFor } from './icons';
 
 const app = (id: string, default_mode: 'native' | 'web' = 'native', href: string | null = null) => ({ id, default_mode, href });
@@ -35,15 +36,26 @@ describe('iconOf', () => {
 });
 
 describe('logoFor', () => {
-  it('has one spoke per installed app', () => {
-    for (let n = 1; n <= 10; n += 1) expect(named(logoFor(n))).toBe(`hub-desktop-${n}-small.svg`);
+  const drawn = async (url: string) => (await fetch(url)).text();
+
+  it('is the mark of the installed apps, drawn by the page, as a blob: URL of the hub', async () => {
+    const url = logoFor(['ai', 'tasks']);
+    expect(url).toMatch(/^blob:/);
+    expect(await drawn(url)).toBe(markOf('desktop', ['tasks', 'ai']));
   });
 
-  it('stays at ten with more apps than that', () => {
-    expect(named(logoFor(11))).toBe('hub-desktop-10-small.svg');
+  it('keeps the URL for the same apps and lets the one before go when they change', async () => {
+    const first = logoFor(['rules']);
+    expect(logoFor(['rules'])).toBe(first);
+    const next = logoFor(['rules', 'docmap']);
+    expect(next).not.toBe(first);
+    await expect(fetch(first)).rejects.toThrow();
+    expect(await drawn(next)).toBe(markOf('desktop', ['rules', 'docmap']));
   });
 
-  it('is the plain mark with no app', () => {
-    expect(logoFor(0)).toBe(logo);
+  it('is the plain mark with no app, and the last drawn one goes', async () => {
+    const last = logoFor(['takt']);
+    expect(logoFor([])).toBe(logo);
+    await expect(fetch(last)).rejects.toThrow();
   });
 });

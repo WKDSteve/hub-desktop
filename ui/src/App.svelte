@@ -173,8 +173,8 @@
     };
   });
 
-  // Bar and tab show one spoke per app on this machine. A filter changes neither: it only hides tiles.
-  const mark = $derived(logoFor(app.apps.filter((a) => a.installed).length));
+  // Bar and tab show one node per app on this machine, in its colour. A filter changes neither: it only hides tiles.
+  const mark = $derived(logoFor(app.apps.filter((a) => a.installed).map((a) => a.id)));
   $effect(() => {
     document.head.querySelector('link[rel="icon"]')?.setAttribute('href', mark);
   });

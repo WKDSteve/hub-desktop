@@ -391,22 +391,28 @@ impl Detector {
         found
     }
 
-    /// How many apps the page counts as installed (those the person did not hide, the program or the
-    /// web page there), looked at now: without the login entries (no program is run) and without
-    /// touching the cache. The links of the hub follow it (`linkicon`).
-    pub async fn installed_count(&self) -> usize {
+    /// The apps the page counts as installed (those the person did not hide, the program or the
+    /// web page there), in the order of the catalog, looked at now: without the login entries (no
+    /// program is run) and without touching the cache. The links of the hub follow them
+    /// (`linkicon`).
+    pub async fn installed_ids(&self) -> Vec<&'static str> {
         let env = self.env();
         let roots = web_roots(self.web_root.as_deref(), &env);
-        let mut count = 0;
+        let mut ids = Vec::new();
         for entry in CATALOG.iter().filter(|e| !self.overlay.hides(e.id)) {
             if detect(entry, &env, &roots, no_autostart())
                 .await
                 .installed()
             {
-                count += 1;
+                ids.push(entry.id);
             }
         }
-        count
+        ids
+    }
+
+    /// How many apps the page counts as installed: [`Detector::installed_ids`].
+    pub async fn installed_count(&self) -> usize {
+        self.installed_ids().await.len()
     }
 
     /// One app, from the same look.

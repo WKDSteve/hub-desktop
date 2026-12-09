@@ -78,9 +78,10 @@ only); its `install.sh` installs exactly that release.
 - a catalog of the known apps compiled into the program: it only names fixed ways to detect and
   start an app, never a command line;
 - a web variant `hub-web` (one HTML file, no server) for machines where no native program may run;
-- a mark with one spoke per installed app (up to ten) in the bar and the tab of the page and, on Windows, on
-  the hub's own links on the desktop and in the Start menu (the hub changes them within a minute of an
-  install or an uninstall; no app shows five); the program itself in Explorer keeps the one with five.
+- a mark with one spoke per installed app (up to ten), each ending in a circle in the colour of that app, in
+  the bar and the tab of the page and, on Windows, on the hub's own links on the desktop and in the Start menu
+  (the hub draws that icon into its config folder and changes the links within a minute of an install or an
+  uninstall; no app shows five spokes); the program itself in Explorer keeps the one with five.
 
 ## Build and run from source
 

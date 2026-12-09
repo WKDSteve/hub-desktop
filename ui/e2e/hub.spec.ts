@@ -1,4 +1,5 @@
 import { expect, FULL, launchRequests, test, until, type Machine, openTab } from './fixture';
+import { appColors, colorsOf } from './hubmark';
 
 const tile = (page: import('@playwright/test').Page, id: string) => page.locator(`[data-tile="${id}"]`);
 
@@ -19,13 +20,28 @@ test('the hub shows what is on the machine as tiles and the rest, quieter, below
     page.locator(selector).evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth > 0));
   await expect.poll(() => drawn('[data-tile] img')).toEqual(Array(8).fill(true));
   await expect.poll(() => drawn('.kit-brand img')).toEqual([true]);
-  // The hub's own mark has one spoke per app in "Installed", in the bar and in the tab, and both are really served.
-  const spokes = await installed.locator('[data-tile]').count();
-  const mark = new RegExp(`hub-desktop-${spokes}-small[^/]*\\.svg$`);
-  await expect(page.locator('.kit-brand img')).toHaveAttribute('src', mark);
-  await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', mark);
-  const tabIcon = await page.locator('head link[rel="icon"]').evaluate((l) => (l as HTMLLinkElement).href);
-  expect((await page.request.get(tabIcon)).ok()).toBe(true);
+  // The hub's own mark has one node per app in "Installed", in the colour of each, in the bar and in the tab: drawn by
+  // the page as a blob: URL, which the policy lets through (the bar's image is drawn above). The policy lets no fetch
+  // read it (connect-src 'self'), so the test looks at its pixels: each installed app's colour is there, no other's.
+  const ids = await installed.locator('[data-tile]').evaluateAll((all) => all.map((t) => (t as HTMLElement).dataset['tile'] ?? ''));
+  const src = await page.locator('.kit-brand img').getAttribute('src');
+  expect(src).toMatch(/^blob:/);
+  await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', src ?? '');
+  const colors = await page.locator('.kit-brand img').evaluate((img) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext('2d');
+    context?.drawImage(img as HTMLImageElement, 0, 0, 64, 64);
+    const data = context?.getImageData(0, 0, 64, 64).data ?? [];
+    const seen = new Set<string>();
+    for (let i = 0; i < data.length; i += 4) {
+      seen.add(`#${[data[i], data[i + 1], data[i + 2]].map((v) => (v ?? 0).toString(16).padStart(2, '0')).join('')}`.toUpperCase());
+    }
+    return [...seen];
+  });
+  const shown = new Set(colors);
+  expect(colorsOf(ids).filter((c) => shown.has(c.toUpperCase()))).toEqual(colorsOf(ids));
+  expect(appColors().filter((c) => !colorsOf(ids).includes(c) && shown.has(c.toUpperCase()))).toEqual([]);
   // A planned app is below, with its badge, and is no link; an app that is only not installed yet links to its release.
   await expect(other.getByRole('button', { name: /Takt Player/ })).toContainText('Planned');
   await expect(other.getByRole('link', { name: /streamtap/ })).toContainText('Download');
@@ -386,7 +402,8 @@ test('the page only talks to its own origin and only in the ways the hub knows',
   const origin = `http://127.0.0.1:${hub.port}`;
   for (const line of seen) {
     const [, url = ''] = line.split(' ');
-    expect(url.startsWith(origin), line).toBe(true);
+    // The hub's mark is drawn by the page: a blob: URL of its own origin, nothing on the network.
+    expect(url.replace(/^blob:/, '').startsWith(`${origin}/`), line).toBe(true);
   }
   expect(seen.some((l) => l.includes('/api/hub/apps'))).toBe(true);
 });

@@ -1,0 +1,18 @@
+{
+  "schema": "hub-colors/1",
+  "about": "The colours of the hub's mark that follows the installed apps: one node per app, in this order (that of catalog.rs), in the app's colour. A family app has the tint of its family (FAMILIES in the app-icons tool), a standalone app a colour of its own icon. Read by the page (ui/src/lib/hubmark.ts) and by the links (crates/hub-desktop/src/hubicon.rs); tests hold the order to the catalog and the drawing to the icons of the tool.",
+  "body": "#1B1B1A",
+  "bar": "#5F5E5A",
+  "centre": "#FFFFFF",
+  "other": "#D3D1C7",
+  "apps": [
+    { "id": "tasks", "color": "#5DCAA5" },
+    { "id": "rules", "color": "#F0997B" },
+    { "id": "docmap", "color": "#AFA9EC" },
+    { "id": "ai", "color": "#85B7EB" },
+    { "id": "testing", "color": "#97C459" },
+    { "id": "streamtap", "color": "#E24B4A" },
+    { "id": "pult", "color": "#EF9F27" },
+    { "id": "takt", "color": "#ED93B1" }
+  ]
+}

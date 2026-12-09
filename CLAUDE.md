@@ -99,8 +99,13 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
 
 ## Icons (Regel APP-11)
 
-- Eigene Icons: `assets/icons/hub-*/`; `hub-<variante>-<n>` hat n Speichen (1 bis 10). Leiste und Tab zeigen so viele wie
-  installierte Apps (`logoFor`), das Programm fest fünf (`hub-desktop`), die eigenen Links wie die Leiste (`linkicon.rs`). Die Icons der Kacheln gehören den Repos der
+- Eigene Icons: `assets/icons/hub-*/`; `hub-<variante>-<n>` hat n Speichen (1 bis 10), die Kreise in den Farben ihrer
+  Plätze. Das Programm zeigt fest fünf (`hub-desktop`). Leiste, Tab und die eigenen Links zeigen je installierter App
+  einen Kreis in deren Farbe: die eine Tabelle `assets/icons/hub-colors.json` (Reihenfolge = `CATALOG`, Tönung der
+  Familie aus `FAMILIES` von `icons.mjs`, streamtap/pult/takt aus ihrem Icon; Tests in `hubicon.rs` und
+  `hubmark.test.ts` halten Reihenfolge und Farben). Die Seite zeichnet das SVG selbst (`ui/src/lib/hubmark.ts`,
+  `logoFor`; ein Test hält es byte-gleich mit den Dateien des Tools): Hub `blob:` (CSP von appkit `img-src 'self'
+  blob:`), `hub.html` `data:`. Neue App im Katalog: Farbe in `hub-colors.json` dazu. Die Icons der Kacheln gehören den Repos der
   Apps: `assets/icons/_borrowed/` hält gepinnte Kopien, `SOURCES.json` nennt Repo, Pfad, Commit und SHA-256. Nie von Hand ändern; `python tools/sync-app-icons.py
   --update` holt alle vom `main` der Besitzer (braucht `gh`, streamtap ist privat), ohne Argument prüft es offline.
 - Neue App im Katalog: Eintrag in `SOURCES.json` (`repo`, `path`), `--update`. Ohne Icon zeigt die Kachel den Anfangsbuchstaben.
@@ -110,11 +115,15 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `node icons.mjs res <hub-desktop.ico> <hub-desktop-1.ico> … <hub-desktop-10.ico> assets/hub-desktop.res` im
   tasks-vault (`TOOLS/scripts/app-icons`; `install` tut es mit).
 - Links (`linkicon.rs`, nur Windows, nie in einem Test: `ciwatch::allowed`): 10 s nach dem Start und dann jede Minute
-  zählt der Hub die installierten Apps wie die Seite (`Detector::installed_count`, ohne Login-Einträge, ohne Cache)
-  und gibt seinen Links bei geänderter Speichenzahl das passende Icon, über appkit `shell_link::set_icon` (nur Links,
-  deren Ziel genau das laufende Programm ist; nichts angelegt, nichts Fremdes geändert, Fehler nur ins Log). Wo die
-  Links liegen, sagt appkit `background::link_paths`. Tests nur gegen Links im Testordner (`tests/linkicon.rs`); der
-  Handlauf (Desktop, Startmenü, Taskleiste) ist eine Abnahme-Task.
+  liest der Hub die installierten Apps wie die Seite (`Detector::installed_ids`, ohne Login-Einträge, ohne Cache).
+  Bei geänderter Menge zeichnet er das Icon selbst (`hubicon.rs`: Supersampling, `.ico` mit unkomprimierten
+  32-bit-Bitmaps 16 bis 256 px, ohne Crate; das Wort `desktop` der großen Fassung fehlt, der Hub zeichnet keinen
+  Text) nach `<config>/link-icons/hub-<apps>.ico` (der Name folgt der Menge, weil die Shell Icons nach Dateinamen
+  hält; alte Dateien gehen, sobald alle Links folgen) und gibt es den Links über appkit `shell_link::set_icon` (nur
+  Links, deren Ziel genau das laufende Programm ist; nichts angelegt, nichts Fremdes geändert, Fehler nur ins Log).
+  Keine App oder Datei nicht schreibbar: das Programm-Icon mit so vielen Speichen (`hub-desktop.exe,<n>`). Wo die
+  Links liegen, sagt appkit `background::link_paths`. Tests nur gegen Links und Config-Ordner im Testordner
+  (`tests/linkicon.rs`); der Handlauf (Desktop, Startmenü, Taskleiste) ist eine Abnahme-Task.
 - `ui/src/lib/icons.ts` wählt die Variante nach dem, was die Kachel öffnet. Vite macht daraus eine Datei (Hub, CSP
   `img-src 'self'`) oder eine `data:`-URL (`hub.html`, CSP `img-src data:`).
 
