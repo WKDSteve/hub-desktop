@@ -75,7 +75,7 @@ jobs:
       short: ${{ steps.prepare.outputs.short }}
     steps:
       - id: prepare
-        uses: WKDSteve/appkit/release-kit/prepare@bd0f52e44b611e649476c6d73a46619fa06a4b93 # v0.105.0
+        uses: WKDSteve/appkit/release-kit/prepare@34481d1690d839bca0912053068b61029c1e3c00 # v0.106.0
         with:
           sha: ${{ github.event.inputs.sha }}
           channels: latest
@@ -208,7 +208,7 @@ jobs:
           test -f dist/hub-desktop-windows-x86_64.exe
           test -f dist/hub-desktop-x86_64-unknown-linux-gnu.tar.gz
           test -f dist/hub-desktop-aarch64-apple-darwin.tar.gz
-      - uses: WKDSteve/appkit/release-kit/publish@bd0f52e44b611e649476c6d73a46619fa06a4b93 # v0.105.0
+      - uses: WKDSteve/appkit/release-kit/publish@34481d1690d839bca0912053068b61029c1e3c00 # v0.106.0
         with:
           token: ${{ github.token }}
           tag: latest
