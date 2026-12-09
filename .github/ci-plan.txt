@@ -6,9 +6,10 @@ visibility: public
 # What changes every job: the tools, the workflows, the locks and manifests, the pins.
 @common = tools,.github,.gitattributes,Cargo.toml,Cargo.lock,deny.toml,rustfmt.toml,ui/package.json,ui/pnpm-lock.yaml,ui/pnpm-workspace.yaml,.mwgrc
 
-ui = @common,ui
+# The page draws the icons of assets/icons (the hub's mark from hub-colors.json, the tiles from _borrowed).
+ui = @common,ui,assets/icons
 # The web variant (hub.html) is the page alone: nothing of the crates.
-web = @common,ui
+web = @common,ui,assets/icons
 # The binary embeds ui/dist, so the Rust tests read the page too.
 rust = @common,crates,scripts,assets,ui
 # The browser tests and the test sheets run the built binary.
