@@ -142,6 +142,38 @@ fn the_links_show_the_colours_of_the_installed_apps_and_change_only_with_them() 
     assert_eq!(m.files(), ["hub-tasks-testing.ico"]);
 }
 
+/// The first look after a start finds the file of the last run: one with this drawing is not
+/// written again (the shell may be reading it), one with another drawing is.
+#[test]
+fn a_file_with_the_same_drawing_is_not_written_again_after_a_start() {
+    let m = machine("linkicon-again");
+    m.icons().follow(&["rules", "ai"]);
+    let file = m.file("rules-ai");
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800);
+    let stamp = |f: &Path| {
+        std::fs::File::options()
+            .write(true)
+            .open(f)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+    };
+    stamp(&file);
+
+    // A new hub, the same apps: nothing to do for the links, nothing written.
+    assert_eq!(m.icons().follow(&["ai", "rules"]), []);
+    assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), old);
+
+    // A file of another drawing is drawn anew.
+    std::fs::write(&file, b"another drawing").unwrap();
+    assert_eq!(m.icons().follow(&["ai", "rules"]), []);
+    let table = Colors::built_in().unwrap();
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        hubicon::ico(table, &table.nodes(&["rules", "ai"]))
+    );
+}
+
 #[test]
 fn no_app_shows_the_icon_of_the_program_and_its_files_go() {
     let m = machine("linkicon-none");

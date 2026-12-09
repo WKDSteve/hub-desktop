@@ -160,7 +160,9 @@ impl LinkIcons {
         done
     }
 
-    /// The icon file of `apps`, written anew (a hub of another build may draw it otherwise).
+    /// The icon file of `apps`, written when it does not hold this drawing yet (a hub of another
+    /// build may have drawn it otherwise). One that does is left alone: the first look after every
+    /// start comes here, and the shell may be reading the file the links name.
     fn write_file(&self, colors: &Colors, apps: &[String]) -> Result<PathBuf, String> {
         let names: Vec<String> = apps.iter().map(|a| plain(a)).collect();
         let file = self.folder.join(format!("hub-{}.ico", names.join("-")));
@@ -168,6 +170,9 @@ impl LinkIcons {
             .folder
             .join(format!("hub-{}.ico.part", names.join("-")));
         let bytes = hubicon::ico(colors, &colors.nodes(apps));
+        if std::fs::read(&file).is_ok_and(|there| there == bytes) {
+            return Ok(file);
+        }
         std::fs::create_dir_all(&self.folder)
             .and_then(|()| std::fs::write(&part, bytes))
             .and_then(|()| std::fs::rename(&part, &file))

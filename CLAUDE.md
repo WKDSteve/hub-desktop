@@ -119,7 +119,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   Bei geänderter Menge zeichnet er das Icon selbst (`hubicon.rs`: Supersampling, `.ico` mit unkomprimierten
   32-bit-Bitmaps 16 bis 256 px, ohne Crate; das Wort `desktop` der großen Fassung fehlt, der Hub zeichnet keinen
   Text) nach `<config>/link-icons/hub-<apps>.ico` (der Name folgt der Menge, weil die Shell Icons nach Dateinamen
-  hält; alte Dateien gehen, sobald alle Links folgen) und gibt es den Links über appkit `shell_link::set_icon` (nur
+  hält; eine Datei mit derselben Zeichnung bleibt unberührt, alte gehen, sobald alle Links folgen) und gibt es den Links über appkit `shell_link::set_icon` (nur
   Links, deren Ziel genau das laufende Programm ist; nichts angelegt, nichts Fremdes geändert, Fehler nur ins Log).
   Keine App oder Datei nicht schreibbar: das Programm-Icon mit so vielen Speichen (`hub-desktop.exe,<n>`). Wo die
   Links liegen, sagt appkit `background::link_paths`. Tests nur gegen Links und Config-Ordner im Testordner
