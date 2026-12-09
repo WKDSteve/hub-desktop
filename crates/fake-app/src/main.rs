@@ -8,7 +8,10 @@
 //! line to stdout, `--err <text>` one to stderr, `--sleep <ms>` waits, `--exit <code>` ends with that code,
 //! `--env <name>` prints `<name>=<value>` (or `<unset>`), `--mark <file>` writes that file, `--spawn <file>` starts
 //! itself in the background (without waiting) to write `<file>` after 1.5 s: a process the step left behind.
-//! Every other argument is only logged.
+//! `--wait <file>` waits until that file is there (a gate the test opens): a program that is still running for sure,
+//! without a time a test has to guess. It gives up after 60 s (exit 3), only so that a broken test does not leave it
+//! behind for good; no test waits for that. `--wait` without a file is an error (exit 2). Every other argument is only
+//! logged.
 //!
 //! On Windows it is a GUI-subsystem program: started with a console of its own (`Window::NewConsole`, what the hub
 //! does for a server like ai-desktop) it still gets none, so the tests open no console window. On a self-hosted
@@ -47,6 +50,7 @@ fn main() {
             )),
             "--exit" => code = value().parse().unwrap_or(1),
             "--mark" => std::fs::write(value(), b"alive").expect("mark"),
+            "--wait" => wait_for(&value()),
             "--spawn" => {
                 // The null device for its streams: it holds no pipe of the step, it only outlives it. Never waited
                 // for: a process left behind is what the tests of the update runner look for.
@@ -69,6 +73,22 @@ fn main() {
         rest.next();
     }
     std::process::exit(code);
+}
+
+/// Wait until `gate` exists; give up after 60 s (exit 3). No file, or an option in its place, is a usage error (exit 2).
+fn wait_for(gate: &str) {
+    if gate.is_empty() || gate.starts_with("--") {
+        eprintln!("fake-app: --wait needs the file to wait for");
+        std::process::exit(2);
+    }
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !std::path::Path::new(gate).exists() {
+        if std::time::Instant::now() >= until {
+            eprintln!("fake-app: --wait {gate}: the file did not come within 60 s");
+            std::process::exit(3);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 }
 
 /// The names of the variables that end in `_STAY`, sorted.

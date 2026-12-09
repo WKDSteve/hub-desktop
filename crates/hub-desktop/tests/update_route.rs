@@ -1622,27 +1622,40 @@ async fn on_the_workstation_the_hub_does_not_update_itself() {
 }
 
 /// A step started apart is not waited for and is not bound to the hub: the program runs on after the call returned.
+/// The program waits at a gate (`--wait`) that only the test opens, so it is still running when `start_apart` returns,
+/// whatever the load of the machine; no time is guessed. The 20 s below only guard against a hang (a `start_apart`
+/// that waits for the program would wait for the gate, which stays closed): a working runner never comes near them.
 #[test]
 fn the_system_runner_starts_a_step_apart_without_waiting_for_it() {
+    const HANG: Duration = Duration::from_secs(20);
     let machine = Machine::new("hub-runner-apart");
     let program = machine.program(&format!("tools/fake{}", std::env::consts::EXE_SUFFIX));
+    let gate = machine.path("apart.gate");
     let mark = machine.path("apart.mark");
     let step = Step {
         program,
         args: vec![
-            "--sleep".into(),
-            "1500".into(),
+            "--wait".into(),
+            gate.clone().into_os_string(),
             "--mark".into(),
             mark.clone().into_os_string(),
         ],
         cwd: machine.path(""),
         leftovers: Leftovers::Keep,
     };
-    let started = std::time::Instant::now();
-    SystemRunner.start_apart(&step).unwrap();
-    assert!(started.elapsed() < Duration::from_millis(1500));
+    let (sent, returned) = std::sync::mpsc::channel();
+    let apart = step.clone();
+    std::thread::spawn(move || {
+        let _ = sent.send(SystemRunner.start_apart(&apart));
+    });
+    returned
+        .recv_timeout(HANG)
+        .expect("start_apart waits for the program it started apart")
+        .unwrap();
+    // The gate is closed: the program cannot have ended.
     assert!(!mark.exists());
-    let end = std::time::Instant::now() + Duration::from_secs(20);
+    std::fs::write(&gate, b"open").unwrap();
+    let end = std::time::Instant::now() + HANG;
     while !mark.exists() {
         assert!(
             std::time::Instant::now() < end,
@@ -1656,6 +1669,28 @@ fn the_system_runner_starts_a_step_apart_without_waiting_for_it() {
         ..step
     };
     assert!(SystemRunner.start_apart(&missing).is_err());
+}
+
+/// `--wait` of the fake program without its file is a usage error, not a wait for nothing.
+#[test]
+fn the_fake_program_refuses_a_wait_without_its_file() {
+    let machine = Machine::new("hub-runner-wait-usage");
+    let program = machine.program(&format!("tools/fake{}", std::env::consts::EXE_SUFFIX));
+    for args in [vec!["--wait"], vec!["--wait", "--mark", "x"]] {
+        let step = Step {
+            program: program.clone(),
+            args: args.iter().map(Into::into).collect(),
+            cwd: machine.path(""),
+            leftovers: Leftovers::End,
+        };
+        let ran = SystemRunner.run(&step, Duration::from_secs(20)).unwrap();
+        assert_eq!(ran.code, Some(2), "{args:?}: {ran:?}");
+        assert_eq!(
+            ran.lines,
+            ["fake-app: --wait needs the file to wait for"],
+            "{args:?}"
+        );
+    }
 }
 
 /// The answers of the releases of a hub of a tag release: `gh release list` names `tags`, the download (any tag) brings
