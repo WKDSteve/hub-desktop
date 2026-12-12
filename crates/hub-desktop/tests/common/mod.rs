@@ -37,21 +37,16 @@ pub fn fake_app_exe() -> PathBuf {
     file
 }
 
-/// The profiles whose folders a test program can run from: `debug` (profile `dev`), `release`, and
-/// `release-test` (Cargo.toml: the release build without LTO the CI runs the release tests with).
-const PROFILE_DIRS: [&str; 3] = ["debug", "release", "release-test"];
-
-/// The profile folder (`target/debug`, `target/release`, ...) a test program runs from, where `cargo build -p
+/// The profile folder (`target/debug`, `target/release-test`, ...) a test program runs from, where `cargo build -p
 /// fake-app` puts the fake program. Cargo has put test programs in `target/debug/deps/<test>.exe` and, newer,
 /// in `target/debug/build/<package>/<hash>/<test>.exe` (cargo 1.100 on the hosted runner, run 46313356108):
-/// the nearest folder named after a profile is the answer in both, never a fixed number of levels.
+/// the folder above the nearest `deps` or `build` is the answer in both, never a fixed number of levels, and
+/// never a list of profile names (any profile of Cargo.toml, with or without a target triple, works).
 pub fn profile_dir_of(exe: &Path) -> PathBuf {
     exe.ancestors()
         .skip(1)
-        .find(|dir| {
-            dir.file_name()
-                .is_some_and(|n| PROFILE_DIRS.iter().any(|p| n == *p))
-        })
+        .find(|dir| dir.file_name().is_some_and(|n| n == "deps" || n == "build"))
+        .and_then(Path::parent)
         .unwrap_or_else(|| panic!("{} is in no folder of a profile", exe.display()))
         .to_path_buf()
 }
@@ -149,6 +144,8 @@ impl Machine {
     }
 }
 
+/// A port nobody listens on right now. The one place that hands out ports: all modules of `it` run in one
+/// process, and a second list beside this one could hand out the same number to two tests.
 pub fn free_port() -> u16 {
     // The listener is dropped at once, so two calls can see the same number; a number is handed out once per process.
     static GIVEN: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());

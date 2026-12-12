@@ -24,6 +24,12 @@ fn the_profile_folder_is_found_in_the_old_and_the_new_layout_of_cargo() {
         common::profile_dir_of(release_test),
         Path::new("C:/w/target/release-test")
     );
+    // Any other profile, and the folder of a target triple (`--target`)
+    let custom = Path::new("C:/w/target/x86_64-pc-windows-msvc/bench-fast/deps/it-0a1b.exe");
+    assert_eq!(
+        common::profile_dir_of(custom),
+        Path::new("C:/w/target/x86_64-pc-windows-msvc/bench-fast")
+    );
 }
 
 #[test]
