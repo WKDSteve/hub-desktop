@@ -1,7 +1,7 @@
 //! Where the tests find the fake program: next to the profile folder the test program runs from, whichever
 //! layout the cargo of the machine uses for test programs.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 

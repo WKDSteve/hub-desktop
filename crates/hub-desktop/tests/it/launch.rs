@@ -10,7 +10,7 @@ use hub_desktop::detect::Detector;
 use hub_desktop::launch::{Browser, LaunchConfig, LaunchError, Launcher, Outcome, Request};
 use hub_desktop::overlay::Overlay;
 
-mod common;
+use crate::common;
 use common::*;
 
 /// A launcher on `machine`, with the browser written to `browser.log` in the machine's folder. The waits

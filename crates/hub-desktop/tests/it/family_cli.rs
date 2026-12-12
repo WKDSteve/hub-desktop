@@ -11,7 +11,7 @@ use hub_desktop::catalog;
 use hub_desktop::config::Env;
 use hub_desktop::family_cli::{self, Starter};
 
-mod common;
+use crate::common;
 use common::{fake_server, hello, starts_of, write_hub_json, Machine};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_hub-desktop");

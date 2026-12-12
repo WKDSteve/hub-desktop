@@ -2,7 +2,7 @@
 -- "Check for updates" asks the list of the tag releases, About names the newest one above the running version, and
 -- "Update the hub" downloads exactly that tag (gh, SHA256SUMS, attested by release.yml), never the rolling build.
 -- A sheet never installs a release (.testing.lua keeps every hub on NVIM_MACHINE_ROLE=workstation);
--- tests/update_route.rs checks the steps with a fake runner, ui/e2e/update.spec.ts the offer with the demo machine's
+-- tests/it/update_route.rs checks the steps with a fake runner, ui/e2e/update.spec.ts the offer with the demo machine's
 -- fake of the releases (TAG_HUB). Possible only after a tag release that carries the mark (v0.2.0 or later: v0.1.0
 -- looks like a local build), installed with its install.ps1, and a second, higher tag release published after it.
 return {

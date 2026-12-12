@@ -10,7 +10,7 @@ use hub_desktop::config::Env;
 use hub_desktop::detect::{AppState, Detector, Run};
 use hub_desktop::overlay::Overlay;
 
-mod common;
+use crate::common;
 use common::*;
 
 /// Every look at the machine, fresh.

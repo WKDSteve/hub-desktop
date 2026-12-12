@@ -9,7 +9,7 @@ use hub_desktop::detect::Detector;
 use hub_desktop::overlay::Overlay;
 use hub_desktop::webserve::{self, WebServer, CSP_STRICT, MAX_PAGE};
 
-mod common;
+use crate::common;
 use common::*;
 
 const PAGE_POLICY: &str = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";

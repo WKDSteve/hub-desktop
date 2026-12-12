@@ -154,7 +154,7 @@ pub const RELEASES_ORIGIN: &str = crate::releases::GITHUB;
 
 /// The names (below `/api/hub/`) of the routes that need a session. The security matrix reads them
 /// from here: a route added to [`routes`] and left out of this list would be a route the matrix
-/// never tries (`tests/hub.rs` asks every name with a session).
+/// never tries (`tests/it/hub.rs` asks every name with a session).
 pub const DATA_ROUTES: [&str; 5] = ["apps", "monitor", "monitor/cases", "updates", "ci"];
 
 /// `GET /api/hub/apps`: the apps of the catalog and what the machine says about each. No path of the

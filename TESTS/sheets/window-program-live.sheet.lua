@@ -1,8 +1,8 @@
 -- The hand check of the hub as a window program and of the update without PowerShell, in the real profile: the
 -- installed Rolling build, its Start menu link and real releases. A Claude session may not install (it sees a
 -- redirected AppData and HKCU), so a person does it in a normal terminal. What a machine checks runs elsewhere:
--- tests/window_program.rs (the release build is a window program), tests/cli.rs (a second click opens the page of the
--- running hub, --version, stop ends the hub over the control route), tests/update_route.rs (the update steps, no
+-- tests/window_program.rs (the release build is a window program), tests/it/cli.rs (a second click opens the page of the
+-- running hub, --version, stop ends the hub over the control route), tests/it/update_route.rs (the update steps, no
 -- PowerShell), appkit's tests/window_program.rs (from a terminal the output reaches it) and the sheet link-start-error
 -- (an error of a start from a link is a message box).
 --   testing sheets step window-program-live

@@ -10,7 +10,7 @@
 //! since its last look; the files of earlier sets go once every link names the new one.
 //!
 //! With no installed app, or when the file cannot be written, a link names the icon of the program
-//! with as many spokes (`assets/hub-desktop.res`, `tests/program_icon.rs`: the icon with `n` spokes
+//! with as many spokes (`assets/hub-desktop.res`, `tests/it/program_icon.rs`: the icon with `n` spokes
 //! is the one at index `n`, `hub-desktop.exe,<n>`) in the colours of their places. Only links to the
 //! running program itself: a hub started from a build folder never names its icons on the links of
 //! the installed one. A link that is not there is not made, one of the person's own is not changed,

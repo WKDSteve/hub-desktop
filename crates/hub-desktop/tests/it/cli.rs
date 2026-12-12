@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use appkit_scratch::Scratch;
 
-mod common;
+use crate::common;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_hub-desktop");
 
@@ -613,7 +613,7 @@ fn install_makes_the_command_and_uninstall_takes_it_away() {
             .env("HUB_DESKTOP_NO_LOGIN_SYNC", "1")
             .env("APPKIT_FAMILY_DIR", &family)
             // No app of the machine of the person is found: `install` makes the commands of the other apps too
-            // (tests/family_cli.rs), and here there are none.
+            // (tests/it/family_cli.rs), and here there are none.
             .env("LOCALAPPDATA", scratch.path().join("no-local"))
             .env("PROGRAMFILES", scratch.path().join("no-program-files"))
             .env("APPDATA", scratch.path().join("no-roaming"))

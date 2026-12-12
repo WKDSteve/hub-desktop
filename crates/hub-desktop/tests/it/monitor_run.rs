@@ -21,7 +21,7 @@ use hub_desktop::ui::UiFiles;
 use hub_desktop::update::Updater;
 use serde_json::{json, Value};
 
-mod common;
+use crate::common;
 use common::*;
 
 const KEY: &str = "alpha.nvim-0123456789ab";

@@ -26,7 +26,7 @@ use hub_desktop::update::{
 };
 use serde_json::Value;
 
-mod common;
+use crate::common;
 use common::*;
 
 /// What the fake programs answer: by the program (`git`, `gh`, or `build`: the file of the release) and the first

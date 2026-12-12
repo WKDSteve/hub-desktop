@@ -38,13 +38,18 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `cargo build`), sonst bleibt der Test grün.
 - `Cargo.lock`: `check-lock-age.py` verlangt Crates, die älter als 7 Tage sind. Meldet es eine zu junge Version:
   `cargo update -p <crate> --precise <ältere Version>`.
+- Integrationstests sind **ein** Programm: eine neue Testdatei kommt nach `crates/hub-desktop/tests/it/` und als
+  `mod <name>;` in `tests/it/main.rs` (geteilte Helfer: `use crate::common;`), nie als eigene Datei direkt in `tests/`
+  (jede wäre ein eigenes Binary, das die ganze Lib neu linkt: `docs/BUILD-ZEITEN.md`). Einzeln: `cargo test --test it
+  <modul>::`. Eigene Programme bleiben nur `window_program.rs` und `releases_origin.rs` (die CI lässt sie auch als
+  Release-Build laufen).
 
 ## Nie aus einer Claude-Sitzung
 
 - **`hub-desktop install`, `start`, ein Autostart** und dasselbe der Geschwister (`tasks-hub install|start|autostart`)
   nicht ausführen: Die Claude-App leitet AppData und HKCU um, ein Lauf würde die falschen Orte verändern. Das Binary
   nur gegen einen Fake-Ordner starten (`HUB_DESKTOP_CONFIG_DIR`, `HUB_DESKTOP_PORT`, `HUB_DESKTOP_NO_LAUNCH=1`, siehe
-  `crates/hub-desktop/tests/cli.rs`); Tests mit Ordnern über `appkit_scratch::Scratch`, nie gegen den echten Rechner.
+  `crates/hub-desktop/tests/it/cli.rs`); Tests mit Ordnern über `appkit_scratch::Scratch`, nie gegen den echten Rechner.
 - **Runner-Guard** (Rolling-Build und Release): Ein Lauf auf dem self-hosted Runner wird abgelehnt, bis der Nutzer den Commit freigibt. Nie
   selbst freigeben; dem Nutzer die Befehle nennen:
   `nvim -n -i NONE --headless -u NONE -l E:/repos/testing.nvim/scripts/testing.lua ci trust WKDSteve/hub-desktop <sha>`,
@@ -111,7 +116,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
 - Neue App im Katalog: Eintrag in `SOURCES.json` (`repo`, `path`), `--update`. Ohne Icon zeigt die Kachel den Anfangsbuchstaben.
 - Das Programm trägt sein Icon selbst: `assets/hub-desktop.res` (schreibt der Generator, nie von Hand) gibt `build.rs` dem
   Linker; Explorer zeigt die erste Gruppe (fünf Speichen), danach folgen `hub-desktop-1` bis `-10` (Index n = n Speichen,
-  `hub-desktop.exe,<n>`); `tests/program_icon.rs` prüft alle elf und lässt Windows sie zählen. Neu erzeugen:
+  `hub-desktop.exe,<n>`); `tests/it/program_icon.rs` prüft alle elf und lässt Windows sie zählen. Neu erzeugen:
   `node icons.mjs res <hub-desktop.ico> <hub-desktop-1.ico> … <hub-desktop-10.ico> assets/hub-desktop.res` im
   tasks-vault (`TOOLS/scripts/app-icons`; `install` tut es mit).
 - Links (`linkicon.rs`, nur Windows, nie in einem Test: `ciwatch::allowed`): 10 s nach dem Start und dann jede Minute
@@ -123,7 +128,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   Links, deren Ziel genau das laufende Programm ist; nichts angelegt, nichts Fremdes geändert, Fehler nur ins Log).
   Keine App oder Datei nicht schreibbar: das Programm-Icon mit so vielen Speichen (`hub-desktop.exe,<n>`). Wo die
   Links liegen, sagt appkit `background::link_paths`. Tests nur gegen Links und Config-Ordner im Testordner
-  (`tests/linkicon.rs`); der Handlauf (Desktop, Startmenü, Taskleiste) ist eine Abnahme-Task.
+  (`tests/it/linkicon.rs`); der Handlauf (Desktop, Startmenü, Taskleiste) ist eine Abnahme-Task.
 - `ui/src/lib/icons.ts` wählt die Variante nach dem, was die Kachel öffnet. Vite macht daraus eine Datei (Hub, CSP
   `img-src 'self'`) oder eine `data:`-URL (`hub.html`, CSP `img-src data:`).
 
@@ -137,7 +142,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   Abstand von 2 s, dann endet der Hub.
 - `start` (und der Doppelklick des Release-Builds) startet `tray` über appkit `start_as(.., "tray", Program::Window)`:
   kein `CREATE_NO_WINDOW`, eigene Prozessgruppe, `hub.log`. Debug-Build: `Program::Console`. Andere Systeme: `serve`.
-- `serve_until` endet auch auf `<program> stop` (Control-Route, `presence().asked_to_end()`); Test in `tests/cli.rs`.
+- `serve_until` endet auch auf `<program> stop` (Control-Route, `presence().asked_to_end()`); Test in `tests/it/cli.rs`.
   `ServeOptions::alone` (`serve`, Doppelklick des Debug-Builds): ein Hub mit `HUB_DESKTOP_DETACHED` (also `start` ohne
   Tray) endet über appkit `left_alone`/`has_order` (`keep_running`, Login-Stand, gekoppelte Geräte); der Tray übergibt
   `false`. `start --open`/Doppelklick: `app::open_or_stop` stoppt einen eben gestarteten Hub, wenn die Seite nicht aufgeht.
@@ -152,7 +157,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   Kachel: Menüpunkt "Start at login" (`kind: 'check'`, nur bei `autostart` true/false), Route
   `POST /api/hub/apps/{id}/autostart` `{ "on": bool }` (in `MUTATION_ROUTES`, nur Kit-Apps) über `Prefs::set_autostart`.
   Leser und Schreiber hängt nur `app.rs` an (`with_autostart`, `Prefs::with_login`); die Tests geben eigene mit
-  Fake-Login und `HUB_DESKTOP_CONFIG_DIR` (`tests/autostart_route.rs`), nie die echte Registry. Was nur live geht:
+  Fake-Login und `HUB_DESKTOP_CONFIG_DIR` (`tests/it/autostart_route.rs`), nie die echte Registry. Was nur live geht:
   Testblatt `TESTS/sheets/autostart-one-state.sheet.lua` (manuell).
 - Ein Kit-Hub, der noch ein Konsolenprogramm ist, bekommt aus dem Tray (Fenster-Programm ohne Konsole) ein eigenes
   Konsolenfenster: erst die Fenster-Programm-Builds der Apps (`hub-ist-fenster-programm-…`) machen das unsichtbar.
@@ -209,7 +214,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   gebunden, im Log benannt, Ende samt Enkeln nach `step_timeout` 10 min, je Strom höchstens `MAX_OUTPUT`; Umgebung
   geerbt mit `GIT_TERMINAL_PROMPT=0`, `GH_PROMPT_DISABLED=1`, ohne `PSModulePath`). `Step::leftovers`: `End` für
   git/gh, `Keep` für Install/Setup (der neu gestartete Hub der App bleibt). Tests: Fake-Runner
-  (`tests/update_route.rs`), `SystemRunner` nur gegen `fake-app` (`--say`, `--err`, `--sleep`, `--exit`, `--env`,
+  (`tests/it/update_route.rs`), `SystemRunner` nur gegen `fake-app` (`--say`, `--err`, `--sleep`, `--exit`, `--env`,
   `--mark`, `--spawn`). Lint: `tools/check-process-starts.py` (aus appkit) mit `tools/process-starts.allow`.
 - Web-Teil: nur `<clone>/.git`, Branch `main`, `status --porcelain --untracked-files=no` leer, dann `pull --ff-only`,
   danach `<entry>` gegen `SHA256SUMS` des Klons (`sums.rs`, SHA-256 ohne Crate). Ohne `SHA256SUMS` oder ohne Zeile:
@@ -247,7 +252,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   (`Updater::leave_the_queue`). Der Download-Ordner der
   Übergabe bleibt, `Updater::sweep_self` räumt ihn beim nächsten Start bzw. Selbst-Update. Seite: Knopf "Update the
   hub" unter "Options" → "About" nur bei bekanntem neuerem Build (`[data-hub-update-button]`, Hinweis auf das neue
-  Pairing per `aria-describedby`). Tests: `tests/update_route.rs` (Fake-Runner mit `start_apart`), e2e mit
+  Pairing per `aria-describedby`). Tests: `tests/it/update_route.rs` (Fake-Runner mit `start_apart`), e2e mit
   abgefangenen Routen (`hub.spec.ts`, der Fixture-Hub bleibt Workstation).
 - Kanal des Hubs (`channel.rs`, Entscheidung Stefans 2026-12-08 „Tag → nächster Tag“): `rolling` (`HUB_DESKTOP_BUILD`
   aus `rolling.yml`), `tag` (`HUB_DESKTOP_RELEASE=1` aus beiden Build-Jobs von `release.yml`), sonst `local` (auch
@@ -287,7 +292,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `open --run <key> [--file <file>]`, Single-Flight wie ein Start. testing-desktop baut den gepairten Link selbst und
   fragt; der Hub liest kein Secret und ruft nie `POST /api/testing/run/start`. `runnable` an Zeile und Fall sagt der
   Seite, ob die Form passt; Knöpfe „Run…“/„Run this file…“ nur mit installiertem testing-desktop (`App.canRun`),
-  sonst ein Satz. Tests: `tests/monitor_run.rs` (fake-app als `testing-hub`), e2e mit `Machine.testing`. Der echte
+  sonst ein Satz. Tests: `tests/it/monitor_run.rs` (fake-app als `testing-hub`), e2e mit `Machine.testing`. Der echte
   Weg bis zum Klick in testing-desktop: Abnahme `testing-desktop/abnahme-open-run-oeffnet-im-echten-browser-die-frage-nach`.
 
 ## CI-Beobachter (`ciwatch.rs`)
@@ -300,8 +305,8 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   in `MUTATION_ROUTES`, schreibt über `Prefs::set_ci`, Standardwerte als fehlende Schlüssel). **Nie in einem Testlauf** (`ciwatch::allowed`): ist `HUB_DESKTOP_CONFIG_DIR`,
   `HUB_DESKTOP_NO_LAUNCH` oder `HUB_DESKTOP_NO_LOGIN_SYNC` gesetzt, läuft er nicht, egal was `config.json` sagt, denn
   ein Hub eines Tests hat die Umgebung der Person (`REPOS_DIR`, `TASKS_VAULT`). Ein neuer Test, der das echte Binary
-  startet, setzt mindestens eine davon (die Helfer in `tests/cli.rs` und `ui/e2e/fixture.ts` tun es). Belegt von
-  `tests/cli.rs` (Fake-nvim/-git, Vault bleibt unberührt) und `e2e/hub.spec.ts` (die Seite sagt „does not run“).
+  startet, setzt mindestens eine davon (die Helfer in `tests/it/cli.rs` und `ui/e2e/fixture.ts` tun es). Belegt von
+  `tests/it/cli.rs` (Fake-nvim/-git, Vault bleibt unberührt) und `e2e/hub.spec.ts` (die Seite sagt „does not run“).
   Erste Runde 60 s nach dem Start, dann im eingestellten Takt, in `spawn_blocking`.
 - Eine Runde: `tasks list --done --ci=pending,red --format=ids` (leer: fertig), dann `tasks call finished` seitenweise
   bis alle IDs gefunden sind (`commits`), je Repo `testing ci remote --json <$REPOS_DIR/repo>`, je Commit
@@ -315,7 +320,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   Lauf des Kopfs.
 - Programme nur per argv aus `Programs::find` (nvim und git auf dem PATH, `$REPOS_DIR/tasks.nvim/scripts/tasks.lua`,
   `$REPOS_DIR/testing.nvim/scripts/testing.lua`, Vault aus `TASKS_VAULT`), über `appkit_core::child::run`
-  (`SystemAsk`). Tests: Fake-`Ask` in `tests/ciwatch.rs`, nie die echten Programme.
+  (`SystemAsk`). Tests: Fake-`Ask` in `tests/it/ciwatch.rs`, nie die echten Programme.
 - Anzeige: `GET /api/hub/ci` (`Watcher::view`: `off` mit Grund, `waiting`, `ran` mit Urteilen, Hinweisen, Problem;
   nur Repo-Namen, Task-IDs, feste Wörter). Die Seite zeigt Stand und Hinweise im Abschnitt „Testing“
   (`ui/src/lib/ci.ts`; mit Hinweisen auch ohne Export-Ordner), der Tray die Zeile „CI: n hints“
@@ -333,7 +338,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   gestoppten Runner mit Checkout `testing ci remote --json`; `waiting_runner` = ein Push wartet. Start nur auf Klick
   (`runner:<repo>`, geprüft gegen den letzten Blick, `RunnerWatch::start`), ohne Rückfrage nur mit
   `"runners": { "start_when_waiting": true }` in `config.json`.
-- Tests: Fake-`Ask` in `tests/runners.rs` (Fake-pwsh, Fake-testing), `tests/cli.rs` (ein Hub eines Tests sieht keine
+- Tests: Fake-`Ask` in `tests/it/runners.rs` (Fake-pwsh, Fake-testing), `tests/it/cli.rs` (ein Hub eines Tests sieht keine
   Runner); nie die echten Runner. Handlauf mit echtem Tray und echten Runnern: eigene Abnahme-Task.
 
 ## Web-Hub (`hub.html`, M1W)

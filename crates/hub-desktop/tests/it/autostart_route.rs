@@ -23,7 +23,7 @@ use hub_desktop::server::{self, ServerConfig};
 use hub_desktop::ui::UiFiles;
 use hub_desktop::update::Updater;
 
-mod common;
+use crate::common;
 use common::*;
 
 /// The login entries of a machine made for the test: the apps that have one.

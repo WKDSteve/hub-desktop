@@ -162,7 +162,7 @@ impl Entry {
 
 /// The names of the apps that are built on `appkit-hub`, as the apps give them to themselves. They
 /// are on disk (the config folder, `hub.json`) and in the environment of the person: a rename on their
-/// side is a migration, and `tests/catalog.rs` holds these copies to what they say.
+/// side is a migration, and `tests/it/catalog.rs` holds these copies to what they say.
 pub const TASKS: AppIdentity = AppIdentity {
     app: "tasks-desktop",
     binary: "tasks-hub",

@@ -15,7 +15,7 @@ use hub_desktop::server::{self, ServerConfig, MUTATION_ROUTES};
 use hub_desktop::ui::UiFiles;
 use hub_desktop::update::Updater;
 
-mod common;
+use crate::common;
 use common::*;
 
 struct Hub {

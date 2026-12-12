@@ -2,7 +2,7 @@
 -- ALL/keine-sichtbaren-shell-und-hintergrundprozesse-in-den-apps):
 -- the tile here and the app itself show and switch one state, hubs that hub-desktop starts at the login stay.
 -- What a machine can check runs in the tests with a fake login and folders of their own (appkit loginstate,
--- tests/autostart_route.rs, testing-desktop tests/autostart.rs, tests/cli.rs for the hub left alone). What is left
+-- tests/it/autostart_route.rs, testing-desktop tests/autostart.rs, tests/it/cli.rs for the hub left alone). What is left
 -- needs the real login entries, the real Startup folder and a real login: a person, in a normal terminal (a Claude
 -- session sees a redirected AppData and HKCU), with installed builds on appkit v0.60.0 or newer.
 --   testing sheets step autostart-one-state

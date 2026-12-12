@@ -1,7 +1,7 @@
 -- The hand check of the CI watcher and of the runners in the tray, in the real profile. A hub of a test never runs the
 -- watcher and never asks runners.ps1 (ciwatch::allowed), and a test never touches the real runners, so the rounds, a
 -- verdict in a real task and the start of a runner are not reachable from a sheet. The logic is tested in
--- tests/ciwatch.rs and tests/runners.rs (fake tasks CLI, fake testing, fake pwsh), the section Options in the sheet
+-- tests/it/ciwatch.rs and tests/it/runners.rs (fake tasks CLI, fake testing, fake pwsh), the section Options in the sheet
 -- ci-options and in ui/e2e.
 --   testing sheets step ci-runner-live
 return {

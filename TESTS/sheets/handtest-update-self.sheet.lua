@@ -1,7 +1,7 @@
 -- The hub updates itself for real: "Update the hub" under Options -> About downloads the rolling build of
 -- hub-desktop (gh, checked against SHA256SUMS and its attestation), asks it --version and hands its install to a
 -- process apart from the hub, which stops this hub and starts the new one. A sheet never installs a release
--- (.testing.lua keeps every hub on NVIM_MACHINE_ROLE=workstation); tests/update_route.rs checks the steps with a fake
+-- (.testing.lua keeps every hub on NVIM_MACHINE_ROLE=workstation); tests/it/update_route.rs checks the steps with a fake
 -- runner and ui/e2e/hub.spec.ts the button with a played hub. A person does it on the private machine, outside the
 -- Claude app, with an installed hub that is older than the rolling build; the sheet asks.
 return {

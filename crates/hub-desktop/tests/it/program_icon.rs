@@ -7,17 +7,17 @@
 
 /// The icons in the order of their groups; the images are numbered on across all of them.
 const ICOS: [&[u8]; 11] = [
-    include_bytes!("../../../assets/icons/hub-desktop/hub-desktop.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-1/hub-desktop-1.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-2/hub-desktop-2.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-3/hub-desktop-3.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-4/hub-desktop-4.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-5/hub-desktop-5.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-6/hub-desktop-6.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-7/hub-desktop-7.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-8/hub-desktop-8.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-9/hub-desktop-9.ico"),
-    include_bytes!("../../../assets/icons/hub-desktop-10/hub-desktop-10.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop/hub-desktop.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-1/hub-desktop-1.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-2/hub-desktop-2.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-3/hub-desktop-3.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-4/hub-desktop-4.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-5/hub-desktop-5.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-6/hub-desktop-6.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-7/hub-desktop-7.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-8/hub-desktop-8.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-9/hub-desktop-9.ico"),
+    include_bytes!("../../../../assets/icons/hub-desktop-10/hub-desktop-10.ico"),
 ];
 
 fn u32_at(bytes: &[u8], at: usize) -> usize {
