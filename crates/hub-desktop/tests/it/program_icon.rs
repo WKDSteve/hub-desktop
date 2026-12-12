@@ -25,8 +25,34 @@ fn u32_at(bytes: &[u8], at: usize) -> usize {
     usize::try_from(u32::from_le_bytes(word)).unwrap()
 }
 
-fn holds(whole: &[u8], part: &[u8]) -> bool {
-    whole.windows(part.len()).any(|w| w == part)
+/// The first bytes of a part: where in the program it can start.
+const KEY: usize = 8;
+
+/// Which of `parts` the program holds, in one pass over it. A search per part through the debug
+/// build (11 MB) took the test close to a minute; this one looks at each offset once, looks up the
+/// first bytes only where a part can begin with that byte, and compares a part only where they match.
+fn holds_each(whole: &[u8], parts: &[Vec<u8>]) -> Vec<bool> {
+    let mut by_key: std::collections::HashMap<&[u8], Vec<usize>> = std::collections::HashMap::new();
+    for (n, part) in parts.iter().enumerate() {
+        assert!(part.len() >= KEY, "part {n} is shorter than the key");
+        by_key.entry(&part[..KEY]).or_default().push(n);
+    }
+    let mut first = [false; 256];
+    for part in parts {
+        first[usize::from(part[0])] = true;
+    }
+    let mut found = vec![false; parts.len()];
+    for at in 0..whole.len().saturating_sub(KEY - 1) {
+        if !first[usize::from(whole[at])] {
+            continue;
+        }
+        if let Some(candidates) = by_key.get(&whole[at..at + KEY]) {
+            for &n in candidates {
+                found[n] = found[n] || whole[at..].starts_with(&parts[n]);
+            }
+        }
+    }
+    found
 }
 
 /// The group of `ico` as a resource: the head of the `.ico`, then each entry with the id of its
@@ -44,6 +70,8 @@ fn group(ico: &[u8], first_id: usize) -> Vec<u8> {
 #[test]
 fn the_program_carries_the_images_and_the_group_of_every_icon() {
     let exe = std::fs::read(env!("CARGO_BIN_EXE_hub-desktop")).unwrap();
+    // What must be in the program, each with the message for when it is not.
+    let mut parts = Vec::new();
     let mut next_id = 1;
     for (k, ico) in ICOS.iter().enumerate() {
         let count = usize::from(u16::from_le_bytes([ico[4], ico[5]]));
@@ -51,16 +79,20 @@ fn the_program_carries_the_images_and_the_group_of_every_icon() {
         for i in 0..count {
             let entry = &ico[6 + 16 * i..6 + 16 * (i + 1)];
             let (size, at) = (u32_at(entry, 8), u32_at(entry, 12));
-            assert!(
-                holds(&exe, &ico[at..at + size]),
-                "image {i} of icon {k} is not in the program"
-            );
+            parts.push((
+                ico[at..at + size].to_vec(),
+                format!("image {i} of icon {k} is not in the program"),
+            ));
         }
-        assert!(
-            holds(&exe, &group(ico, next_id)),
-            "the group of icon {k} is not in the program"
-        );
+        parts.push((
+            group(ico, next_id),
+            format!("the group of icon {k} is not in the program"),
+        ));
         next_id += count;
+    }
+    let bytes: Vec<Vec<u8>> = parts.iter().map(|(bytes, _)| bytes.clone()).collect();
+    for (held, (_, missing)) in holds_each(&exe, &bytes).into_iter().zip(&parts) {
+        assert!(held, "{missing}");
     }
 }
 
