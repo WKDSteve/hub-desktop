@@ -1,7 +1,8 @@
 //! `HUB_DESKTOP_RELEASES_ORIGIN` (the fake of GitHub's releases of the demo machine, `ui/e2e/demo.ts`) moves the
 //! update badge of a debug build to the fake, and a release build ignores it: the program itself, started with the
 //! variable, names the origin to the page (`releases` of `GET /api/hub/updates`) and allows it in the `connect-src`
-//! of its page. Only `cargo test --release` proves the release half (a step of the CI, beside `window_program`).
+//! of its page. Only a release profile proves the release half: `cargo test --profile release-test`, a step of the
+//! CI beside `window_program`.
 
 use std::path::Path;
 use std::process::{Child, Command, Stdio};

@@ -31,3 +31,14 @@ all = { level = "deny", priority = -1 }
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# The release tests of the CI (`cargo test --profile release-test`, tests/window_program.rs and
+# tests/releases_origin.rs): what they prove hangs on `debug_assertions` being off, not on LTO, and a fat
+# LTO build of the binary took four times as long after a change in the library (docs/BUILD-ZEITEN.md).
+# The program that is shipped is built by rolling.yml and release.yml with `release`, as before.
+[profile.release-test]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false

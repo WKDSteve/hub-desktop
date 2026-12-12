@@ -41,8 +41,10 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
 - Integrationstests sind **ein** Programm: eine neue Testdatei kommt nach `crates/hub-desktop/tests/it/` und als
   `mod <name>;` in `tests/it/main.rs` (geteilte Helfer: `use crate::common;`), nie als eigene Datei direkt in `tests/`
   (jede wäre ein eigenes Binary, das die ganze Lib neu linkt: `docs/BUILD-ZEITEN.md`). Einzeln: `cargo test --test it
-  <modul>::`. Eigene Programme bleiben nur `window_program.rs` und `releases_origin.rs` (die CI lässt sie auch als
-  Release-Build laufen).
+  <modul>::`. Eigene Programme bleiben nur `window_program.rs` und `releases_origin.rs` (laufen auch im Profil
+  `release-test`).
+- Release-Tests mit `--profile release-test` (`release` ohne LTO, `Cargo.toml`), nie mit `--release`: fat LTO kostet
+  nach einer Änderung das Vierfache und beweist für die Tests nichts (sie hängen an `debug_assertions`).
 
 ## Nie aus einer Claude-Sitzung
 
@@ -78,8 +80,8 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `server.rs` (Dummy-Runtime, Routen, `DATA_ROUTES` für die Matrix), `app.rs` (`serve`, `open`, Doppelklick),
   `background.rs` (`stop`/`install`/`uninstall` aus dem Kit), `ui.rs` + `build.rs` (die gebaute Oberfläche im Binary).
 - Der Release-Build ist ein Fenster-Programm (`windows_subsystem = "windows"`, `appkit_core::console::attach_parent`
-  als Erstes in `main`, Fehler über `console::report`; Test `tests/window_program.rs`, nur mit `cargo test --release`
-  aussagekräftig, so in der CI). Ohne Argument (Link, Doppelklick) startet er den Hub im Hintergrund (`hub.log`) und
+  als Erstes in `main`, Fehler über `console::report`; Test `tests/window_program.rs`, nur mit `cargo test --profile
+  release-test` aussagekräftig, so in der CI). Ohne Argument (Link, Doppelklick) startet er den Hub im Hintergrund (`hub.log`) und
   öffnet den Browser gepairt, wie `start --open`; ein Debug-Build (eigene Konsole) läuft im Vordergrund. Ein laufender
   Hub wird nicht ein zweites Mal gestartet. PowerShell wartet in Skripten auf das Fenster-Programm, am Prompt nicht.
 - `config.json` schreibt der Hub nur über `config::update_file` (Laden, Ändern, Schreiben unter der Sperre

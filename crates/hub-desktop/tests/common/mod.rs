@@ -25,9 +25,10 @@ pub fn fake_app_exe() -> PathBuf {
         let mut build = std::process::Command::new(cargo);
         build.args(["build", "--locked", "--quiet", "-p", "fake-app"]);
         build.current_dir(env!("CARGO_MANIFEST_DIR"));
-        // The same folder and profile as the tests that run: `debug` or `release` by the folder's name.
-        if profile_dir.file_name().is_some_and(|n| n == "release") {
-            build.arg("--release");
+        // The same folder and profile as the tests that run, by the folder's name (`debug` is the
+        // folder of the profile `dev`, the default).
+        if let Some(name) = profile_dir.file_name().filter(|n| *n != "debug") {
+            build.arg("--profile").arg(name);
         }
         let status = build.status().expect("cargo runs");
         assert!(status.success(), "cargo build -p fake-app failed");
@@ -36,7 +37,11 @@ pub fn fake_app_exe() -> PathBuf {
     file
 }
 
-/// The profile folder (`target/debug` or `target/release`) a test program runs from, where `cargo build -p
+/// The profiles whose folders a test program can run from: `debug` (profile `dev`), `release`, and
+/// `release-test` (Cargo.toml: the release build without LTO the CI runs the release tests with).
+const PROFILE_DIRS: [&str; 3] = ["debug", "release", "release-test"];
+
+/// The profile folder (`target/debug`, `target/release`, ...) a test program runs from, where `cargo build -p
 /// fake-app` puts the fake program. Cargo has put test programs in `target/debug/deps/<test>.exe` and, newer,
 /// in `target/debug/build/<package>/<hash>/<test>.exe` (cargo 1.100 on the hosted runner, run 46313356108):
 /// the nearest folder named after a profile is the answer in both, never a fixed number of levels.
@@ -45,9 +50,9 @@ pub fn profile_dir_of(exe: &Path) -> PathBuf {
         .skip(1)
         .find(|dir| {
             dir.file_name()
-                .is_some_and(|n| n == "debug" || n == "release")
+                .is_some_and(|n| PROFILE_DIRS.iter().any(|p| n == *p))
         })
-        .unwrap_or_else(|| panic!("{} is in no debug or release folder", exe.display()))
+        .unwrap_or_else(|| panic!("{} is in no folder of a profile", exe.display()))
         .to_path_buf()
 }
 

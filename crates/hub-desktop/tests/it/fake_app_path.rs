@@ -18,6 +18,12 @@ fn the_profile_folder_is_found_in_the_old_and_the_new_layout_of_cargo() {
         common::profile_dir_of(release),
         Path::new("C:/w/target/release")
     );
+    // The profile `release-test` of Cargo.toml (the release tests of the CI)
+    let release_test = Path::new("C:/w/target/release-test/deps/window_program-0a1b.exe");
+    assert_eq!(
+        common::profile_dir_of(release_test),
+        Path::new("C:/w/target/release-test")
+    );
 }
 
 #[test]
