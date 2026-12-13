@@ -12,7 +12,7 @@ The ways:
   the hub by the system (a job object on Windows, a process group elsewhere): it ends with the
   hub, also when the hub crashes or is killed, together with everything it started. Its start
   is in `hub.log`.
-- **launch**: `appkit_core::launch::spawn_env` (`launch.rs`, `spawn_app`). The program of an app
+- **launch**: `appkit_hub::launch::spawn_env` (`launch.rs`, `spawn_app`). The program of an app
   is not the hub's: it gets its own window where it has one and outlives the hub on purpose;
   no handle of the hub is inherited. Its environment is the one Explorer would give it now
   (`userenv.rs`): the hub reads the variables of the machine and of the user from the registry
