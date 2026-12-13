@@ -98,6 +98,8 @@ inside a script, and when the output is captured). `hub-desktop serve` from a te
 closed; `start` puts the hub in the background with its log in the config folder (`hub.log`). A debug build
 (`cargo run`) stays a console program and runs the hub in its own window.
 
+Debug and test builds carry line tables only (`[profile.dev] debug = "line-tables-only"`): backtraces keep file and line, but a debugger shows no local variables. For that, build once with `CARGO_PROFILE_DEV_DEBUG=full`.
+
 ## The icon in the notification area and the login
 
 On Windows the hub in the background (`start`, the link, a double click) is `hub-desktop tray`: the hub with an
