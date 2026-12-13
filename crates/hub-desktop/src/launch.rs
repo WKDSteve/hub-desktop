@@ -432,7 +432,7 @@ impl Launcher {
                 self.hold(flight, self.cfg.settle);
                 Ok(Outcome::Started)
             }
-            Native::LoopbackServer { login, .. } => {
+            Native::LoopbackServer { login, quiet, .. } => {
                 let port = state
                     .port
                     .ok_or_else(|| LaunchError::Failed("no port".to_owned()))?;
@@ -444,7 +444,22 @@ impl Launcher {
                     }
                     Some(Run::PortBusy) => Err(LaunchError::PortBusy),
                     _ => {
-                        run(&[], Window::NewConsole)?;
+                        // Its quiet sibling opens no console window and no page (the hub opens it below); an
+                        // install without it keeps the console of the program found.
+                        match quiet.map(|name| cwd.join(name)).filter(|p| p.is_file()) {
+                            Some(tray) => self
+                                .spawn_app(
+                                    &tray,
+                                    &["--background"],
+                                    &LaunchOpts {
+                                        cwd: &cwd,
+                                        window: Window::Default,
+                                    },
+                                    &[],
+                                )
+                                .map(drop)?,
+                            None => run(&[], Window::NewConsole).map(drop)?,
+                        }
                         self.open_when_serving(entry, port, *login, flight);
                         Ok(Outcome::Started)
                     }

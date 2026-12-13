@@ -1,5 +1,5 @@
-//! A program that stands in for an app the hub starts. It appends one line of JSON (its argument list, its
-//! working folder, its process id) to `fake-app.log` in the folder of its own file, and ends. The log is next
+//! A program that stands in for an app the hub starts. It appends one line of JSON (its file name, its argument
+//! list, its working folder, its process id) to `fake-app.log` in the folder of its own file, and ends. The log is next
 //! to the program, so that every test, which has a program of its own in a folder of its own, reads only its
 //! own starts. It also names the variables of its environment that end in `_STAY` (what hub-desktop sets for a hub it
 //! starts with itself).
@@ -14,7 +14,7 @@
 //! logged.
 //!
 //! On Windows it is a GUI-subsystem program: started with a console of its own (`Window::NewConsole`, what the hub
-//! does for a server like ai-desktop) it still gets none, so the tests open no console window. On a self-hosted
+//! does for a server like an ai-desktop without its tray program) it still gets none, so the tests open no console window. On a self-hosted
 //! runner such a window took the focus on every run. Its stdout and stderr still reach a pipe the caller hands it.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -25,6 +25,8 @@ fn main() {
     let log = exe.with_file_name("fake-app.log");
     let args: Vec<String> = std::env::args().skip(1).collect();
     let line = serde_json::json!({
+        // Its own file name: two copies in one folder (ai-desktop and its tray program) share the log.
+        "exe": exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
         "argv": args,
         "cwd": std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default(),
         "pid": std::process::id(),

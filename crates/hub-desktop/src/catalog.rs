@@ -55,9 +55,14 @@ pub enum Native {
     },
     /// A program with a window of its own and no hub: started with no argument.
     GuiExe { candidates: &'static [&'static str] },
-    /// A program that serves a page on a loopback port: started in a console of its own, then the browser.
+    /// A program that serves a page on a loopback port: started without a window by its quiet sibling when
+    /// the folder of the program has one, else in a console of its own; then the browser.
     LoopbackServer {
         candidates: &'static [&'static str],
+        /// The file name of a program next to the one found that runs the same server without a console
+        /// window (`<quiet> --background`: a tray icon, no page of its own, the hub opens it). None, or a
+        /// folder without it (an older install): the program found in a console of its own.
+        quiet: Option<&'static str>,
         port_var: &'static str,
         default_port: u16,
         /// How its page is signed in; none: the page is opened as it is.
@@ -295,6 +300,8 @@ pub const CATALOG: &[Entry] = &[
                 r"{LOCALAPPDATA}\Programs\ai-desktop\app\ai-desktop.exe",
                 r"{LOCALAPPDATA}\ai-desktop\app\ai-desktop.exe",
             ],
+            // ai-desktop b639455: the same server in the GUI subsystem, with a tray icon.
+            quiet: Some("ai-desktop-tray.exe"),
             port_var: "AI_DESKTOP_PORT",
             default_port: AI_PORT,
             login: Some(TicketLogin {

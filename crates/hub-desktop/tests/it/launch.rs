@@ -463,6 +463,7 @@ async fn a_foreign_program_on_the_port_of_ai_is_a_port_busy_and_nothing_starts()
     assert!(opened(&browser).is_empty());
 }
 
+/// An older install without `ai-desktop-tray.exe`: the program found, in a console of its own (no argument).
 #[tokio::test]
 async fn ai_that_is_stopped_is_started_and_its_page_is_opened_once_it_answers() {
     let machine = Machine::new("hub-launch-ai-start");
@@ -481,6 +482,43 @@ async fn ai_that_is_stopped_is_started_and_its_page_is_opened_once_it_answers() 
         "nothing to open before it answers"
     );
     // It comes up.
+    fake_server_at(
+        port,
+        200,
+        r#"{"status":"ok","model_router_ready":false,"backends":[]}"#.to_owned(),
+    )
+    .await;
+    let end = Instant::now() + Duration::from_secs(5);
+    while opened(&browser).is_empty() && Instant::now() < end {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(opened(&browser), [format!("http://127.0.0.1:{port}/")]);
+}
+
+/// ai-desktop with its tray program (ai-desktop b639455): the tile starts `ai-desktop-tray.exe --background`
+/// next to the program found, never `ai-desktop.exe` in a console of its own, and opens the page itself.
+#[tokio::test]
+async fn ai_with_its_tray_program_is_started_without_a_console_and_its_page_is_opened() {
+    let machine = Machine::new("hub-launch-ai-tray");
+    let program = machine.program("Local/Programs/ai-desktop/app/ai-desktop.exe");
+    let tray = machine.program("Local/Programs/ai-desktop/app/ai-desktop-tray.exe");
+    let port = free_port();
+    let env = machine.env(&[("AI_DESKTOP_PORT", port.to_string())]);
+    let (launcher, browser) = launcher(&machine, env, None, None);
+    assert_eq!(
+        launcher.launch("ai", Request::Default).await,
+        Ok(Outcome::Started)
+    );
+    wait_for_starts(&tray, 1);
+    // Both copies log to the one `fake-app.log` of their folder; `exe` tells them apart.
+    let starts = starts_of(&tray);
+    assert_eq!(starts.len(), 1, "{starts:?}");
+    assert_eq!(
+        starts[0]["exe"], "ai-desktop-tray.exe",
+        "never the console program"
+    );
+    assert_eq!(argv(&starts[0]), ["--background"]);
+    assert_eq!(program.parent(), tray.parent());
     fake_server_at(
         port,
         200,
@@ -592,7 +630,7 @@ async fn what_is_not_installed_or_has_no_program_or_is_unknown_is_refused() {
     }
 }
 
-/// Nothing of a request reaches a command line: whatever is asked, a program gets one of the three argument
+/// Nothing of a request reaches a command line: whatever is asked, a program gets one of the four argument
 /// lists that are written in the code.
 #[tokio::test]
 async fn a_program_only_ever_gets_one_of_the_argument_lists_of_the_code() {
@@ -600,6 +638,7 @@ async fn a_program_only_ever_gets_one_of_the_argument_lists_of_the_code() {
     let tasks = machine.tasks_program();
     let docmap = machine.program("Local/docmap-desktop/docmap-desktop.exe");
     let ai = machine.program("Local/Programs/ai-desktop/app/ai-desktop.exe");
+    let ai_tray = machine.program("Local/Programs/ai-desktop/app/ai-desktop-tray.exe");
     let env = {
         let vault = machine.path("vault");
         std::fs::create_dir_all(&vault).unwrap();
@@ -620,7 +659,7 @@ async fn a_program_only_ever_gets_one_of_the_argument_lists_of_the_code() {
         }
     }
     let mut seen = std::collections::BTreeSet::new();
-    for program in [&tasks, &docmap, &ai] {
+    for program in [&tasks, &docmap, &ai, &ai_tray] {
         for start in starts_of(program) {
             seen.insert(argv(&start));
         }
@@ -629,6 +668,7 @@ async fn a_program_only_ever_gets_one_of_the_argument_lists_of_the_code() {
         vec![],
         vec!["start".to_owned(), "--open".to_owned()],
         vec!["start".to_owned()],
+        vec!["--background".to_owned()],
     ]
     .into_iter()
     .collect();
@@ -766,8 +806,8 @@ async fn an_app_the_overlay_hides_cannot_be_started_or_stopped() {
     assert!(starts_of(&program).is_empty());
 }
 
-/// The fake program is a GUI-subsystem program on Windows: a start with a console of its own (ai-desktop, a server
-/// in a console) opens no console window during the tests. On a self-hosted runner such a window took the focus.
+/// The fake program is a GUI-subsystem program on Windows: a start with a console of its own (an ai-desktop
+/// without its tray program, a server in a console) opens no console window during the tests. On a self-hosted runner such a window took the focus.
 #[cfg(windows)]
 #[test]
 fn the_fake_program_opens_no_console_window() {
