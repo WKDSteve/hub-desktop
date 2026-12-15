@@ -5,7 +5,8 @@
 -- on the machine names an older build than the fake of GitHub's releases (ui/e2e/demo.ts), and its web page can be
 -- updated even on the workstation's role. The update itself is never started. "Update" is left out of the Tab order
 -- (the entry Update of the tile's menu is the keyboard's way); its focus shot shows the ring the kit gives a control
--- that gets the focus all the same.
+-- that gets the focus all the same. The tile of testing (not installed on that machine) is shot at rest and under the
+-- pointer: there its fill is --line, the colour of the edge of its chip Download, which then keeps an edge in --muted.
 --   testing sheets step button-looks --headed
 return {
   id = "hub-desktop.button-looks",
@@ -45,6 +46,12 @@ return {
     { expect = "document.querySelector('[data-tile=\"tasks\"]').matches(':focus-visible')", note = "the focus ring shows" },
     { shot = "tile-focus-light" },
     { blur = true, note = "the focus off again" },
+    { hover = "main h2" },
+    { expect = "!document.querySelector('[data-tile=\"testing\"]').matches(':hover')", note = "a tile of an app that is not installed (testing): at rest" },
+    { shot = "missing-tile-rest-light" },
+    { hover = '[data-tile="testing"]' },
+    { expect = "document.querySelector('[data-tile=\"testing\"]').matches(':hover')", note = "under the pointer its fill is --line, the chip Download keeps an edge in --muted" },
+    { shot = "missing-tile-hover-light" },
     { scheme = "dark" },
     { expect = "matchMedia('(prefers-color-scheme: dark)').matches", note = "the page sees the dark scheme" },
     { hover = "main h2" },
@@ -69,6 +76,12 @@ return {
     { expect = "document.querySelector('[data-tile=\"tasks\"]').matches(':focus-visible')", note = "the focus ring shows" },
     { shot = "tile-focus-dark" },
     { blur = true, note = "the focus off again" },
+    { hover = "main h2" },
+    { expect = "!document.querySelector('[data-tile=\"testing\"]').matches(':hover')", note = "a tile of an app that is not installed (testing): at rest" },
+    { shot = "missing-tile-rest-dark" },
+    { hover = '[data-tile="testing"]' },
+    { expect = "document.querySelector('[data-tile=\"testing\"]').matches(':hover')", note = "under the pointer its fill is --line, the chip Download keeps an edge in --muted" },
+    { shot = "missing-tile-hover-dark" },
 
     { click = 'role=button[name="Check for updates"]', note = "asks the fake of the demo machine, not GitHub" },
     { wait = "document.querySelector('[data-tile=\"tasks\"] ~ .do-update') !== null", timeout = 15000, note = "the tile of Tasks offers its update" },
@@ -105,5 +118,7 @@ return {
       .. " light and dark",
     "With the focus a ring around each is plainly visible, light and dark",
     "Their texts stay readable in every state",
+    "On the tile of an app that is not installed (testing) the chip Download keeps a visible edge under the pointer,"
+      .. " light and dark",
   },
 }
