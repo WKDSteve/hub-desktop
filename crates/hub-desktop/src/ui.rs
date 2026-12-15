@@ -8,7 +8,15 @@ use std::collections::HashMap;
 
 use axum::body::Bytes;
 
+// rustdoc reads the crate once more for its doctests, after cargo has let go of the target folder. A target folder
+// that several trees share (worktrees, the snapshots of `testing ci commit`) has one `OUT_DIR` for this crate, so by
+// then a build in another tree may have written its table there, with `include_bytes!` of that tree's absolute paths:
+// the doctests then fail once that tree is gone. They need no interface, so they get an empty table and never read
+// the file. The binaries and the tests are built under cargo's lock and read the table of their own build.
+#[cfg(not(doctest))]
 include!(concat!(env!("OUT_DIR"), "/ui_embedded.rs"));
+#[cfg(doctest)]
+pub static EMBEDDED: &[(&str, &str, &[u8])] = &[];
 
 /// What a test of the page says when the binary was built without `ui/dist` (it then carries the placeholder page of
 /// the kit), and the step that builds it.

@@ -11,7 +11,9 @@ cases and reads from cargo's JSON messages whether the crate was compiled or fre
 1. a second build without a change is fresh;
 2. per folder: a changed `index.html` is compiled, and so is putting it back;
 3. per folder: without it the crate is compiled, and a second build is fresh;
-4. per folder: moved back into place, with the old times of its files, it is compiled, and a second build is fresh.
+4. per folder: moved back into place, with the old times of its files, it is compiled, and a second build is fresh;
+5. the doctests pass while the table in `OUT_DIR` names files that are not there, with the times it had: what a build
+   of another tree that shares the target folder leaves there once that tree is gone (`src/ui.rs`).
 
 It changes the folders of the repository while it runs and puts them back as they were (also on an error). A folder
 that was not built is left out and said so. The exit code is 1 when a case went the wrong way, 2 when cargo failed.
@@ -52,6 +54,67 @@ def hub_fresh(messages: str) -> bool | None:
             continue
         fresh = bool(msg.get("fresh"))
     return fresh
+
+
+def out_dir(messages: str) -> str | None:
+    """The `OUT_DIR` of the build script of the crate, from cargo's JSON messages; None when it is not in them."""
+    found = None
+    for line in messages.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        package = str(msg.get("package_id", ""))
+        # `path+file:///…/crates/hub-desktop#0.1.0`, or `…#hub-desktop@0.1.0` when the folder is named otherwise
+        if msg.get("reason") == "build-script-executed" and (f"/{CRATE}#" in package or f"#{CRATE}@" in package):
+            found = msg.get("out_dir")
+    return found
+
+
+def cargo(root: str, args: list[str], release: bool) -> subprocess.CompletedProcess:
+    cmd = ["cargo", *args, "--locked", "-p", CRATE]
+    if release:
+        cmd.append("--release")
+    return subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def doctests_with_a_foreign_table(root: str, release: bool) -> bool:
+    """Case 5: True when the doctests pass with a table of files that are not there in `OUT_DIR`."""
+    # the doctests once with the table of this tree: what they compile is then up to date, as in a run whose cargo
+    # built it all before another tree's build wrote its table
+    run = cargo(root, ["test", "--doc", "--message-format=json"], release)
+    if run.returncode != 0:
+        sys.stderr.write(run.stderr[-4000:])
+        raise CargoFailed("error: cargo test --doc failed with the table of this tree")
+    out = out_dir(run.stdout)
+    if out is None:
+        raise CargoFailed(f"error: cargo did not report the build script of {CRATE}")
+    table = os.path.join(out, "ui_embedded.rs")
+    with open(table, "rb") as f:
+        original = f.read()
+    times = os.stat(table)
+    gone = os.path.join(root, "target", "check-hub-rebuild-gone", "index.html").replace("\\", "/")
+    try:
+        with open(table, "w", encoding="utf-8", newline="\n") as f:
+            f.write(
+                "// written by tools/check-hub-rebuild.py: the table of a tree that is gone\n"
+                "pub static EMBEDDED: &[(&str, &str, &[u8])] = &[\n"
+                f"    (\"index.html\", \"text/html; charset=utf-8\", include_bytes!({json.dumps(gone)})),\n"
+                "];\n"
+            )
+        # the times of before: cargo takes the crate for fresh, as after the other tree's build
+        os.utime(table, ns=(times.st_atime_ns, times.st_mtime_ns))
+        doc = cargo(root, ["test", "--doc"], release)
+        if doc.returncode != 0:
+            sys.stderr.write(doc.stderr[-4000:])
+        return doc.returncode == 0
+    finally:
+        with open(table, "wb") as f:
+            f.write(original)
+        os.utime(table, ns=(times.st_atime_ns, times.st_mtime_ns))
 
 
 def build(root: str, release: bool) -> bool:
@@ -133,6 +196,10 @@ def main() -> int:
                     os.replace(aside, path)
             if os.path.isdir(aside_root) and not os.listdir(aside_root):
                 os.rmdir(aside_root)
+
+    passed = doctests_with_a_foreign_table(root, args.release)
+    print(f"{'ok  ' if passed else 'FAIL'} doctests with the table of a tree that is gone: {'passed' if passed else 'failed'}")
+    results.append(("doctests with the table of a tree that is gone", passed))
 
     failed = [name for name, ok in results if not ok]
     if failed:
