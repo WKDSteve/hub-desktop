@@ -202,6 +202,28 @@ pub async fn hanging_server() -> u16 {
     port
 }
 
+/// Like [`hanging_server`], but it reads what each connection sends first and counts those requests: a test
+/// on tokio's paused clock waits for the count before it lets the clock move (see
+/// `detect::hanging_ports_cost_one_budget_together_not_one_each`).
+pub async fn hanging_server_that_reads() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&asked);
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf).await;
+            counter.fetch_add(1, Ordering::SeqCst);
+            held.push(stream);
+        }
+    });
+    (port, asked)
+}
+
 pub fn write_hub_json(dir: &Path, port: u16, instance: &str) {
     std::fs::create_dir_all(dir).unwrap();
     registry::write_record(

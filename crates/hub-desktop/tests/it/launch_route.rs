@@ -335,23 +335,31 @@ async fn the_mode_of_a_tile_is_kept_in_the_settings_and_the_rest_of_the_file_sta
 
 /// Saving a mode waits for the lock of `config.json`, which an app may hold for a while: the wait runs off the
 /// threads that answer requests, so the hub answers others meanwhile. One thread, so a wait on it would hold all.
+///
+/// The app holds the lock until the test lets it go, after `hello` came back: `hello` must be answered while the
+/// lock is still held. No wall clock decides it; the holder lets go by itself only after a guard of 8 s (below the
+/// 10 s a writer waits), so a hub that does wait on its thread ends the test red instead of hanging it.
 #[tokio::test(flavor = "current_thread")]
 async fn saving_a_mode_while_an_app_holds_the_settings_lock_does_not_hold_up_other_requests() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     let hub = Arc::new(Hub::new("hub-route-mode-lock", &[]).await);
     let dir = hub.machine.path("cfg-hub");
     let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let let_go_by_itself = Arc::new(AtomicBool::new(false));
+    let guard_fired = Arc::clone(&let_go_by_itself);
     let holder = std::thread::spawn(move || {
         appkit_hub::config::locked(&dir, || {
             held_tx.send(()).unwrap();
-            std::thread::sleep(Duration::from_millis(1500));
+            if release_rx.recv_timeout(Duration::from_secs(8)).is_err() {
+                guard_fired.store(true, Ordering::SeqCst);
+            }
             Ok(())
         })
         .unwrap();
     });
     held_rx.recv().unwrap();
-    // From here the lock is held for 1.5 s; a save that waited for it on the one thread would hold up the
-    // whole runtime, the sleep below included, so the time counts from now.
-    let t0 = std::time::Instant::now();
 
     let saving = {
         let hub = Arc::clone(&hub);
@@ -360,7 +368,8 @@ async fn saving_a_mode_while_an_app_holds_the_settings_lock_does_not_hold_up_oth
                 .await
         })
     };
-    // Let the save reach the lock first.
+    // Let the save reach the lock first: give the one thread to the save's request until it waits (off the
+    // thread, or, with the fault this test is for, on it).
     tokio::time::sleep(Duration::from_millis(200)).await;
     let host = format!("127.0.0.1:{}", hub.server.addr().port());
     let hello = send(
@@ -368,11 +377,12 @@ async fn saving_a_mode_while_an_app_holds_the_settings_lock_does_not_hold_up_oth
         request("GET", "/api/hub/hello", &[("Host", host.as_str())], b""),
     )
     .await;
-    let took = t0.elapsed();
+    let still_held = !let_go_by_itself.load(Ordering::SeqCst);
+    let _ = release_tx.send(());
     assert_eq!(hello.status, 200, "{hello:?}");
     assert!(
-        took < Duration::from_millis(1000),
-        "hello waited for the lock: {took:?}"
+        still_held,
+        "hello was answered only after the app let go of the lock"
     );
     let saved = saving.await.unwrap();
     assert_eq!(saved.status, 200, "{saved:?}");

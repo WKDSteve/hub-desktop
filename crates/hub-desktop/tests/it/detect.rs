@@ -3,7 +3,7 @@
 //! a name, and fake servers on loopback ports. The real machine is never looked at.
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use hub_desktop::catalog::{self, AI_PORT};
 use hub_desktop::config::Env;
@@ -311,20 +311,51 @@ async fn ai_runs_when_health_has_its_keys_and_blocks_a_port_that_answers_otherwi
 
 /// Acceptance 1: the page is there in about a second although a port takes the connection and says
 /// nothing. The ports are asked at the same time, so two of them that hang cost one budget.
-#[tokio::test]
+///
+/// The clock is tokio's paused one, as in the probe's own test (`probe.rs`): no load on the machine can stretch
+/// it. A paused runtime moves its clock to the next timer as soon as it has nothing to run, also while a
+/// connection is still on its way or `reg.exe` runs on the blocking pool; so a busy task keeps it running
+/// (`yield_now` drives the sockets without moving the clock) until both servers have read their request. From
+/// then on both probes only wait for an answer, and the clock can only move to the ends of their budgets: one
+/// budget when they were asked together, two when one waited for the other.
+#[tokio::test(start_paused = true)]
 async fn hanging_ports_cost_one_budget_together_not_one_each() {
+    use std::sync::atomic::Ordering;
+    use tokio::time::Instant;
+
     let machine = Machine::new("hub-detect-hang");
     machine.tasks_program();
     machine.touch("Local/Programs/ai-desktop/app/ai-desktop.exe");
-    let hung_hub = hanging_server().await;
+    let (hung_hub, hub_asked) = hanging_server_that_reads().await;
     write_hub_json(&machine.path("cfg-tasks"), hung_hub, "abc123");
-    let hung_ai = hanging_server().await;
+    let (hung_ai, ai_asked) = hanging_server_that_reads().await;
     let env = machine.env(&[("AI_DESKTOP_PORT", hung_ai.to_string())]);
 
+    let (hub_seen, ai_seen) = (hub_asked.clone(), ai_asked.clone());
+    let busy = tokio::spawn(async move {
+        // A wall-clock guard only, so a probe that never comes ends the test instead of hanging it.
+        let guard = std::time::Instant::now();
+        while (hub_seen.load(Ordering::SeqCst) == 0 || ai_seen.load(Ordering::SeqCst) == 0)
+            && guard.elapsed() < Duration::from_secs(30)
+        {
+            tokio::task::yield_now().await;
+        }
+    });
     let start = Instant::now();
     let all = look(env, None).await;
     let took = start.elapsed();
-    assert!(took < Duration::from_millis(900), "{took:?}");
+    busy.await.unwrap();
+    assert!(
+        hub_asked.load(Ordering::SeqCst) > 0 && ai_asked.load(Ordering::SeqCst) > 0,
+        "a server never read its request (hub {}, ai {})",
+        hub_asked.load(Ordering::SeqCst),
+        ai_asked.load(Ordering::SeqCst)
+    );
+    let budget = hub_desktop::probe::BUDGET;
+    assert!(
+        took >= budget && took < 2 * budget,
+        "two hanging ports took {took:?}, budget {budget:?}"
+    );
     assert_eq!(app(&all, "tasks").run, Some(Run::Stopped));
     assert_eq!(app(&all, "ai").run, Some(Run::PortBusy));
 }
