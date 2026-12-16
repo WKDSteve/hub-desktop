@@ -33,8 +33,8 @@ return {
     {
       expect = "(() => { const r = [...document.querySelectorAll('section')]"
         .. ".find((s) => s.querySelector('h2')?.textContent.trim() === 'Install or download');"
-        .. " return r?.querySelectorAll('li').length === 8 })()",
-      note = "all eight apps of the catalog are under Install or download",
+        .. " return r?.querySelectorAll('li').length === 9 })()",
+      note = "all nine apps of the catalog are under Install or download",
     },
     {
       expect = "[...document.querySelectorAll('a[data-tile]')].every((a) =>"

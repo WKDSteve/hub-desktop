@@ -18,7 +18,7 @@ test('the hub shows what is on the machine as tiles and the rest, quieter, below
   // Every tile and the bar show their icon, really drawn: the policy of the page lets them through.
   const drawn = (selector: string) =>
     page.locator(selector).evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth > 0));
-  await expect.poll(() => drawn('[data-tile] img')).toEqual(Array(8).fill(true));
+  await expect.poll(() => drawn('[data-tile] img')).toEqual(Array(9).fill(true));
   await expect.poll(() => drawn('.kit-brand img')).toEqual([true]);
   // The hub's own mark has one node per app in "Installed", in the colour of each, in the bar and in the tab: drawn by
   // the page as a blob: URL, which the policy lets through (the bar's image is drawn above). The policy lets no fetch
@@ -47,7 +47,9 @@ test('the hub shows what is on the machine as tiles and the rest, quieter, below
   await expect(other.getByRole('link', { name: /streamtap/ })).toContainText('Download');
   await expect(other.getByRole('link', { name: /Testing/ })).toContainText('Download');
   await expect(other.getByRole('link', { name: /pult/ })).toContainText('Download');
-  await expect(other.getByRole('link')).toHaveCount(3);
+  await expect(other.getByRole('link', { name: /Telemetry/ })).toContainText('Download');
+  await expect(other.getByRole('link', { name: /Telemetry/ })).toHaveAttribute('href', 'https://github.com/WKDSteve/telemetry.desktop/releases/tag/latest');
+  await expect(other.getByRole('link')).toHaveCount(4);
   // Quieter: the surface and the text colour are not those of an installed tile.
   const look = (id: string) =>
     tile(page, id).evaluate((el) => {
@@ -425,7 +427,7 @@ test('an empty machine shows empty areas in words and every app below', async ({
   const hub = await hubOn(empty);
   await hub.open(page);
   await expect(page.getByText('No app is installed on this machine yet.')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Install or download' }).getByRole('listitem')).toHaveCount(8);
+  await expect(page.getByRole('region', { name: 'Install or download' }).getByRole('listitem')).toHaveCount(9);
   await expect(page.locator('.kit-brand img')).toHaveAttribute('src', /hub-desktop-small[^/]*\.svg$/);
 });
 

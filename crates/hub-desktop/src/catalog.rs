@@ -204,6 +204,15 @@ pub const TESTING: AppIdentity = AppIdentity {
     route_ns: "testing",
 };
 
+pub const TELEMETRY: AppIdentity = AppIdentity {
+    app: "telemetry-desktop",
+    binary: "telemetry-hub",
+    env_prefix: "TELEMETRY_DESKTOP",
+    title: "Telemetry",
+    default_port: 17620,
+    route_ns: "telemetry",
+};
+
 /// The port of ai-desktop when `AI_DESKTOP_PORT` does not name one.
 pub const AI_PORT: u16 = 8080;
 
@@ -344,6 +353,33 @@ pub const CATALOG: &[Entry] = &[
             hint: Hint::Release,
             page: Some("https://github.com/WKDSteve/testing-desktop/releases/tag/latest"),
             file: Some("testing-hub-windows-x86_64.exe"),
+            setup: Some(Setup::Program),
+        },
+    },
+    Entry {
+        id: "telemetry",
+        name: "Telemetry",
+        summary: "The runtime telemetry of runtime-analysis.nvim",
+        repo: Repo {
+            owner: OWNER,
+            name: "telemetry.desktop",
+            visibility: Visibility::Public,
+        },
+        status: Status::Available,
+        // It reads the archive folder its own settings name (`telemetry-desktop archive <folder>`), no vault: without
+        // one its page says how to name it, so it never asks for a setup here.
+        native: Some(Native::AppKitHub {
+            identity: &TELEMETRY,
+            vault_vars: &[],
+        }),
+        // The page of the web variant is only the file `telemetry.html` of the pre-release (Stefan, 2026-12-16: only
+        // latest), no clone the web hub could link to.
+        web: None,
+        default_mode: Mode::Native,
+        install: Install {
+            hint: Hint::Release,
+            page: Some("https://github.com/WKDSteve/telemetry.desktop/releases/tag/latest"),
+            file: Some("telemetry-hub-windows-x86_64.exe"),
             setup: Some(Setup::Program),
         },
     },

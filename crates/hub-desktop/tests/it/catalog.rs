@@ -3,7 +3,7 @@
 //! these tests pin the values, and the ports to the list that appkit keeps for all apps.
 
 use appkit_testkit::ports::APP_PORTS;
-use hub_desktop::catalog::{self, Native, AI_PORT, RULES, TASKS, TESTING};
+use hub_desktop::catalog::{self, Native, AI_PORT, RULES, TASKS, TELEMETRY, TESTING};
 
 #[test]
 fn the_names_of_the_appkit_apps_are_the_ones_they_give_themselves() {
@@ -20,6 +20,15 @@ fn the_names_of_the_appkit_apps_are_the_ones_they_give_themselves() {
     assert_eq!(TESTING.binary, "testing-hub");
     assert_eq!(TESTING.var("INSTALL_DIR"), "TESTING_DESKTOP_INSTALL_DIR");
     assert_eq!(TESTING.route("hello"), "/api/testing/hello");
+    assert_eq!(TELEMETRY.app, "telemetry-desktop");
+    assert_eq!(TELEMETRY.binary, "telemetry-hub");
+    assert_eq!(
+        TELEMETRY.var("INSTALL_DIR"),
+        "TELEMETRY_DESKTOP_INSTALL_DIR"
+    );
+    assert_eq!(TELEMETRY.var("CONFIG_DIR"), "TELEMETRY_DESKTOP_CONFIG_DIR");
+    assert_eq!(TELEMETRY.route("hello"), "/api/telemetry/hello");
+    assert_eq!(TELEMETRY.default_port, 17620);
 }
 
 #[test]
@@ -34,6 +43,11 @@ fn every_port_of_the_catalog_is_in_the_list_of_appkit_under_the_same_app() {
     assert!(owned(TESTING.default_port, "testing-desktop"));
     assert!(owned(AI_PORT, "ai-desktop"));
     assert!(owned(hub_desktop::IDENTITY.default_port, "hub-desktop"));
+    // telemetry-desktop came after the list of the pinned appkit: its port is one nobody in it has.
+    assert!(
+        owned(TELEMETRY.default_port, "telemetry-desktop")
+            || APP_PORTS.iter().all(|p| p.port != TELEMETRY.default_port)
+    );
     // Nothing in the catalog may use the ports of the hub itself.
     for entry in catalog::CATALOG {
         let port = match entry.native {
@@ -55,6 +69,7 @@ fn the_vault_variables_are_the_ones_of_the_app() {
     assert_eq!(vault_vars("tasks"), ["TASKS_VAULT"]);
     assert_eq!(vault_vars("rules"), ["RULES_VAULT"]);
     assert_eq!(vault_vars("testing"), ["TESTING_REPOS_ROOT", "REPOS_DIR"]);
+    assert!(vault_vars("telemetry").is_empty());
 }
 
 /// The update runs the file of a release itself: `install` only for a program of the kit, a setup for the others,

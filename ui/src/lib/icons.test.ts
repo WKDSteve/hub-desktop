@@ -14,6 +14,7 @@ describe('iconOf', () => {
     expect(named(iconOf(app('testing')))).toBe('testing-desktop.svg');
     expect(named(iconOf(app('testing', 'web')))).toBe('testing-web.svg');
     expect(named(iconOf(app('streamtap')))).toBe('streamtap.svg');
+    expect(named(iconOf(app('telemetry')))).toBe('telemetry-desktop.svg');
   });
 
   it('shows the web variant for a link of the web hub', () => {

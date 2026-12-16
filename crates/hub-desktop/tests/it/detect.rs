@@ -512,7 +512,18 @@ async fn an_app_the_overlay_hides_is_not_listed_and_the_others_follow_its_order(
     .unwrap();
     let detector = Detector::with_ttl(machine.env(&[]), None, Duration::ZERO).with_overlay(overlay);
     let ids: Vec<&str> = detector.apps().await.iter().map(|a| a.entry.id).collect();
-    assert_eq!(ids, ["testing", "rules", "tasks", "docmap", "pult", "takt"]);
+    assert_eq!(
+        ids,
+        [
+            "testing",
+            "rules",
+            "tasks",
+            "docmap",
+            "telemetry",
+            "pult",
+            "takt"
+        ]
+    );
     assert!(detector.hides("ai") && !detector.hides("tasks"));
     assert!(detector.app("ai").await.is_none());
 }

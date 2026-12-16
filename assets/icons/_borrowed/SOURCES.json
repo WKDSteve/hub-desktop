@@ -48,6 +48,12 @@
       "repo": "WKDSteve/tasks-desktop",
       "sha256": "673547411af71fbabca63fe9e3c2f3a39566187ed77e162c4a5cedf63be32c1c"
     },
+    "telemetry-desktop": {
+      "commit": "d392cb2e6b2774edd3765d9ae8fc1e02cc5a834c",
+      "path": "assets/icons/telemetry-desktop/telemetry-desktop-small.svg",
+      "repo": "WKDSteve/telemetry.desktop",
+      "sha256": "2055a8bb36f30b76104786a82e0ada40298901838fa684475332da6916b5a863"
+    },
     "testing-desktop": {
       "commit": "7b87ecf6db0b2e082d5d4893991d63dd1a0a0340",
       "path": "assets/icons/testing-desktop/testing-desktop-small.svg",

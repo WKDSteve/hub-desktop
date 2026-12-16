@@ -19,7 +19,7 @@ test('the page lists the apps, asks nothing of the network and breaks no rule of
   // The icons are in the file: tiles, bar and tab name data: URLs, and the policy lets them through.
   const drawn = (selector: string) =>
     page.locator(selector).evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth > 0));
-  await expect.poll(() => drawn('[data-tile] img')).toEqual(Array(8).fill(true));
+  await expect.poll(() => drawn('[data-tile] img')).toEqual(Array(9).fill(true));
   await expect.poll(() => drawn('.kit-brand img')).toEqual([true]);
   await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml/);
   // One node per app in "Installed" (here the two pages next to this one), in the colour of each, in tab and bar.

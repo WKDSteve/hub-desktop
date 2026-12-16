@@ -96,6 +96,24 @@
     }
   },
   {
+    "id": "telemetry",
+    "name": "Telemetry",
+    "summary": "The runtime telemetry of runtime-analysis.nvim",
+    "status": "available",
+    "native": true,
+    "web": null,
+    "install": {
+      "hint": "release",
+      "page": "https://github.com/WKDSteve/telemetry.desktop/releases/tag/latest",
+      "file": "telemetry-hub-windows-x86_64.exe"
+    },
+    "repo": {
+      "owner": "WKDSteve",
+      "name": "telemetry.desktop",
+      "private": false
+    }
+  },
+  {
     "id": "streamtap",
     "name": "streamtap",
     "summary": "Taps a stream into a file",

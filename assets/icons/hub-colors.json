@@ -11,6 +11,7 @@
     { "id": "docmap", "color": "#AFA9EC" },
     { "id": "ai", "color": "#85B7EB" },
     { "id": "testing", "color": "#97C459" },
+    { "id": "telemetry", "color": "#7CCDE6" },
     { "id": "streamtap", "color": "#E24B4A" },
     { "id": "pult", "color": "#EF9F27" },
     { "id": "takt", "color": "#ED93B1" }

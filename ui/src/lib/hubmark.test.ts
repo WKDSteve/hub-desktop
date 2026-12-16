@@ -50,6 +50,7 @@ describe('the table of colours', () => {
       docmap: '#AFA9EC',
       ai: '#85B7EB',
       testing: '#97C459',
+      telemetry: '#7CCDE6',
       streamtap: '#E24B4A',
       pult: '#EF9F27',
       takt: '#ED93B1',
