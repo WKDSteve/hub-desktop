@@ -180,6 +180,12 @@ jobs:
         run: python3 ../tools/check-dist-size.py dist --budget 200
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm audit --audit-level high
+      # Every CSS feature of the page (its files and each component's <style>) against the target in .mwgrc: Biome's
+      # useBaseline (ui/biome.jsonc, an exact devDependency). A gate: a feature outside Baseline widely available that
+      # no @supports guards is red.
+      - name: Baseline of the CSS
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint:css
       # Informative only (never red): legacy web-platform patterns against the target in .mwgrc. The scanner is an
       # exact devDependency, so the policy of ui/pnpm-workspace.yaml applies to it; no telemetry.
       - name: Legacy web patterns (informative)

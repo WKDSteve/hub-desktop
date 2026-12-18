@@ -1,0 +1,34 @@
+// Biome checks one thing here: that the CSS of the page (its files and the <style> of every component) uses only
+// features of the browser target, Baseline "widely" available (`.mwgrc` of the repository; lint/baseline.test.mjs
+// keeps both the same). Code inside `@supports` is not checked: that is the feature detection a newer feature needs.
+// Formatting and every other rule stay off.
+//
+//   pnpm lint:css        (from ui/: biome lint, then lint/baseline.test.mjs)
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": false },
+  "files": {
+    "includes": ["src/**/*.css", "src/**/*.svelte"]
+  },
+  // The CSS inside a component's <style>; Biome reads it only with the full support of HTML-like files.
+  "html": {
+    "experimentalFullSupportEnabled": true,
+    "formatter": { "enabled": false }
+  },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "suspicious": {
+        "useBaseline": {
+          "level": "error",
+          "options": {
+            "available": "widely"
+          }
+        }
+      }
+    }
+  }
+}
