@@ -30,6 +30,11 @@ python tools/check-lock-age.py --min-days 7
 python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge selbst
 ```
 
+- Prüftakt mit `testing ci commit` (`.testing.lua`): das Standardprofil `full` enthält **weder e2e noch Blätter**
+  (Lint, Unit, Builds, clippy, Rust-Tests); die gehostete CI fährt beides. Vor einem Push, der `ui/`, den Hub oder
+  Blätter (`TESTS/sheets`) ändert, darum zusätzlich `testing ci commit HEAD --base=@{upstream} --profile=browser`
+  (in einem Worktree ohne Upstream `--base=origin/main`): e2e, Web-e2e und die Testblätter der Engine `browser` mit
+  `--strict` (Schritt `sheets`); ein eigener Blattlauf ist dann nicht nötig. Ein CLEAN von `full` allein reicht nicht.
 - `pnpm build | tail -0` bricht den Build ab (SIGPIPE): `tail -1` nehmen.
 - Temp-Ordner in der CI: jeder Job mit Tests bekommt einen eigenen, anfangs leeren (`JOB_TEMP`); nach `cargo test` prüft
   `tools/check-temp-leftovers.py --strict`, nach den Install-Skripten `--prefix hub-desktop-test-install` (ps1: `-<guid>`,
