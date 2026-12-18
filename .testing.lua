@@ -31,42 +31,6 @@ local stage = table.concat({
   "        print(f'{src} -> {dst}')",
 }, "\n")
 
----The real binary against an empty machine of the run (the app hub): every folder it looks at is in the run's folder,
----so it finds no app, no vault and no settings of the person, and NVIM_MACHINE_ROLE=workstation keeps it from
----installing releases. Both ports are 0, a free one for each run: with fixed ports the hub of the sheet before may
----still answer on them while the next one starts, which then ends ("already running"). The sheets open the link the
----hub prints, which names its port. HUB_DESKTOP_NO_LAUNCH prints the pairing link instead of opening a browser. The
----binary embeds ui/dist, so the build makes the interface first (a build without it embeds a placeholder).
----@return table
-local function hub()
-  return {
-    build = {
-      { "pnpm", "--dir", "ui", "build" },
-      { "cargo", "build", "-p", "hub-desktop", "--locked" },
-    },
-    run = { "target/debug/hub-desktop" .. exe },
-    env = {
-      HUB_DESKTOP_CONFIG_DIR = "${temp}/cfg-hub",
-      HUB_DESKTOP_PORT = "0",
-      HUB_DESKTOP_WEB_PORT = "0",
-      HUB_DESKTOP_NO_LAUNCH = "1",
-      HUB_DESKTOP_BROWSER_LOG = "${temp}/browser.log",
-      TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg-tasks",
-      RULES_DESKTOP_CONFIG_DIR = "${temp}/cfg-rules",
-      TESTING_DESKTOP_CONFIG_DIR = "${temp}/cfg-testing",
-      TASKS_VAULT = "${temp}/vault",
-      LOCALAPPDATA = "${temp}/Local",
-      APPDATA = "${temp}/Roaming",
-      PROGRAMFILES = "${temp}/Program Files",
-      USERPROFILE = "${temp}/Home",
-      HOME = "${temp}/Home",
-      REPOS_DIR = "${temp}/Repos",
-      NVIM_MACHINE_ROLE = "workstation",
-    },
-    ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
-  }
-end
-
 ---A machine of ui/e2e/machine.ts (SHEET_MACHINES) in the run's folder, made and started by ui/e2e/demo.ts: the
 ---machine of the e2e tests, so the sheets and the e2e tests share one fake of every app, of the testing export and of
 ---GitHub's releases. The script makes every folder in ${temp}, picks free ports, keeps the workstation's role (nothing
@@ -143,7 +107,7 @@ return {
     browser = { playwright_dir = "ui", channel = "chrome" },
     apps = {
       -- An empty machine: no app is installed (see `hub` above).
-      ["hub"] = hub(),
+      ["hub"] = demo("empty"),
       -- tasks, rules and docmap installed (tiles).
       ["hub-machine"] = demo("installed"),
       -- The same with a catalog-overlay.json that hides docmap and streamtap and puts rules first (overlay).

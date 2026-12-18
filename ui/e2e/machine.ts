@@ -181,6 +181,14 @@ export const TAG_HUB: Machine = {
   },
 };
 
+/** Nothing installed, no vault, no running app: the hub of a person's first start (app `hub` of the test sheets). */
+const EMPTY: Machine = {
+  tasks: { native: false, web: false, vault: false },
+  rules: false,
+  docmap: false,
+  ai: 'none',
+};
+
 /** tasks, rules and docmap installed as the fake program, which only logs its start; nothing runs. */
 const INSTALLED: Machine = {
   tasks: { native: true, web: false, vault: true },
@@ -192,10 +200,12 @@ const INSTALLED: Machine = {
 /**
  * The machines of the test sheets, by the name e2e/demo.ts takes (`--machine=<name>`, .testing.lua): `demo` (above),
  * `installed` (tiles), the same with an overlay of the catalog that hides docmap and streamtap and puts rules first
- * (`overlay`), and the same with testing-desktop and the testing export of the e2e tests (`export`, testing-monitor).
+ * (`overlay`), the same with testing-desktop and the testing export of the e2e tests (`export`, testing-monitor), and
+ * `empty` (nothing installed, the sheets ci-options, not-installed and sign-out).
  */
 export const SHEET_MACHINES = {
   demo: DEMO,
+  empty: EMPTY,
   installed: INSTALLED,
   overlay: {
     ...INSTALLED,
