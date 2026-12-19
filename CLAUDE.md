@@ -75,6 +75,9 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `cd ui && pnpm install`, `python tools/check-appkit-pin.py`. `python tools/bump-apps.py <tag> --worktree` in appkit macht
   das für den Hub und die anderen Apps (mit `--apps hub-desktop` nur für ihn; senkt nie einen Pin). Danach hier die
   Schritte von "Bauen und prüfen" laufen lassen: das Skript prüft nur Pins und das Alter der Crates.
+- Nach jedem `pnpm add`/`pnpm update` in `ui/`: `python tools/check-appkit-pin.py` lesen. pnpm 10 kann die `resolution:` von
+  `appkit-ui`/`appkit-web` in `pnpm-lock.yaml` ohne `gitHosted: true` und `path:` umschreiben (lokal läuft es weiter, ein
+  frischer `--frozen-lockfile`-Install findet keine Paketdateien); die Prüfung wird dann rot. Zeilen aus dem Basis-Lock zurückholen.
 - Gleichzeitig an appkit und hier arbeiten: `[patch."https://github.com/WKDSteve/appkit"]` in einer **nicht
   eingecheckten** `.cargo/config.toml`; nie einen Pfad in `Cargo.toml` committen. Ein `[patch]` schreibt `Cargo.lock`
   um: danach `git checkout -- Cargo.lock`.

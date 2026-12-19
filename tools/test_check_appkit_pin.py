@@ -41,7 +41,17 @@ def tagged(tag="v0.1.0", sha=SHA, url=URL):
     return f"git+{url}?tag={tag}#{sha}"
 
 
-def ui_lock(specifier=None, version=None, web_specifier=None, web_version=None, web=True):
+def resolution(folder, hosted=True, path=True):
+    """The `resolution:` line pnpm writes for a kit package (a `pnpm add` can drop gitHosted and path)."""
+    parts = ["gitHosted: true"] if hosted else []
+    parts.append("integrity: sha512-abc")
+    if path:
+        parts.append(f"path: {folder}")
+    parts.append(f"tarball: https://codeload.github.com/WKDSteve/appkit/tar.gz/{SHA}")
+    return "    resolution: {" + ", ".join(parts) + "}\n"
+
+
+def ui_lock(specifier=None, version=None, web_specifier=None, web_version=None, web=True, ui_res=None, web_res=None):
     """A pnpm-lock.yaml as pnpm writes it for the kit (the GitHub short form and the tarball of the commit):
     appkit-ui and, unless `web` is false, appkit-web."""
     specifier = specifier or "github:WKDSteve/appkit#v0.1.0&path:ui-kit"
@@ -54,6 +64,17 @@ def ui_lock(specifier=None, version=None, web_specifier=None, web_version=None, 
         f"        specifier: {specifier}\n        version: {version}\n"
         + web_block
         + "    devDependencies:\n      vite:\n        specifier: ^8.3.2\n        version: 8.3.4\n"
+        + "\npackages:\n\n"
+        + f"  appkit-ui@https://codeload.github.com/WKDSteve/appkit/tar.gz/{SHA}#path:ui-kit:\n"
+        + (ui_res or resolution("ui-kit"))
+        + "    version: 0.0.0\n"
+        + (
+            f"\n  appkit-web@https://codeload.github.com/WKDSteve/appkit/tar.gz/{SHA}#path:web-kit:\n"
+            + (web_res or resolution("web-kit"))
+            + "    version: 0.0.0\n"
+            if web
+            else ""
+        )
     )
 
 
@@ -244,6 +265,35 @@ class Main(unittest.TestCase):
                 code, words = self.run_main(lock(tagged(), tagged(), tagged()), RuntimeError("must not be asked"), text)
                 self.assertEqual(code, 1, words)
                 self.assertIn(said, words)
+
+
+class Resolution(unittest.TestCase):
+    """A `pnpm add` once rewrote the `resolution:` of appkit-ui/appkit-web without gitHosted and path: the local
+    install kept working, a fresh --frozen-lockfile install found no package files."""
+
+    def test_a_resolution_with_gitHosted_and_path_passes(self):
+        self.assertEqual(pin.resolution_problems(ui_lock(), "appkit-ui", "ui-kit"), [])
+        self.assertEqual(pin.resolution_problems(ui_lock(), "appkit-web", "web-kit"), [])
+
+    def test_a_dropped_gitHosted_or_path_is_named(self):
+        for label, kwargs, said in (
+            ("gitHosted", {"ui_res": resolution("ui-kit", hosted=False)}, "gitHosted"),
+            ("path", {"ui_res": resolution("ui-kit", path=False)}, "path: ui-kit"),
+        ):
+            with self.subTest(label):
+                problems = pin.resolution_problems(ui_lock(**kwargs), "appkit-ui", "ui-kit")
+                self.assertTrue(any(said in p for p in problems), problems)
+
+    def test_a_package_without_an_entry_is_named(self):
+        problems = pin.resolution_problems(ui_lock(web=False), "appkit-web", "web-kit")
+        self.assertTrue(any("no package entry" in p for p in problems), problems)
+
+    def test_main_fails_on_a_rewritten_resolution(self):
+        for kwargs in ({"ui_res": resolution("ui-kit", hosted=False, path=False)}, {"web_res": resolution("web-kit", path=False)}):
+            with self.subTest(kwargs=list(kwargs)):
+                code, words = Main().run_main(lock(tagged(), tagged(), tagged()), RuntimeError("must not be asked"), ui_lock(**kwargs))
+                self.assertEqual(code, 1, words)
+                self.assertIn("pnpm add rewrote it", words)
 
 
 class RemoteCommit(unittest.TestCase):
