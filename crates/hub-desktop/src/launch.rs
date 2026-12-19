@@ -471,13 +471,13 @@ impl Launcher {
     /// Open the page of a server, signed in when it wants a ticket and one can be had. Without one it opens
     /// as it is and says "not signed in" itself: a missing ticket is no reason to open nothing.
     async fn open_page(&self, login: Option<TicketLogin>, port: u16) -> Result<(), LaunchError> {
-        let mut url = format!("http://127.0.0.1:{port}/");
-        if let Some(login) = login
-            && let Ok(ticket) = ticket(&login, &self.detector.env(), port).await
-        {
-            url.push_str("#ticket=");
-            url.push_str(&ticket);
-        }
+        // Only where other accounts cannot read a command line is the ticket worth asking for: elsewhere it would
+        // be spent for nothing (see `page_url`).
+        let ticket = match login {
+            Some(login) if cfg!(windows) => ticket(&login, &self.detector.env(), port).await.ok(),
+            _ => None,
+        };
+        let url = page_url(port, ticket.as_deref(), cfg!(windows));
         self.cfg
             .browser
             .open(&url, &[port])
@@ -544,6 +544,20 @@ fn login_dir(login: &TicketLogin, env: &Env) -> Option<PathBuf> {
         .map(|base| base.join(login.folder))
 }
 
+/// The address the browser gets for the page of the server on `port`: with the one-time `ticket` in its fragment only
+/// where `windows` says that other accounts cannot read a command line. The browser gets the address as an argument, and
+/// on Linux and macOS other accounts read the command line of a program; the page then says "not signed in" itself.
+fn page_url(port: u16, ticket: Option<&str>, windows: bool) -> String {
+    let mut url = format!("http://127.0.0.1:{port}/");
+    if let Some(ticket) = ticket
+        && windows
+    {
+        url.push_str("#ticket=");
+        url.push_str(ticket);
+    }
+    url
+}
+
 /// A one-time ticket for the page of the server on `port`. The control secret goes only to the process that
 /// says it is the server of `hub.json`: the same app and the same instance (a file left by a server that was
 /// killed, or another program on the port, gets nothing).
@@ -605,6 +619,20 @@ mod tests {
             .filter(|(k, _)| k.eq_ignore_ascii_case(name))
             .map(|(_, v)| v)
             .collect()
+    }
+
+    /// The ticket signs the page in but would sit on the command line of the browser: it goes there on Windows only.
+    #[test]
+    fn the_ticket_is_in_the_address_on_windows_only() {
+        assert_eq!(
+            page_url(7800, Some("ab12"), true),
+            "http://127.0.0.1:7800/#ticket=ab12"
+        );
+        assert_eq!(
+            page_url(7800, Some("ab12"), false),
+            "http://127.0.0.1:7800/"
+        );
+        assert_eq!(page_url(7800, None, true), "http://127.0.0.1:7800/");
     }
 
     /// What a program of an app gets: a `setx` since the hub started, and the hub's own `<APP>_STAY` on top, once.
