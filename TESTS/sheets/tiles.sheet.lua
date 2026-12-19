@@ -21,11 +21,11 @@ return {
       note = "paired: the tiles are there",
     },
     {
-      expect = "(localStorage.setItem('hub-desktop.lang', 'en'), setTimeout(() => location.reload(), 0), true)",
+      expect = "(localStorage.setItem('hub-desktop.lang', 'en'), window.__beforeReload = true, setTimeout(() => location.reload(), 0), true)",
       note = "the page in English, whatever the language of the browser",
     },
     {
-      wait = "document.documentElement.lang === 'en' && document.querySelector('[data-tile=\"tasks\"]') !== null",
+      wait = "window.__beforeReload === undefined && document.documentElement.lang === 'en' && document.querySelector('[data-tile=\"tasks\"]') !== null",
       timeout = 10000,
       note = "reloaded in English",
     },
