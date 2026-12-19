@@ -130,6 +130,7 @@ jobs:
           mkdir -p stage dist
           cp target/release/hub-desktop.exe stage/
           cp LICENSE stage/
+          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
           (cd stage && 7z a -tzip "../dist/${name}.zip" . >/dev/null)
           cp target/release/hub-desktop.exe dist/hub-desktop-windows-x86_64.exe
           echo "file=dist/${name}.zip" >> "$GITHUB_OUTPUT"
@@ -229,6 +230,7 @@ jobs:
           name="hub-desktop-${VERSION}-${TRIPLE}.tar.gz"
           mkdir -p stage dist check
           cp target/release/hub-desktop LICENSE stage/
+          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
           chmod 755 stage/hub-desktop
           COPYFILE_DISABLE=1 tar -czf "dist/$name" -C stage .
           # Listed into a file, not piped: `grep -q` stops at the first match, GNU tar then dies writing the next
@@ -288,6 +290,13 @@ jobs:
           test -f "dist/hub-desktop-windows-x86_64.exe" || { echo "::error::no bare Windows program"; exit 1; }
           test -f "dist/hub-desktop-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || { echo "::error::no Linux archive"; exit 1; }
           test -f "dist/hub-desktop-${VERSION}-aarch64-apple-darwin.tar.gz" || { echo "::error::no macOS archive"; exit 1; }
+      # The publish job has no ui/node_modules: the notices file is the one the Linux archive got at its build (copied
+      # from appkit-ui). publish still opens every archive and stops when one lacks it.
+      - name: Notices file of the build
+        run: |
+          set -eu
+          mkdir notices
+          tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@3e0e19e6c3a5fc5330a888a4a288adf1854c50bf # v0.114.0
         with:
           token: ${{ github.token }}
@@ -295,6 +304,7 @@ jobs:
           files: dist
           expect: 4
           app: hub-desktop
+          notices: notices/THIRD_PARTY_NOTICES.md
           windows-kind: hub
           windows-program: hub-desktop.exe
           windows-release-asset: hub-desktop-{version}-{triple}.zip

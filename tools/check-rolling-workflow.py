@@ -10,6 +10,7 @@ cannot be run locally:
     its `if` holds `!cancelled()` and `needs.build.result != 'failure'`, and no `always()`;
   * the artifacts are named by the commit (`needs.prepare.outputs.short`) on upload and download:
     a re-run whose prepare picks a newer commit must not publish an older leg's file;
+  * every archive holds THIRD_PARTY_NOTICES.md of appkit-ui and publish passes `notices:` (see notices_problems);
   * an archive listing is never piped into `grep -q`: GNU tar dies of SIGPIPE when a line follows
     the match, and pipefail turns that into a red Linux leg (the first run failed so).
 
@@ -110,6 +111,33 @@ def piped_listings(text: str) -> list[str]:
             if re.search(r"tar\s+-t\S*.*\|\s*grep\s+-\S*q", line)]
 
 
+NOTICES = "ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md"
+# publish runs on a checkout without ui/node_modules: the file is the one the Linux archive holds.
+PUBLISHED = "notices/THIRD_PARTY_NOTICES.md"
+TAR_LINUX = "tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices"
+
+
+def notices_problems(text: str) -> list[str]:
+    """Every archive holds THIRD_PARTY_NOTICES.md of appkit-ui, and publish names it (`notices:`, taken from the Linux archive).
+
+    release-kit/publish (appkit v0.114.0) opens each .tar.gz and .zip and stops when the file is missing; this
+    catches it before a run: each `cp ... LICENSE stage/` is followed by the copy of the notices into stage/.
+    """
+    found = []
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
+        if re.search(r"^\s*(?:\S.*\s)?cp\b.*\bLICENSE\b.*\bstage/", line):
+            following = next((x for x in lines[number:] if x.strip() and not x.strip().startswith("#")), "")
+            if not re.search(rf"\bcp\s+\"?{re.escape(NOTICES)}\"?\s+stage/", following):
+                found.append(f"line {number}: LICENSE goes into stage/ without {NOTICES} on the next line")
+    publish = job(text, "publish")
+    if not re.search(rf"^\s+notices: {re.escape(PUBLISHED)}\s*$", publish, re.M):
+        found.append(f"publish: no `notices: {PUBLISHED}`")
+    if TAR_LINUX not in publish:
+        found.append(f"publish: nothing unpacks the Linux archive into notices/ (`{TAR_LINUX}`)")
+    return found
+
+
 def release_problems(text: str) -> list[str]:
     publish = job(text, "publish")
     if not publish:
@@ -125,7 +153,7 @@ def release_problems(text: str) -> list[str]:
             found.append(f'{name}: the program is not built with HUB_DESKTOP_RELEASE: "1"')
     if "HUB_DESKTOP_BUILD" in text:
         found.append("a release sets HUB_DESKTOP_BUILD (the mark of a rolling build)")
-    return found + piped_listings(text)
+    return found + piped_listings(text) + notices_problems(text)
 
 
 def all_legs_required(build: str, job_name: str, publish: str,
@@ -155,7 +183,7 @@ def problems(text: str) -> list[str]:
         found.append("publish: the artifact pattern is not bound to needs.prepare.outputs.short")
     if "HUB_DESKTOP_RELEASE" in text:
         found.append("the rolling build sets HUB_DESKTOP_RELEASE (the mark of a tag release)")
-    return found + piped_listings(text)
+    return found + piped_listings(text) + notices_problems(text)
 
 
 def main() -> int:

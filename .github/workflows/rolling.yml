@@ -152,6 +152,7 @@ jobs:
               # The program at the top of the archive, as release-kit's install.sh (kind hub) expects it.
               mkdir stage
               cp "target/release/$PROGRAM" LICENSE stage/
+              cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
               chmod 755 "stage/$PROGRAM"
               COPYFILE_DISABLE=1 tar -czf "dist/$ASSET" -C stage .
               # Listed into a file, not piped: `grep -q` stops at the first match, GNU tar then dies writing the
@@ -208,6 +209,13 @@ jobs:
           test -f dist/hub-desktop-windows-x86_64.exe
           test -f dist/hub-desktop-x86_64-unknown-linux-gnu.tar.gz
           test -f dist/hub-desktop-aarch64-apple-darwin.tar.gz
+      # The publish job has no ui/node_modules: the notices file is the one the Linux archive got at its build (copied
+      # from appkit-ui). publish still opens every archive and stops when one lacks it.
+      - name: Notices file of the build
+        run: |
+          set -eu
+          mkdir notices
+          tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@3e0e19e6c3a5fc5330a888a4a288adf1854c50bf # v0.114.0
         with:
           token: ${{ github.token }}
@@ -216,6 +224,7 @@ jobs:
           files: dist
           expect: 3
           app: hub-desktop
+          notices: notices/THIRD_PARTY_NOTICES.md
           windows-kind: hub
           windows-program: hub-desktop.exe
           windows-release-asset: hub-desktop-{version}-{triple}.zip
