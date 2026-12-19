@@ -106,7 +106,7 @@ return {
     -- the Chrome of the machine, as the e2e tests; playwright-core comes at the version of ui/pnpm-lock.yaml
     browser = { playwright_dir = "ui", channel = "chrome" },
     apps = {
-      -- An empty machine: no app is installed (see `hub` above).
+      -- An empty machine: no app is installed, no vault (`empty` of SHEET_MACHINES).
       ["hub"] = demo("empty"),
       -- tasks, rules and docmap installed (tiles).
       ["hub-machine"] = demo("installed"),
