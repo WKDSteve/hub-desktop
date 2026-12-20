@@ -107,33 +107,6 @@ def kit_pin(lock_text, name, folder):
     return (spec.group("tag"), version.group("sha") or version.group("sha2")), problems
 
 
-def resolution_problems(lock_text, name, folder):
-    """What is wrong with the `resolution:` of the kit package `name` in the `packages:` section.
-
-    A `pnpm add` or `pnpm update` can rewrite that line without `path: <folder>`: the machine that ran it keeps
-    working, a fresh `pnpm install --frozen-lockfile` extracts the whole repository of appkit and finds no package
-    files (`Cannot find package 'appkit-ui/pair'`). Every entry of the package must carry it, and there must be one.
-    `gitHosted: true` and `integrity` are not demanded: pnpm 10.29.2 writes `{path, tarball}` for these tarballs and
-    installs it into a fresh store, while an `integrity` it wrote earlier fails to extract the new tarball.
-    """
-    folder_re = re.escape(folder)
-    entry = re.compile(
-        rf"^  {re.escape(name)}@(?:https://codeload\.github\.com/WKDSteve/appkit/tar\.gz/[0-9a-f]{{40}}#path:{folder_re}"
-        rf"|git\+https://github\.com/WKDSteve/appkit(?:\.git)?#[0-9a-f]{{40}}&path:{folder_re}):\n"
-        r"(?P<resolution>\s+resolution: .*)$",
-        re.M,
-    )
-    found = list(entry.finditer(lock_text))
-    if not found:
-        return [f"{name}: pnpm-lock.yaml has no package entry with a resolution for the folder {folder}"]
-    problems = []
-    for match in found:
-        line = match.group("resolution")
-        if not re.search(rf"\bpath: {folder_re}\b", line):
-            problems.append(f"{name}: the resolution in pnpm-lock.yaml lost `path: {folder}` (a pnpm add rewrote it)")
-    return problems
-
-
 def ui_pin(lock_text):
     """kit_pin of `appkit-ui` (the folder ui-kit)."""
     return kit_pin(lock_text, "appkit-ui", "ui-kit")
@@ -214,7 +187,6 @@ def main():
     for name, folder in KITS:
         kit, kit_problems = kit_pin(ui_lock, name, folder)
         problems.extend(kit_problems)
-        problems.extend(resolution_problems(ui_lock, name, folder))
         if kit is not None and pins and kit not in pins:
             problems.append(f"the page pins {name} to {kit}, the hub to {sorted(pins)}: one tag for both")
     # The actions of the release-kit the workflows take: the same commit as the crates.

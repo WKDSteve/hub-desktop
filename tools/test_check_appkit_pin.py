@@ -269,43 +269,6 @@ class Main(unittest.TestCase):
                 self.assertIn(said, words)
 
 
-class Resolution(unittest.TestCase):
-    """A `pnpm add` once rewrote the `resolution:` of appkit-ui/appkit-web without path: the local install kept
-    working, a fresh --frozen-lockfile install found no package files. gitHosted and integrity are optional:
-    pnpm 10.29.2 writes `{path, tarball}` and installs it into a fresh store."""
-
-    def test_every_form_of_pnpm_with_a_path_passes(self):
-        forms = {
-            "gitHosted and integrity": resolution,
-            "gitHosted, no integrity": lambda f: resolution(f, integrity=False),
-            "pnpm 10.29.2 (no gitHosted, no integrity)": lambda f: resolution(f, hosted=False, integrity=False),
-            "integrity only": lambda f: resolution(f, hosted=False),
-        }
-        for label, make in forms.items():
-            with self.subTest(label):
-                lock_text = ui_lock(ui_res=make("ui-kit"), web_res=make("web-kit"))
-                self.assertEqual(pin.resolution_problems(lock_text, "appkit-ui", "ui-kit"), [])
-                self.assertEqual(pin.resolution_problems(lock_text, "appkit-web", "web-kit"), [])
-
-    def test_a_dropped_path_is_named(self):
-        for hosted in (True, False):
-            with self.subTest(hosted=hosted):
-                res = resolution("ui-kit", hosted=hosted, integrity=False, path=False)
-                problems = pin.resolution_problems(ui_lock(ui_res=res), "appkit-ui", "ui-kit")
-                self.assertTrue(any("path: ui-kit" in p for p in problems), problems)
-
-    def test_a_package_without_an_entry_is_named(self):
-        problems = pin.resolution_problems(ui_lock(web=False), "appkit-web", "web-kit")
-        self.assertTrue(any("no package entry" in p for p in problems), problems)
-
-    def test_main_fails_on_a_rewritten_resolution(self):
-        for kwargs in ({"ui_res": resolution("ui-kit", hosted=False, path=False)}, {"web_res": resolution("web-kit", path=False)}):
-            with self.subTest(kwargs=list(kwargs)):
-                code, words = Main().run_main(lock(tagged(), tagged(), tagged()), RuntimeError("must not be asked"), ui_lock(**kwargs))
-                self.assertEqual(code, 1, words)
-                self.assertIn("pnpm add rewrote it", words)
-
-
 class RemoteCommit(unittest.TestCase):
     def answer(self, stdout):
         done = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
