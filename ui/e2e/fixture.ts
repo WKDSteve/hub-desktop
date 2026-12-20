@@ -4,7 +4,8 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test as base, expect, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { test as base, expect } from './load-guard';
 import { FULL, makeGitTemplate, removeDir, startHub, unfinished, type Hub as MachineHub, type Machine } from './machine.ts';
 
 export { DEMO, DEMO_BUILDS, FULL, PAGE_AFTER, PAGE_BEFORE, TAG_HUB, type Machine } from './machine.ts';

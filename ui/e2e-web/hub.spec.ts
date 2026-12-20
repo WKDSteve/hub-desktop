@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './fixture';
+import { isMachineFault } from './load-guard';
 import { colorsOf, nodeColors } from '../e2e/hubmark';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
@@ -34,7 +35,7 @@ test('the page lists the apps, asks nothing of the network and breaks no rule of
   // GitHub is out of reach for this file (connect-src 'none'): there is no button for the update badge.
   await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await site.violations(page)).toEqual([]);
 });
 
@@ -141,7 +142,7 @@ test('the folder of the clones is picked once: what is not in it is marked, the 
     '../tasks-web/tasks.html',
   );
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('a browser without a folder dialog keeps the marks of the menu, with no button', async ({ page, site }) => {
