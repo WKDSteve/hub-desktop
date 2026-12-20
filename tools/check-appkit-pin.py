@@ -110,9 +110,11 @@ def kit_pin(lock_text, name, folder):
 def resolution_problems(lock_text, name, folder):
     """What is wrong with the `resolution:` of the kit package `name` in the `packages:` section.
 
-    A `pnpm add` or `pnpm update` can rewrite that line without `gitHosted: true` and `path: <folder>`: the
-    machine that ran it keeps working, a fresh `pnpm install --frozen-lockfile` finds no package files
-    (`Cannot find package 'appkit-ui/pair'`). Every entry of the package must carry both, and there must be one.
+    A `pnpm add` or `pnpm update` can rewrite that line without `path: <folder>`: the machine that ran it keeps
+    working, a fresh `pnpm install --frozen-lockfile` extracts the whole repository of appkit and finds no package
+    files (`Cannot find package 'appkit-ui/pair'`). Every entry of the package must carry it, and there must be one.
+    `gitHosted: true` and `integrity` are not demanded: pnpm 10.29.2 writes `{path, tarball}` for these tarballs and
+    installs it into a fresh store, while an `integrity` it wrote earlier fails to extract the new tarball.
     """
     folder_re = re.escape(folder)
     entry = re.compile(
@@ -127,8 +129,6 @@ def resolution_problems(lock_text, name, folder):
     problems = []
     for match in found:
         line = match.group("resolution")
-        if "gitHosted: true" not in line:
-            problems.append(f"{name}: the resolution in pnpm-lock.yaml lost `gitHosted: true` (a pnpm add rewrote it)")
         if not re.search(rf"\bpath: {folder_re}\b", line):
             problems.append(f"{name}: the resolution in pnpm-lock.yaml lost `path: {folder}` (a pnpm add rewrote it)")
     return problems

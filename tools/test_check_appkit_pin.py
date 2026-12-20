@@ -41,10 +41,12 @@ def tagged(tag="v0.1.0", sha=SHA, url=URL):
     return f"git+{url}?tag={tag}#{sha}"
 
 
-def resolution(folder, hosted=True, path=True):
-    """The `resolution:` line pnpm writes for a kit package (a `pnpm add` can drop gitHosted and path)."""
+def resolution(folder, hosted=True, path=True, integrity=True):
+    """The `resolution:` line pnpm writes for a kit package (a `pnpm add` can drop path; pnpm 10.29.2 writes
+    neither gitHosted nor integrity)."""
     parts = ["gitHosted: true"] if hosted else []
-    parts.append("integrity: sha512-abc")
+    if integrity:
+        parts.append("integrity: sha512-abc")
     if path:
         parts.append(f"path: {folder}")
     parts.append(f"tarball: https://codeload.github.com/WKDSteve/appkit/tar.gz/{SHA}")
@@ -268,21 +270,29 @@ class Main(unittest.TestCase):
 
 
 class Resolution(unittest.TestCase):
-    """A `pnpm add` once rewrote the `resolution:` of appkit-ui/appkit-web without gitHosted and path: the local
-    install kept working, a fresh --frozen-lockfile install found no package files."""
+    """A `pnpm add` once rewrote the `resolution:` of appkit-ui/appkit-web without path: the local install kept
+    working, a fresh --frozen-lockfile install found no package files. gitHosted and integrity are optional:
+    pnpm 10.29.2 writes `{path, tarball}` and installs it into a fresh store."""
 
-    def test_a_resolution_with_gitHosted_and_path_passes(self):
-        self.assertEqual(pin.resolution_problems(ui_lock(), "appkit-ui", "ui-kit"), [])
-        self.assertEqual(pin.resolution_problems(ui_lock(), "appkit-web", "web-kit"), [])
-
-    def test_a_dropped_gitHosted_or_path_is_named(self):
-        for label, kwargs, said in (
-            ("gitHosted", {"ui_res": resolution("ui-kit", hosted=False)}, "gitHosted"),
-            ("path", {"ui_res": resolution("ui-kit", path=False)}, "path: ui-kit"),
-        ):
+    def test_every_form_of_pnpm_with_a_path_passes(self):
+        forms = {
+            "gitHosted and integrity": resolution,
+            "gitHosted, no integrity": lambda f: resolution(f, integrity=False),
+            "pnpm 10.29.2 (no gitHosted, no integrity)": lambda f: resolution(f, hosted=False, integrity=False),
+            "integrity only": lambda f: resolution(f, hosted=False),
+        }
+        for label, make in forms.items():
             with self.subTest(label):
-                problems = pin.resolution_problems(ui_lock(**kwargs), "appkit-ui", "ui-kit")
-                self.assertTrue(any(said in p for p in problems), problems)
+                lock_text = ui_lock(ui_res=make("ui-kit"), web_res=make("web-kit"))
+                self.assertEqual(pin.resolution_problems(lock_text, "appkit-ui", "ui-kit"), [])
+                self.assertEqual(pin.resolution_problems(lock_text, "appkit-web", "web-kit"), [])
+
+    def test_a_dropped_path_is_named(self):
+        for hosted in (True, False):
+            with self.subTest(hosted=hosted):
+                res = resolution("ui-kit", hosted=hosted, integrity=False, path=False)
+                problems = pin.resolution_problems(ui_lock(ui_res=res), "appkit-ui", "ui-kit")
+                self.assertTrue(any("path: ui-kit" in p for p in problems), problems)
 
     def test_a_package_without_an_entry_is_named(self):
         problems = pin.resolution_problems(ui_lock(web=False), "appkit-web", "web-kit")
