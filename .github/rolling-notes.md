@@ -10,20 +10,19 @@ curl -fsSL https://github.com/WKDSteve/hub-desktop/releases/download/latest/inst
 
 Run it again to update. `uninstall.sh` removes it again. The archives are `hub-desktop-x86_64-unknown-linux-gnu.tar.gz` and `hub-desktop-aarch64-apple-darwin.tar.gz` (the program and its LICENSE); on macOS an archive downloaded by a browser is quarantined, the script's own download is not.
 
-**Windows:**
+**Windows:** download, check, install; nothing runs a script from the internet. For the current user, no administrator rights, in your own PowerShell (not elevated):
 
-**Install it with the script** (for the current user, no administrator rights, and no SmartScreen stop: the script downloads the program itself and checks it against `SHA256SUMS`). In your own PowerShell (not elevated):
+1. Download `hub-desktop-windows-x86_64.exe` and `SHA256SUMS` from this page in the browser. The browser marks both as coming from the internet, so Windows checks them as any download.
+2. Check the file in a PowerShell session in the download folder (a wrong or missing checksum says WRONG):
 
-```
-irm https://github.com/WKDSteve/hub-desktop/releases/download/latest/install.ps1 | iex
-```
+   ```powershell
+   $f = 'hub-desktop-windows-x86_64.exe'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
 
-Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
+3. Install it from there: `& .\hub-desktop-windows-x86_64.exe install --shortcut` (`--shortcut` adds a link on the desktop; the Start menu gets one anyway).
 
-Or save `install.ps1` from this page and run `powershell -ExecutionPolicy Bypass -File .\install.ps1` (a plain `.\install.ps1` is blocked: by the execution policy, or by the mark a browser puts on a downloaded file). To add a link on the desktop, run it as a script block in a PowerShell session instead: `& ([scriptblock]::Create((irm https://github.com/WKDSteve/hub-desktop/releases/download/latest/install.ps1))) -InstallArgs '--shortcut'`.
+Every file of this build is attested by the workflow that built it. With the GitHub CLI, check that too: `gh attestation verify .\hub-desktop-windows-x86_64.exe -R WKDSteve/hub-desktop --signer-workflow WKDSteve/hub-desktop/.github/workflows/rolling.yml`.
 
-Run it again to update to the newest rolling build.
-
-Or take the file yourself: `hub-desktop-windows-x86_64.exe`. A double click runs the hub in its window and opens the browser (a second click finds the running hub). Windows SmartScreen warns about an unsigned program: "More info", then "Run anyway". `uninstall.ps1` removes it again; `SHA256SUMS` holds the checksums of all files.
+To update, install the newer build the same way. A double click on the file runs the hub in its window and opens the browser (a second click finds the running hub). Windows SmartScreen warns about an unsigned program: "More info", then "Run anyway". `hub-desktop uninstall` or `uninstall.ps1` removes it again; `SHA256SUMS` holds the checksums of all files.
 
 The hub lists the other apps (`tasks-desktop`, `rules-desktop`, `testing-desktop`, `docmap-desktop`, `ai-desktop`) and starts the ones that are installed; it needs none of them to run. `hub-desktop --version` names the commit this file was built from; `hub-desktop stop` ends the hub.

@@ -1,34 +1,30 @@
 hub-desktop as a program for Windows, Linux and macOS: the hub that starts the other apps, with its interface inside it.
 
-## Install
+## Install (Windows)
 
-Without administrator rights, for one user. The `install.ps1` of this release installs exactly this release: it
-downloads the archive, checks it against `SHA256SUMS` and hands over to `hub-desktop install`. No GitHub login is
-needed: run it in your own terminal (PowerShell not elevated):
+Without administrator rights, for one user, in your own PowerShell (not elevated). Download, check, install; nothing
+runs a script from the internet:
 
-```
-irm https://github.com/WKDSteve/hub-desktop/releases/download/{tag}/install.ps1 | iex
-```
+1. Download `hub-desktop-<version>-x86_64-pc-windows-msvc.zip` (the version is the tag without its `v`) and
+   `SHA256SUMS` from this page in the browser. The browser marks both as coming from the internet, so Windows
+   checks them as any download.
+2. Check the zip in a PowerShell session in the download folder (`$f` is the file you downloaded, with the version in
+   place of `<version>`; a wrong or missing checksum says WRONG):
 
-Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
+   ```powershell
+   $f = 'hub-desktop-<version>-x86_64-pc-windows-msvc.zip'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
 
-Or save `install.ps1` from this page and run `powershell -ExecutionPolicy Bypass -File .\install.ps1` (a plain
-`.\install.ps1` is blocked: by the execution policy, or by the mark a browser puts on a downloaded file).
+3. Unpack the zip in the Explorer (that keeps the mark on the files), then install from the unpacked folder:
+   `& .\hub-desktop.exe install --shortcut`. `--shortcut` adds a link on the desktop; the Start menu gets one anyway.
 
-To register the hub with your login and add a link, pass the arguments; a pipe into `iex` takes none, so run the
-script as a script block in a PowerShell session:
+The files of a release are attested by the workflow that built them. With the GitHub CLI, check that too:
+`gh attestation verify <file> -R WKDSteve/hub-desktop --signer-workflow WKDSteve/hub-desktop/.github/workflows/release.yml`.
 
-```
-& ([scriptblock]::Create((irm https://github.com/WKDSteve/hub-desktop/releases/download/{tag}/install.ps1))) -InstallArgs '--autostart','--shortcut'
-```
-
-The program downloaded by the script is not stopped by SmartScreen; what is checked instead is that it is the file
-`SHA256SUMS` of this release lists.
-
-Run the same script again to repair this release (to update, take the script of a newer release); remove the program
-with `uninstall.ps1` (your settings stay unless you add `-PurgeSettings`; your vault is never touched). The install
-script comes from the release-kit of appkit, the uninstall script from `scripts/` at this tag; both are listed in
-`SHA256SUMS`.
+To update, install a newer release the same way; `hub-desktop uninstall` or `uninstall.ps1` removes the program
+(your settings stay unless you add `-PurgeSettings` to the script; your vault is never touched). The uninstall script
+comes from `scripts/` at this tag; it is listed in `SHA256SUMS`. The program is not signed yet: Windows may show
+SmartScreen for the download ("More info", then "Run anyway").
 
 ## Install on Linux and macOS
 
@@ -55,5 +51,3 @@ installed and uninstalled by the CI, not started on a real Mac.
 ```
 sha256sum -c SHA256SUMS --ignore-missing
 ```
-
-The program is not signed yet: Windows may show SmartScreen. The script does not need that.
