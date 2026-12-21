@@ -6,7 +6,7 @@ return {
   id = "hub-desktop.handtest-update",
   feature = "hub-desktop.update",
   title = "hub-desktop: Update in a tile's menu and Update all bring the program and the web variant up to date",
-  task = "hub-desktop/abnahme-hand-blaetter-der-feature-luecken-stop-einer-app",
+  task = "hub-desktop/abnahme-runde-hub-desktop-in-der-echten-app-im-browser-und",
   engine = "manual",
   steps = {
     { ask = "Update in the menu of an app with a newer rolling build: downloaded, attested, installed, restarted?" },

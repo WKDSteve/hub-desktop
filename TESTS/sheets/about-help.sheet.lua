@@ -6,7 +6,7 @@ return {
   id = "hub-desktop.about-help",
   feature = "hub-desktop.about",
   title = "hub-desktop: About with its links and the check, and the Help window, light and dark",
-  task = "hub-desktop/reiter-ueber-mit-version-feature-release-und-update-knopf",
+  task = "hub-desktop/abnahme-ueber-hilfe-und-kopfzeile-im-installierten-hub",
   engine = "browser",
   app = "hub",
   sizes = { { cols = 1000, rows = 800 } },

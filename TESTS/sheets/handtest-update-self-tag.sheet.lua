@@ -9,7 +9,7 @@ return {
   id = "hub-desktop.handtest-update-self-tag",
   feature = "hub-desktop.update-self",
   title = "hub-desktop: a hub of a tag release is offered the next tag release and updates itself to it",
-  task = "hub-desktop/abnahme-der-hub-aktualisiert-sich-selbst-aus-seinem-release",
+  task = "hub-desktop/abnahme-runde-hub-desktop-in-der-echten-app-im-browser-und",
   engine = "manual",
   steps = {
     { ask = "hub-desktop --version names only the version (no build), from a tag release v0.2.0 or later?" },

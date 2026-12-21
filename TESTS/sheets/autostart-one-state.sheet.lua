@@ -10,7 +10,7 @@ return {
   id = "hub-desktop.autostart-one-state",
   feature = "hub-desktop.autostart",
   title = "hub-desktop: the start with the login is one state in the tile and in the app, hubs started with it stay",
-  task = "hub-desktop/handlauf-autostart-in-kachel-und-app-zeigt-denselben-stand-h",
+  task = "hub-desktop/abnahme-runde-hub-desktop-in-der-echten-app-im-browser-und",
   engine = "manual",
   steps = {
     {

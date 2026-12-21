@@ -8,7 +8,7 @@ return {
   id = "hub-desktop.handtest-update-self",
   feature = "hub-desktop.update-self",
   title = "hub-desktop: Update the hub replaces the running hub with its rolling build, and the page pairs again",
-  task = "hub-desktop/abnahme-der-hub-aktualisiert-sich-selbst-aus-seinem-release",
+  task = "hub-desktop/abnahme-runde-hub-desktop-in-der-echten-app-im-browser-und",
   engine = "manual",
   steps = {
     { ask = "Check for updates, then About: the newer build, the pairing note and Update the hub?" },

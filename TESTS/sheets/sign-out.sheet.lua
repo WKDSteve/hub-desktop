@@ -7,7 +7,7 @@ return {
   id = "hub-desktop.sign-out",
   feature = "hub-desktop.sign-out",
   title = "hub-desktop: Sign out in the bar ends the session and the page asks for a link",
-  task = "ALL/abnahme-abmelden-knopf-in-rules-testing-und-hub-desktop-im",
+  task = "ALL/abnahme-runde-all-in-der-echten-app-im-browser-und-an-echten",
   engine = "browser",
   app = "hub",
   -- one size: the pairing link of the app is good for one pairing, and the app runs once for all sizes

@@ -5,7 +5,7 @@ return {
   id = "hub-desktop.handtest-stop-app",
   feature = "hub-desktop.stop-app",
   title = "hub-desktop: Stop in the menu of a running kit app's tile stops that app",
-  task = "hub-desktop/abnahme-hand-blaetter-der-feature-luecken-stop-einer-app",
+  task = "hub-desktop/abnahme-runde-hub-desktop-in-der-echten-app-im-browser-und",
   engine = "manual",
   steps = {
     { ask = "With tasks-desktop running, its tile says Running, and Stop in its menu (Shift+Enter) ends it?" },
