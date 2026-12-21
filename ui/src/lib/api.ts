@@ -121,7 +121,6 @@ export interface SelfUpdateInfo {
 /** What a request for an update came to: queued, or one of the app is queued or running already. */
 export type UpdateResult = 'queued' | 'already';
 
-/** What the page asks of its hub: the real one (over HTTP) or the one of `hub.html` (in the page). */
 /** The releases of the hub as GitHub names them to the hub (`POST /api/hub/check-self`). */
 export interface HubReleases {
   /** The newest published `vX.Y.Z`; `null`: there is none. */
@@ -130,6 +129,7 @@ export interface HubReleases {
   build: string | null;
 }
 
+/** What the page asks of its hub: the real one (over HTTP) or the one of `hub.html` (in the page). */
 export interface HubApi {
   onUnauthorized: () => void;
   setToken(token: string | null): void;
