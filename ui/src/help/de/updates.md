@@ -2,11 +2,11 @@
 
 ## Nach Updates suchen
 
-**Nach Updates suchen** in der Leiste fragt GitHub nach den Apps und dem Hub selbst, je höchstens einmal am Tag. Eine Kachel mit neuerem Build sagt es.
+**Nach Updates suchen** in der Werkzeugzeile fragt GitHub nach den Apps und dem Hub selbst, je höchstens einmal am Tag. Eine Kachel mit neuerem Build sagt es.
 
 ## Eine App, alle Apps
 
-**Aktualisieren** im Menü einer Kachel aktualisiert eine App. **Alles aktualisieren** aktualisiert alles, was hier geht, eins nach dem anderen. Eine Web-App wird in ihrem Klon gezogen; ein natives Programm aus seinem Release installiert, gegen seine Prüfsummen geprüft, nur auf einem privaten Rechner. Der Reiter Aktualisierungen zeigt jeden Schritt.
+**Aktualisieren** im Menü einer Kachel aktualisiert eine App. **Alles aktualisieren** aktualisiert alles, was hier geht, eins nach dem anderen. Eine Web-App wird in ihrem Klon gezogen; ein natives Programm aus seinem Release installiert, gegen seine Prüfsummen geprüft, nur auf einem privaten Rechner. Die Liste unter den Kacheln zeigt jeden Schritt.
 
 ## Der Hub selbst
 

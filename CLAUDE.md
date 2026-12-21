@@ -267,6 +267,12 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   hub" im Reiter "About" nur bei bekanntem neuerem Build (`[data-hub-update-button]`, Hinweis auf das neue
   Pairing per `aria-describedby`). Tests: `tests/it/update_route.rs` (Fake-Runner mit `start_apart`), e2e mit
   abgefangenen Routen (`hub.spec.ts`, der Fixture-Hub bleibt Workstation).
+- Kopfzeile (`App.svelte`): eine Zeile aus Logo, den Bereichen Apps, Testing (nur wenn es etwas zu zeigen gibt),
+  Options, dem Menü Help und About, rechts Sign out. Die Bereiche sind Knöpfe in einer `nav` (`aria-current="page"`,
+  Pfeiltasten gehen nur über die Bereiche, das Menü steht dazwischen); es gibt keinen Reiter "Updates" mehr: die
+  Ausgabe je App und die Zeilen für die Web-Varianten stehen unter den Kacheln (`Updates.svelte`, nur wenn es etwas zu
+  zeigen gibt, ein laufendes Update markiert Apps in der Zeile). Filter und die Knöpfe Neu suchen, Nach Updates
+  suchen, Alles aktualisieren stehen in einer eigenen Zeile darunter, nur unter Apps. Ids der Knöpfe: `#tab-<bereich>`.
 - Reiter "About" (`About.svelte`, `lib/about.ts`): Version, Links (`AboutLinks`), Stand des Hubs, Release-Knopf, Grund,
   warum hier nichts installiert wird. "Check the hub for updates" ist `POST /api/hub/check-self` (in `MUTATION_ROUTES`,
   `Updater::hub_releases`): nur auf Knopfdruck `gh release list` auf `SELF_REPO`, lädt nichts. Ein Test-Hub fragt nie

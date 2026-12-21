@@ -66,10 +66,14 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 export { expect };
 
 /** The requests of the page that start something: `POST /api/hub/apps/<id>/launch`. */
-/** Bring a tab of the page to the front (Apps, Testing, Updates, Options, About). */
+/** The button of an area in the one row of the bar (Apps, Testing, Options, About). */
+export const area = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: /Areas of the hub|Bereiche des Hubs/ }).getByRole('button', { name });
+
+/** Bring an area of the page to the front (Apps, Testing, Options, About). */
 export async function openTab(page: Page, name: string): Promise<void> {
-  await page.getByRole('tab', { name }).click();
-  await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+  await area(page, name).click();
+  await expect(area(page, name)).toHaveAttribute('aria-current', 'page');
 }
 
 export function launchRequests(page: Page): string[] {

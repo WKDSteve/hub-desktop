@@ -161,7 +161,7 @@ export class App {
   /** Jump to the output of the last update of an app. */
   showUpdate(id: string): void {
     this.updateFocus = id;
-    this.tab = 'updates';
+    this.tab = 'apps';
   }
 
   #asked = new Map<string, number>();

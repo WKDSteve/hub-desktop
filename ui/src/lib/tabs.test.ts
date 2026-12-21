@@ -4,13 +4,13 @@ import { effectiveTab, tabAfterKey, visibleTabs } from './tabs';
 
 describe('tabs', () => {
   it('shows Testing only where there is something to show', () => {
-    expect(visibleTabs(true)).toEqual(['apps', 'testing', 'updates', 'options', 'about']);
-    expect(visibleTabs(false)).toEqual(['apps', 'updates', 'options', 'about']);
+    expect(visibleTabs(true)).toEqual(['apps', 'testing', 'options', 'about']);
+    expect(visibleTabs(false)).toEqual(['apps', 'options', 'about']);
   });
 
   it('falls back to the first tab when the one in front is gone', () => {
     expect(effectiveTab('testing', visibleTabs(false))).toBe('apps');
-    expect(effectiveTab('updates', visibleTabs(false))).toBe('updates');
+    expect(effectiveTab('options', visibleTabs(false))).toBe('options');
   });
 
   it('moves with the arrow keys, wraps round, and ignores other keys', () => {
@@ -18,9 +18,9 @@ describe('tabs', () => {
     expect(tabAfterKey(shown, 'apps', 'ArrowRight')).toBe('testing');
     expect(tabAfterKey(shown, 'apps', 'ArrowLeft')).toBe('about');
     expect(tabAfterKey(shown, 'about', 'ArrowRight')).toBe('apps');
-    expect(tabAfterKey(shown, 'updates', 'Home')).toBe('apps');
-    expect(tabAfterKey(shown, 'updates', 'End')).toBe('about');
-    expect(tabAfterKey(shown, 'updates', 'a')).toBeNull();
+    expect(tabAfterKey(shown, 'options', 'Home')).toBe('apps');
+    expect(tabAfterKey(shown, 'options', 'End')).toBe('about');
+    expect(tabAfterKey(shown, 'options', 'a')).toBeNull();
     expect(tabAfterKey(visibleTabs(false), 'testing', 'ArrowRight')).toBeNull();
   });
 });

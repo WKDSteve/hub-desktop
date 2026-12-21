@@ -64,6 +64,9 @@ only); its `install.sh` installs exactly that release.
   Without one (an older ai-desktop, a stale `hub.json`) the page opens as before and says it is not signed in.
 - **Apps that are not installed** appear darkened in a separate area, *Install or download*, with a
   link to the release page and its checksums. An app that does not exist yet (`Takt Player`) says it is planned.
+- **One header row**: the logo, then Apps, Testing (only when there is something to show), Options, the Help menu and
+  About, and Sign out at the right end. Under Apps a row of tools follows: the filter, Look again, Check for updates,
+  Update all. The output of the updates stands under the tiles, only when there is something to show.
 - **Updates** with one click per tile, or all at once with **Update all**: the program from its release, the web
   variant from its clone (see below).
 - **About** (its own tab): the version and build, the repository and license, the newest version release and the

@@ -11,12 +11,15 @@
     updates,
     web,
     focus = null,
+    onfocused = () => {},
   }: {
     apps: HubApp[];
     updates: Record<string, UpdateInfo>;
     web: boolean;
     /** The app whose output is opened and scrolled to (the "Update" entry of its tile menu). */
     focus?: string | null;
+    /** The jump to `focus` is done: the next jump to the same app must work again. */
+    onfocused?: () => void;
   } = $props();
 
   // Open the output of the app the person came for, and bring it into view.
@@ -29,6 +32,7 @@
       item.querySelector('details')?.setAttribute('open', '');
       item.scrollIntoView({ block: 'start' });
       item.focus({ preventScroll: true });
+      onfocused();
     });
   });
 
@@ -71,11 +75,6 @@
         </li>
       {/each}
     </ul>
-  </section>
-{:else if typed.length === 0}
-  <section class="updates" aria-labelledby="updates-heading">
-    <h2 id="updates-heading">{t('Updates')}</h2>
-    <p class="note">{t('No update has run since the hub started. Update an app from its tile, or press "Update all".')}</p>
   </section>
 {/if}
 

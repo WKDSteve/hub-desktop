@@ -2,11 +2,11 @@
 
 ## Looking for updates
 
-**Check for updates** in the bar asks GitHub about the apps, and the hub itself, at most once a day each. A tile with a newer build says so.
+**Check for updates** in the row of tools asks GitHub about the apps, and the hub itself, at most once a day each. A tile with a newer build says so.
 
 ## One app, all apps
 
-**Update** in the menu of a tile updates one app. **Update all** updates everything that can be updated here, one after the other. A web app is pulled into its clone; a native program is installed from its release, checked against its sums, on a private machine only. The tab Updates shows each step.
+**Update** in the menu of a tile updates one app. **Update all** updates everything that can be updated here, one after the other. A web app is pulled into its clone; a native program is installed from its release, checked against its sums, on a private machine only. The list under the tiles shows each step.
 
 ## The hub itself
 

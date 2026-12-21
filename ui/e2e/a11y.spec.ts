@@ -177,7 +177,6 @@ for (const scheme of ['light', 'dark'] as const) {
       await hub.open(page);
       await showsThePointer(page.getByRole('button', { name: 'Update all' }));
       await page.getByRole('button', { name: 'Update all' }).click();
-      await openTab(page, 'Updates');
       const updates = page.getByRole('region', { name: 'Updates' });
       await expect(updates).toContainText('Update failed', { timeout: 20_000 });
       await updates.getByText('Output of Tasks').click();

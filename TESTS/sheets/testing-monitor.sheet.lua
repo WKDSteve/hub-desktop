@@ -28,7 +28,7 @@ return {
       timeout = 10000,
       note = "reloaded in English",
     },
-    { click = 'role=tab[name="Testing"]', note = "the tab Testing" },
+    { click = 'role=button[name="Testing"]', note = "the area Testing" },
     { wait = "document.querySelectorAll('[data-repo]').length === 4", timeout = 5000, note = "four repositories" },
     {
       expect = "[...document.querySelectorAll('[data-repo]')].map((e) => e.dataset.repo).join()"

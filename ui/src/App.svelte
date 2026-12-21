@@ -39,11 +39,14 @@
   const shown = $derived(visibleTabs(app.monitor.state !== 'not_configured' || ciLines(app.ci).length > 0));
   const tab = $derived(effectiveTab(app.tab, shown));
   $effect(() => {
-    // The focus on an update is for one visit of the tab: the next jump to the same app must work again.
-    if (tab !== 'updates' && app.updateFocus !== null) app.updateFocus = null;
+    // The focus on an update is for one visit of the list: leaving Apps drops it.
+    if (tab !== 'apps' && app.updateFocus !== null) app.updateFocus = null;
   });
 
-  function onTabKey(event: KeyboardEvent): void {
+  // The areas stand in one row with the Help menu between Options and About: the arrow keys walk the areas only.
+  const before = $derived(shown.filter((name) => name !== 'about'));
+  function onAreaKey(event: KeyboardEvent): void {
+    if (!(event.target instanceof HTMLElement) || !event.target.closest('.area')) return;
     const to = tabAfterKey(shown, tab, event.key);
     if (to === null) return;
     event.preventDefault();
@@ -186,9 +189,10 @@
           shortcut: '?',
           onselect: () => void openDocs('keys'),
         },
+        // The shortcuts have an entry of their own above (with the key shown); the list holds the other pages.
         ...helpItems({
           text: kit,
-          docs,
+          docs: docs.filter((d) => d.id !== 'keys'),
           opendoc: (id) => void openDocs(id),
           opensearch: () => void openDocs(null),
           repo: { url: REPO_URL },
@@ -263,13 +267,16 @@
       }
       return;
     }
-    if (event.key === '/') {
-      event.preventDefault();
-      filterBox?.focus();
-    } else if (event.key === '?') {
+    if (event.key === '?') {
       event.preventDefault();
       void openDocs(null);
-    } else if (event.key === 'r') {
+    } else if (tab !== 'apps' || app.phase !== 'ready') {
+      // The filter and the buttons of the tools row are only there under Apps.
+      return;
+    } else if (event.key === '/') {
+      event.preventDefault();
+      filterBox?.focus();
+    } else if (event.key === 'r' && app.canRescan) {
       event.preventDefault();
       void app.rescan();
     }
@@ -299,40 +306,73 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
+{#snippet area(name: Tab)}
+  <button
+    type="button"
+    id={`tab-${name}`}
+    class="area"
+    aria-current={tab === name ? 'page' : undefined}
+    tabindex={tab === name ? 0 : -1}
+    onclick={() => (app.tab = name)}
+  >
+    {t(TAB_NAMES[name])}{#if name === 'apps' && app.updating}<span class="dot" aria-hidden="true"></span><span class="sr-only">
+        {t('An update is on its way')}</span
+      >{/if}
+  </button>
+{/snippet}
+
 <header class="bar">
   <Brand label="Hub"><span class="brand-mark"><img src={mark} alt="" width="20" height="20" />Hub</span></Brand>
   <h1 class="sr-only">Hub</h1>
-  <MenuBar {menus} label={t('Menu of the hub')} />
-  <label class="filter">
-    <span class="sr-only">{t('Filter the apps')}</span>
-    <input bind:this={filterBox} type="search" spellcheck="false" autocomplete="off" placeholder={t('Filter  (/)')} aria-keyshortcuts="/" bind:value={app.filter} />
-  </label>
-  {#if app.canRescan}
-    <button type="button" class="tool" aria-keyshortcuts="r" onclick={() => void app.rescan()}>{t('Look again')}</button>
+  {#if app.phase === 'ready'}
+    <!-- One row: the areas, and the Help menu between Options and About. The area in front says so (aria-current). -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <nav class="areas" aria-label={t('Areas of the hub')} onkeydown={onAreaKey}>
+      {#each before as name (name)}
+        {@render area(name)}
+      {/each}
+      <MenuBar {menus} label={t('Menu of the hub')} />
+      {@render area('about')}
+    </nav>
+  {:else}
+    <MenuBar {menus} label={t('Menu of the hub')} />
   {/if}
-  {#if app.canChooseFolder}
-    <button type="button" class="tool" onclick={() => void app.chooseFolder()}>{t('Choose the folder of the clones')}</button>
-  {/if}
-  {#if app.canCheckUpdates}
-    <button type="button" class="tool" disabled={app.checking} onclick={() => void app.checkUpdates()}>
-      {t('Check for updates')}
-    </button>
-  {/if}
-  {#if app.canUpdate}
-    <button
-      type="button"
-      class="tool"
-      disabled={!app.anyUpdatable || app.updating}
-      title={app.anyUpdatable ? undefined : t('Nothing can be updated on this machine')}
-      onclick={() => void app.updateAll()}
-    >
-      {app.updating ? t('Updating…') : t('Update all')}
-    </button>
-  {/if}
+  <span class="spacer"></span>
   {#if app.canSignOut}
     <button type="button" class="tool" onclick={() => void app.signOut()}>{t('Sign out')}</button>
   {/if}
 </header>
+{#if app.phase === 'ready' && tab === 'apps'}
+  <!-- Under Apps only: what acts on the tiles. -->
+  <section class="tools" aria-label={t('Tools for the apps')}>
+    <label class="filter">
+      <span class="sr-only">{t('Filter the apps')}</span>
+      <input bind:this={filterBox} type="search" spellcheck="false" autocomplete="off" placeholder={t('Filter  (/)')} aria-keyshortcuts="/" bind:value={app.filter} />
+    </label>
+    {#if app.canRescan}
+      <button type="button" class="tool" aria-keyshortcuts="r" onclick={() => void app.rescan()}>{t('Look again')}</button>
+    {/if}
+    {#if app.canChooseFolder}
+      <button type="button" class="tool" onclick={() => void app.chooseFolder()}>{t('Choose the folder of the clones')}</button>
+    {/if}
+    {#if app.canCheckUpdates}
+      <button type="button" class="tool" disabled={app.checking} onclick={() => void app.checkUpdates()}>
+        {t('Check for updates')}
+      </button>
+    {/if}
+    {#if app.canUpdate}
+      <button
+        type="button"
+        class="tool"
+        disabled={!app.anyUpdatable || app.updating}
+        title={app.anyUpdatable ? undefined : t('Nothing can be updated on this machine')}
+        onclick={() => void app.updateAll()}
+      >
+        {app.updating ? t('Updating…') : t('Update all')}
+      </button>
+    {/if}
+  </section>
+{/if}
 
 <main>
   {#if app.phase === 'starting'}
@@ -347,24 +387,8 @@
     <h2>{t('The hub does not answer')}</h2>
     <p role="alert" class="problem">{app.problem}</p>
   {:else}
-    <div class="tabs" role="tablist" aria-label={t('Areas of the hub')} tabindex="-1" onkeydown={onTabKey}>
-      {#each shown as name (name)}
-        <button
-          type="button"
-          role="tab"
-          id={`tab-${name}`}
-          class="tab"
-          aria-selected={tab === name}
-          aria-controls={`panel-${name}`}
-          tabindex={tab === name ? 0 : -1}
-          onclick={() => (app.tab = name)}
-        >
-          {t(TAB_NAMES[name])}{#if name === 'updates' && app.updating}<span class="dot" aria-hidden="true"></span>{/if}
-        </button>
-      {/each}
-    </div>
     {#if tab === 'apps'}
-      <div role="tabpanel" id="panel-apps" aria-labelledby="tab-apps">
+      <div id="panel-apps">
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div class="areas" onkeydown={onTileKey} role="presentation">
         <section aria-labelledby="installed-heading">
@@ -412,9 +436,18 @@
           {/if}
         </section>
       </div>
+      <!-- Under the tiles, only when there is something to show: the output of the updates, the lines to type for the
+           web pages. A running update marks Apps in the row above. -->
+      <Updates
+        apps={app.apps}
+        updates={app.updates}
+        web={!app.canUpdate}
+        focus={app.updateFocus}
+        onfocused={() => (app.updateFocus = null)}
+      />
       </div>
     {:else if tab === 'testing'}
-      <div role="tabpanel" id="panel-testing" aria-labelledby="tab-testing">
+      <div id="panel-testing">
         <Monitor
           monitor={app.monitor}
           ci={app.ci}
@@ -425,12 +458,8 @@
           onrun={(name, key, file) => void app.runTests(name, key, file)}
         />
       </div>
-    {:else if tab === 'updates'}
-      <div role="tabpanel" id="panel-updates" aria-labelledby="tab-updates">
-        <Updates apps={app.apps} updates={app.updates} web={!app.canUpdate} focus={app.updateFocus} />
-      </div>
     {:else if tab === 'options'}
-      <div role="tabpanel" id="panel-options" aria-labelledby="tab-options">
+      <div id="panel-options">
         <Options
           settings={settingsOf(app.ci)}
           onsave={(on, minutes) => void app.saveCi(on, minutes)}
@@ -442,7 +471,7 @@
         />
       </div>
     {:else}
-      <div role="tabpanel" id="panel-about" aria-labelledby="tab-about">
+      <div id="panel-about">
         <About
           version={app.version}
           build={app.build}
@@ -505,8 +534,23 @@
     border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
-  .filter {
-    margin-left: auto;
+  .spacer {
+    flex: 1;
+  }
+  /* The row of the tools under the header: a line of its own, set off from the header by the border of the bar. */
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .areas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.1rem;
   }
   .filter input {
     font: inherit;
@@ -534,27 +578,26 @@
   .tool:hover:not(:disabled) {
     background: var(--line);
   }
-  .tabs {
-    display: flex;
-    gap: 0.25rem;
-    border-bottom: 1px solid var(--line);
-  }
-  .tab {
+  /* Like the titles of the menu bar of the kit (the Help menu stands among them), the one in front set off. */
+  .area {
     font: inherit;
-    color: var(--muted);
-    background: transparent;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    padding: 0.4rem 0.9rem;
+    color: var(--text);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 0.25rem 0.6rem;
+    white-space: nowrap;
     cursor: pointer;
   }
-  .tab:hover {
-    color: var(--text);
+  .area:hover {
+    background: var(--surface-2);
+    border-color: var(--line);
   }
-  .tab[aria-selected='true'] {
-    color: var(--text);
+  .area[aria-current='page'] {
     font-weight: 600;
-    border-bottom-color: var(--accent);
+    background: var(--surface-2);
+    border-color: var(--line);
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
   .dot {
     display: inline-block;

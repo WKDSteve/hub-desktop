@@ -1,4 +1,4 @@
-import { expect, FULL, launchRequests, test, until, type Machine, openTab } from './fixture';
+import { area, expect, FULL, launchRequests, test, until, type Machine, openTab } from './fixture';
 import { appColors, colorsOf } from './hubmark';
 
 const tile = (page: import('@playwright/test').Page, id: string) => page.locator(`[data-tile="${id}"]`);
@@ -177,7 +177,7 @@ test('the hub itself: the button under About says the page must pair again, and 
     'The update stops the hub and starts the new build; this page then has to be paired again.',
   );
   await button.click();
-  await expect(page.getByRole('status')).toContainText('Open the hub again and pair this page.');
+  await expect(page.getByRole('status').filter({ hasText: 'Open the hub again and pair this page.' })).toBeVisible();
   await expect(page.locator('[data-hub-update-state]')).toHaveText('Handed over: the new build installs itself');
   await expect(button).toBeDisabled();
   expect(asked).toEqual(['POST']);
@@ -466,15 +466,28 @@ test('an overlay of a newer schema is ignored and the hub still runs', async ({ 
   await expect(tile(page, 'tasks')).toBeVisible();
 });
 
-test('the tabs switch with the arrow keys, and About holds the version, the options the look', async ({ page, hub }) => {
+test('one row holds the areas and the Help menu, the arrow keys walk the areas, and About holds the version', async ({ page, hub }) => {
   await hub.open(page);
-  const tabs = page.getByRole('tablist', { name: 'Areas of the hub' });
-  await expect(tabs.getByRole('tab')).toHaveText(['Apps', 'Updates', 'Options', 'About']);
-  await tabs.getByRole('tab', { name: 'Apps' }).focus();
+  const row = page.getByRole('navigation', { name: 'Areas of the hub' });
+  // Logo, Apps, Options, Help (a menu), About, and Sign out at the right end: all in the one header row.
+  await expect(row.getByRole('button')).toHaveText(['Apps', 'Options', 'About']);
+  await expect(row.getByRole('menuitem', { name: 'Help' })).toBeVisible();
+  const bar = await page.locator('header.bar').boundingBox();
+  for (const name of ['Apps', 'Options', 'Help', 'About', 'Sign out']) {
+    const mark = page.locator('header.bar').getByRole(name === 'Help' ? 'menuitem' : 'button', { name, exact: true });
+    const box = await mark.boundingBox();
+    expect(box && bar && box.y >= bar.y && box.y + box.height <= bar.y + bar.height, name).toBe(true);
+  }
+  await area(page, 'Apps').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true');
+  await expect(area(page, 'Options')).toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('End');
-  await expect(page.getByRole('tabpanel', { name: 'About' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'About' })).toBeVisible();
+  // The row of the tools is for Apps only: the filter is gone from the other areas, and back with Apps.
+  await expect(page.getByRole('searchbox')).toHaveCount(0);
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  await page.keyboard.press('End');
   await expect(page.locator('[data-about]')).toContainText(/Hub \S+/);
   await openTab(page, 'Options');
   await page.getByRole('radio', { name: 'Dark' }).check();
@@ -492,7 +505,7 @@ test('the language is picked in the options, kept over a reload, and speaks Germ
   await page.getByRole('radio', { name: 'Deutsch' }).check();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   // The tabs, the headings and a tile's words follow at once, without a reload.
-  await expect(page.getByRole('tab', { name: 'Optionen' })).toHaveAttribute('aria-selected', 'true');
+  await expect(area(page, 'Optionen')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('radio', { name: 'Dunkel' })).toBeVisible();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
@@ -503,7 +516,7 @@ test('the language is picked in the options, kept over a reload, and speaks Germ
   await page.getByRole('radio', { name: 'Dem Browser folgen' }).check();
   // The browser of the test speaks English: that is what the page follows now.
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.getByRole('tab', { name: 'Options' })).toBeVisible();
+  await expect(area(page, 'Options')).toBeVisible();
 });
 
 test('a reason the hub sends is shown in the language of the page', async ({ page, hubOn }) => {
@@ -537,7 +550,7 @@ test('a refusal of the hub at the start is said in the language of the page', as
 
 test('without an export folder the page shows no monitor', async ({ page, hub }) => {
   await hub.open(page);
-  await expect(page.getByRole('tab', { name: 'Testing' })).toHaveCount(0);
+  await expect(area(page, 'Testing')).toHaveCount(0);
 });
 
 test('the monitor shows a light for each repository of the export, red first, in words', async ({ page, hubOn }) => {
@@ -739,7 +752,9 @@ test('an export that cannot be read is said in a sentence, without its path', as
 test('About: the links, and the hub of a test asks GitHub for nothing', async ({ page, hub }) => {
   const outside: string[] = [];
   page.on('request', (r) => {
-    if (new URL(r.url()).hostname !== '127.0.0.1') outside.push(r.url());
+    // blob: and data: are the page's own; a request to any other host is outside.
+    const url = new URL(r.url());
+    if (/^https?:$/.test(url.protocol) && url.hostname !== '127.0.0.1') outside.push(r.url());
   });
   await hub.open(page);
   await openTab(page, 'About');
@@ -749,7 +764,7 @@ test('About: the links, and the hub of a test asks GitHub for nothing', async ({
     'https://github.com/WKDSteve/hub-desktop/blob/main/LICENSE',
   );
   await page.getByRole('button', { name: 'Check the hub for updates' }).click();
-  await expect(page.getByRole('alert')).toHaveText('This hub does not ask GitHub.');
+  await expect(page.getByRole('alert').filter({ hasText: 'This hub does not ask GitHub.' })).toBeVisible();
   expect(outside).toEqual([]);
 });
 
@@ -759,6 +774,11 @@ test('About: the hub is asked for its releases, and the newest version release i
   await page.route('**/api/hub/hello', async (route) => {
     const doc = await (await route.fetch()).json();
     await route.fulfill({ json: { ...doc, build: 'abc1234' } });
+  });
+  // A hub of the rolling channel (the hub of the tests is a local build, which is compared with nothing).
+  await page.route('**/api/hub/updates', async (route) => {
+    const doc = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...doc, hub: { ...doc.hub, channel: 'rolling' } } });
   });
   await page.route('**/api/hub/check-self', (route) => route.fulfill({ json: answer }));
   await hub.open(page);
@@ -793,12 +813,14 @@ test('Help: the menu by keyboard, the shortcuts, the question mark, in both lang
   await expect(help).toBeVisible();
   await help.getByRole('searchbox').fill('update all');
   await expect(help.getByRole('article')).toContainText('one after the other');
+  // The first Escape empties the search, the second closes the window.
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(help).toBeHidden();
   // The About entry of the menu brings the tab to the front.
   await page.getByRole('menuitem', { name: 'Help' }).click();
   await page.getByRole('menuitem', { name: 'About the hub' }).click();
-  await expect(page.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
+  await expect(area(page, 'About')).toHaveAttribute('aria-current', 'page');
   await openTab(page, 'Options');
   await page.getByRole('radio', { name: 'Deutsch' }).check();
   await page.getByRole('menuitem', { name: 'Hilfe' }).click();

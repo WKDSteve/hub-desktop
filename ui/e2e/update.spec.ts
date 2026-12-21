@@ -1,4 +1,4 @@
-import { DEMO, DEMO_BUILDS, expect, FULL, PAGE_AFTER, PAGE_BEFORE, TAG_HUB, test, openTab } from './fixture';
+import { area, DEMO, openTab, DEMO_BUILDS, expect, FULL, PAGE_AFTER, PAGE_BEFORE, TAG_HUB, test } from './fixture';
 
 // Updates through the real hub. The machine of the tests is the workstation (see the fixture): the programs are never
 // installed, the clone of tasks-web is a real git clone one commit behind an origin in the folder of the test.
@@ -20,9 +20,8 @@ test('the menu of a tile updates its clone, and the program is left on the works
   await tile(page, 'tasks').focus();
   await page.keyboard.press('Shift+Enter');
   await page.getByRole('menuitem', { name: 'Update', exact: true }).click();
-  // The tile says it first (the click leaves the person on the Apps tab), then the Updates tab has the details.
+  // The tile says it first, and the list under the tiles has the details (there is no tab for them).
   await expect(tile(page, 'tasks')).toContainText('Updated: reload its open page', { timeout: 20_000 });
-  await openTab(page, 'Updates');
   const updates = page.getByRole('region', { name: 'Updates' });
   await expect(updates).toContainText('Updated: reload its open page');
   await expect(updates).toContainText('Web page: updated');
@@ -49,12 +48,12 @@ test('"Update output" in the menu of a tile jumps to the output of its last upda
   await page.keyboard.press('Shift+Enter');
   await page.getByRole('menuitem', { name: 'Update', exact: true }).click();
   await expect(tile(page, 'tasks')).toContainText('Updated: reload its open page', { timeout: 20_000 });
-  // Still on the Apps tab, as before; the entry takes the person to the lines of git.
-  await expect(page.getByRole('tab', { name: 'Apps' })).toHaveAttribute('aria-selected', 'true');
+  // Still on Apps; the entry takes the person to the lines of git under the tiles.
+  await expect(area(page, 'Apps')).toHaveAttribute('aria-current', 'page');
   await tile(page, 'tasks').focus();
   await page.keyboard.press('Shift+Enter');
   await page.getByRole('menuitem', { name: /Update output/ }).click();
-  await expect(page.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-update-item="tasks"]')).toBeFocused();
   await expect(page.locator('[data-update-item="tasks"] pre')).toContainText('$ git pull --ff-only');
 });
 
@@ -65,7 +64,6 @@ test('update all leaves a clone with local changes as it is and says why', async
   const all = page.getByRole('button', { name: 'Update all' });
   await expect(all).toBeEnabled();
   await all.click();
-  await openTab(page, 'Updates');
   await expect(page.getByRole('region', { name: 'Updates' })).toContainText('Update failed: the clone has local changes', {
     timeout: 20_000,
   });
@@ -119,7 +117,6 @@ for (const [word, state, result, text] of [
       await route.fulfill({ response: real, json: doc });
     });
     await hub.open(page);
-    await openTab(page, 'Updates');
     const updates = page.getByRole('region', { name: 'Updates' });
     await expect(updates.locator(`[data-attestation="${word}"]`)).toContainText(text);
     if (word === 'failed') {

@@ -1,18 +1,16 @@
 # The tabs of the hub
 
-The tabs under the bar show one part of the hub each.
+The bar has one row: the logo, then Apps, Testing, Options, the Help menu and About, and Sign out on the right. The area in front is marked. Each area shows one part of the hub.
 
 ## Apps
 
-A tile for each app. **Installed** holds what is on this machine; **Install or download** holds the rest, with the way to get it. The filter in the bar (key `/`) hides tiles by name. **Look again** (key `r`) makes the hub look at the machine again.
+A tile for each app. **Installed** holds what is on this machine; **Install or download** holds the rest, with the way to get it. A row of tools under the bar (only under Apps) holds the filter (key `/`), **Look again** (key `r`), **Check for updates** and **Update all**. The filter hides tiles by name; **Look again** makes the hub look at the machine again.
+
+Under the tiles, **Updates** lists for each app what can be updated here, how the last update went and what the programs printed. It is there only when there is something to show; a running update marks Apps in the bar.
 
 ## Testing
 
 Shown only when there is something to show: a testing export folder named in `config.json`, or hints of the CI watcher. Each repository has a light with a word, so that colour is never alone. **Red cases** lists what failed; **Run…** asks Testing to run it.
-
-## Updates
-
-For each app: what can be updated here, how the last update went and what the programs printed.
 
 ## Options
 

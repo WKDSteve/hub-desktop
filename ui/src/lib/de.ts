@@ -37,6 +37,7 @@ export const DE: Record<string, string> = {
     'in einem Terminal aus oder starte den Hub über seinen Link, dann öffnet der Browser ihn gekoppelt.',
   'The hub does not answer': 'Der Hub antwortet nicht',
   'Areas of the hub': 'Bereiche des Hubs',
+  'Tools for the apps': 'Werkzeuge für die Apps',
   Installed: 'Installiert',
   'No installed app matches.': 'Keine installierte App passt.',
   'No app is installed on this machine yet.': 'Auf diesem Rechner ist noch keine App installiert.',
@@ -190,8 +191,6 @@ export const DE: Record<string, string> = {
   // Updates
   Updates: 'Updates',
   'Output of {name}': 'Ausgabe von {name}',
-  'No update has run since the hub started. Update an app from its tile, or press "Update all".':
-    'Seit dem Start des Hubs lief kein Update. Aktualisiere eine App über ihre Kachel oder drücke „Alles aktualisieren“.',
   'Update the pages': 'Die Seiten aktualisieren',
   'This page runs nothing. In the folder of the clones, type:':
     'Diese Seite führt nichts aus. Tippe im Ordner der Klone:',
