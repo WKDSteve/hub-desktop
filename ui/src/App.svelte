@@ -327,7 +327,7 @@
   {#if app.phase === 'ready'}
     <!-- One row: the areas, and the Help menu between Options and About. The area in front says so (aria-current). -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <nav class="areas" aria-label={t('Areas of the hub')} onkeydown={onAreaKey}>
+    <nav class="area-row" aria-label={t('Areas of the hub')} onkeydown={onAreaKey}>
       {#each before as name (name)}
         {@render area(name)}
       {/each}
@@ -546,7 +546,7 @@
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--line);
   }
-  .areas {
+  .area-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

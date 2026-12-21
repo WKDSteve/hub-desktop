@@ -55,7 +55,7 @@
     <h2 id="updates-heading">{t('Updates')}</h2>
     <ul>
       {#each jobs as { app, job, label, attestation } (app.id)}
-        <li data-update-item={app.id} tabindex="-1" class:focused={focus === app.id}>
+        <li data-update-item={app.id} tabindex="-1">
           <span class="name" translate="no">{app.name}</span>
           <span class="state {label.kind}" role={label.kind === 'active' ? 'status' : undefined}>{label.text}</span>
           {#if job.parts.length > 0}
@@ -108,7 +108,7 @@
     border-radius: var(--radius);
     background: var(--surface);
   }
-  .updates > ul > li.focused {
+  .updates > ul > li:focus {
     border-color: var(--accent);
   }
   .name {

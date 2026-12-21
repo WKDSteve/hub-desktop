@@ -466,6 +466,18 @@ test('an overlay of a newer schema is ignored and the hub still runs', async ({ 
   await expect(tile(page, 'tasks')).toBeVisible();
 });
 
+test('the tiles fill the width, and what is not installed stands below what is', async ({ page, hub }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await hub.open(page);
+  const installed = await page.getByRole('region', { name: 'Installed' }).boundingBox();
+  const other = await page.getByRole('region', { name: 'Install or download' }).boundingBox();
+  if (!installed || !other) throw new Error('a section of the tiles is not drawn');
+  expect(other.y).toBeGreaterThanOrEqual(installed.y + installed.height);
+  expect(other.x).toBe(installed.x);
+  // The page less the padding of main (1rem on each side).
+  expect(installed.width).toBeGreaterThan(1000);
+});
+
 test('one row holds the areas and the Help menu, the arrow keys walk the areas, and About holds the version', async ({ page, hub }) => {
   await hub.open(page);
   const row = page.getByRole('navigation', { name: 'Areas of the hub' });
