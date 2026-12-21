@@ -1,2 +1,4 @@
 *.html -text
 SHA256SUMS -text
+# The built page carries the byte order mark in Svelte's own whitespace list: not a lost escape.
+hub.html control-chars
