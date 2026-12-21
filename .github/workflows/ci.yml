@@ -177,11 +177,15 @@ jobs:
       - id: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
-      # What the build ships has a number (measured 180 kB on 2026-11-24, with the German catalog including the reasons
-      # of the hub and the messages of the kit, about a tenth of room): a page that only grows is parsed at every start.
-      # Over it: find what grew before raising it.
+      # What the build ships has a number (measured, about a tenth of room): a page that only grows is parsed at every
+      # start. Over it: find what grew before raising it. Measured 354 kB on 2026-12-21 (180 kB before the help): the
+      # documentation window of the kit is 112 kB of it (markdown-it and its entity table), in a file of its own that
+      # is read when the help opens; the menu bar and texts of the kit and the pages of the help are the rest.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist --budget 200
+        run: python3 ../tools/check-dist-size.py dist --budget 390
+      # The script every start reads, without the documentation window: measured 205 kB on 2026-12-21.
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 ../tools/check-dist-size.py dist/assets/index-*.js --budget 225
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm audit --audit-level high
       # Every CSS feature of the page (its files and each component's <style>) against the target in .mwgrc: Biome's
@@ -370,6 +374,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm web:test
       - run: pnpm web:build
-      # hub.html is parsed at every start from disk: measured 177 kB (23.11.2026), budget with a tenth on top.
-      - run: python ../tools/check-dist-size.py dist-web/hub.html --budget 195
+      # hub.html is parsed at every start from disk: measured 362 kB (2026-12-21; 177 kB before the help, whose
+      # Markdown reader is in the one file), budget with a tenth on top.
+      - run: python ../tools/check-dist-size.py dist-web/hub.html --budget 398
       - run: pnpm web:e2e
