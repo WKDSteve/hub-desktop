@@ -58,7 +58,7 @@
   <button type="button" class="more" tabindex="-1" aria-haspopup="menu" aria-label={label} onclick={onmore}>▾</button>
 {/snippet}
 
-<li class="tile" class:dim={!app.installed} use:contextTarget={hasMenu(app) ? { kind: 'tile', id: app.id } : undefined}>
+<li class="tile" class:dim={!app.installed} class:has-update={update && canUpdate} use:contextTarget={hasMenu(app) ? { kind: 'tile', id: app.id } : undefined}>
   {#if app.installed && app.href}
     <!-- The web hub: the page of the web variant is one link away (same file:// origin), so a click is a navigation. -->
     <a
@@ -271,6 +271,10 @@
   .job.failed {
     color: var(--text);
     font-weight: 600;
+  }
+  /* The button lies over the bottom corner of the tile: the text stops above it, however far the line wraps. */
+  .has-update .main {
+    padding-bottom: 2.5rem;
   }
   .do-update {
     position: absolute;

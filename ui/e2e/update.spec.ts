@@ -206,3 +206,44 @@ test('a local build of the hub is never asked about', async ({ page, hubOn }) =>
   await openTab(page, 'About');
   await expect(page.locator('[data-hub-update]')).toContainText('Not checked yet.');
 });
+
+test('the button of a tile with an update covers none of its text', async ({ page, hubOn }) => {
+  test.slow();
+  const hub = await hubOn({ ...FULL, tasksWebClone: 'behind' });
+  await page.route('**/api/hub/apps', async (route) => {
+    const doc = await (await route.fetch()).json();
+    for (const a of doc.apps) {
+      a.build = a.id === 'tasks' ? '9f3b7ba' : null;
+      // The line that wrapped under the button in the field: the tile says it starts at login.
+      if (a.id === 'tasks') a.autostart = true;
+    }
+    await route.fulfill({ json: doc });
+  });
+  await page.route('https://api.github.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Rolling build (1234567)' }),
+    }),
+  );
+  await hub.open(page);
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  const button = page.getByRole('button', { name: 'Update Tasks' });
+  await expect(button).toBeVisible();
+  // A narrow tile makes the line wrap under the badge, as in the screenshot (the style property: the page's policy
+  // allows no style element). Whatever its width, the text ends above the button: nothing lies beside or under it.
+  for (const width of ['9rem', '10rem', '12rem', '20rem']) {
+    const clash = await tile(page, 'tasks').evaluate((main, w) => {
+      (main.parentElement as HTMLElement).style.width = w;
+      const over = main.parentElement?.querySelector('.do-update')?.getBoundingClientRect();
+      if (!over) return ['no button'];
+      const hit: string[] = [];
+      for (const el of main.querySelectorAll('.name, .state, .chip, .update, .note, .job')) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.bottom > over.top + 0.5) hit.push(`${el.className} ends at ${r.bottom}, the button starts at ${over.top}`);
+      }
+      return hit;
+    }, width);
+    expect(clash, width).toEqual([]);
+  }
+});
