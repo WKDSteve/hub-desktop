@@ -77,6 +77,7 @@ impl LoginEntries for SystemLogin {
             },
             extra_files: &[],
             uninstall_script: "",
+            version: "0.0.0",
         };
         appkit_hub::background::autostart_for(&other, Autostart::Off, Path::new("")).map(|_| ())
     }
