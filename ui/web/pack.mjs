@@ -20,8 +20,11 @@ import { assemble as assemblePage, CSP_STRICT, readDist as readKitDist, verifySh
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The page may not request anything and starts no WASM and no worker. */
-export const CSP = CSP_STRICT;
+/**
+ * The page may not request anything and starts no WASM and no worker. A string reaches no HTML or script sink: the one
+ * Trusted Types policy is Svelte's (its templates); the page's own code has no sink.
+ */
+export const CSP = `${CSP_STRICT}; require-trusted-types-for 'script'; trusted-types svelte-trusted-html`;
 
 /** The single file. */
 export function assemble({ css, js, build }) {

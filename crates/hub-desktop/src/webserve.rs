@@ -236,6 +236,9 @@ mod tests {
         let kit = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
         assert_eq!(policy(kit).as_deref(), Some(kit));
         assert_eq!(policy(CSP_STRICT).as_deref(), Some(CSP_STRICT));
+        // The pages demand Trusted Types; the directives are words like the others and go into the header.
+        let typed = format!("{kit}; require-trusted-types-for 'script'; trusted-types svelte-trusted-html tasks-web");
+        assert_eq!(policy(&typed), Some(typed.clone()));
     }
 
     /// A page that carries another policy, none, or one that is not plain gets the strict one: the header is

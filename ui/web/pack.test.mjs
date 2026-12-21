@@ -12,6 +12,11 @@ test('the page is one file with the strict policy and nothing it loads', () => {
   assert.doesNotMatch(CSP, /wasm|worker/);
 });
 
+test("the policy demands Trusted Types with Svelte's policy and no other", () => {
+  assert.ok(CSP.includes("require-trusted-types-for 'script'"), CSP);
+  assert.ok(CSP.split('; ').includes('trusted-types svelte-trusted-html'), CSP);
+});
+
 test('a script in the script is not the end of the file', () => {
   const html = assemble({ css: '', js: 'const s = "</script><b>"', build: 'x' });
   assert.deepEqual(verifyShell(html), []);
