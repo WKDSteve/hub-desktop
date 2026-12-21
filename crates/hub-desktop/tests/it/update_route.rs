@@ -177,6 +177,8 @@ struct Setup {
     /// The release the hub is a build of (a rolling build unless a test says otherwise), and its version.
     channel: Channel,
     version: &'static str,
+    /// The releases of the hub may be asked for (a hub of a person; off in a hub of a test).
+    ask_releases: bool,
 }
 
 impl Default for Setup {
@@ -189,6 +191,7 @@ impl Default for Setup {
             require_attestation: false,
             channel: Channel::Rolling,
             version: "0.1.0",
+            ask_releases: true,
         }
     }
 }
@@ -242,6 +245,7 @@ impl Hub {
             Arc::clone(&launcher),
             UpdateConfig::new(setup.role, tools, Some(machine.path("cfg-hub/updates")))
                 .requiring_attestation(setup.require_attestation)
+                .asking_releases(setup.ask_releases)
                 .for_hub(SelfBuild {
                     channel: setup.channel,
                     version: setup.version.to_owned(),
@@ -1833,4 +1837,76 @@ async fn a_local_build_of_the_hub_does_not_update_itself() {
     assert!(hub.seen().is_empty());
     assert!(hub.apart().is_empty());
     hub.server.shutdown().await;
+}
+
+/// The answer of `gh release list` for the hub: one line per release, `<tag> <isPrerelease> <name>`.
+fn hub_list(lines: &'static [&'static str]) -> Box<Answer> {
+    Box::new(move |name, step| {
+        if name == "gh" && arg(step, 1) == "list" {
+            ok(lines)
+        } else {
+            fail(&["unexpected"])
+        }
+    })
+}
+
+#[tokio::test]
+async fn the_releases_of_the_hub_are_asked_of_gh_when_the_person_asks_and_nothing_is_downloaded() {
+    let hub = Hub::new(
+        "hub-check-self",
+        Setup {
+            tasks_web: false,
+            // Also on a workstation: it reads the list, it installs nothing.
+            role: Role::Workstation,
+            ..Setup::default()
+        },
+        hub_list(&[
+            "v0.9.0 false v0.9.0",
+            "v0.10.0 false v0.10.0",
+            "v0.11.0 true v0.11.0 rc",
+            "latest true Rolling build (abc1234)",
+        ]),
+    )
+    .await;
+    let reply = hub.post("/api/hub/check-self", "{}").await;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    assert_eq!(reply.json()["release"], "v0.10.0", "{reply:?}");
+    assert_eq!(reply.json()["build"], "abc1234", "{reply:?}");
+    let seen = hub.seen();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert!(
+        seen[0].starts_with("gh release list -R WKDSteve/hub-desktop --exclude-drafts"),
+        "{seen:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_hub_of_a_test_asks_no_releases_and_a_gh_that_does_not_answer_is_said() {
+    let quiet = Hub::new(
+        "hub-check-self-off",
+        Setup {
+            tasks_web: false,
+            ask_releases: false,
+            ..Setup::default()
+        },
+        hub_list(&[]),
+    )
+    .await;
+    let reply = quiet.post("/api/hub/check-self", "{}").await;
+    assert_eq!(reply.status, 409, "{reply:?}");
+    assert_eq!(reply.json()["error"]["code"], "not_available", "{reply:?}");
+    assert!(quiet.seen().is_empty());
+
+    let offline = Hub::new(
+        "hub-check-self-offline",
+        Setup {
+            tasks_web: false,
+            ..Setup::default()
+        },
+        Box::new(|_, _| fail(&["no network"])),
+    )
+    .await;
+    let reply = offline.post("/api/hub/check-self", "{}").await;
+    assert_eq!(reply.status, 409, "{reply:?}");
+    assert_eq!(reply.json()["error"]["code"], "no_answer", "{reply:?}");
 }

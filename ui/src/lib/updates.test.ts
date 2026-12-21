@@ -455,7 +455,7 @@ describe('App and the update check', () => {
     expect(state.hubUpdate).toBe('1234567');
     expect(state.hasUpdate('tasks')).toBe(false);
     // No tile carries a badge, so the sentence names the hub, not "1 update".
-    expect(state.toast?.text).toBe('The hub itself has a newer build (see Options).');
+    expect(state.toast?.text).toBe('The hub itself has a newer build (see About).');
   });
 
   it('names the tiles and the hub apart when both have a newer build', async () => {
@@ -466,7 +466,7 @@ describe('App and the update check', () => {
     await state.checkUpdates();
     expect(state.hasUpdate('tasks')).toBe(true);
     expect(state.hubUpdate).toBe('1234567');
-    expect(state.toast?.text).toBe('1 update is available. The hub itself has a newer build (see Options).');
+    expect(state.toast?.text).toBe('1 update is available. The hub itself has a newer build (see About).');
   });
 
   it('is quiet about the hub when it runs the build GitHub names', async () => {
@@ -648,7 +648,7 @@ describe('App and a hub of a tag release', () => {
     await state.checkUpdates();
     expect(g.asked.map((a) => a.url)).toEqual(['https://api.github.com/repos/WKDSteve/hub-desktop/releases?per_page=30']);
     expect(state.hubUpdate).toBe('v0.10.0');
-    expect(state.toast?.text).toBe('The hub itself has a newer build (see Options).');
+    expect(state.toast?.text).toBe('The hub itself has a newer build (see About).');
   });
 
   it('is quiet when the hub runs the newest tag release', async () => {

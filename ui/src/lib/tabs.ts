@@ -2,18 +2,19 @@
 
 import { msg } from './i18n.svelte';
 
-export type Tab = 'apps' | 'testing' | 'updates' | 'options';
+export type Tab = 'apps' | 'testing' | 'updates' | 'options' | 'about';
 
 export const TAB_NAMES: Record<Tab, string> = {
   apps: msg('Apps'),
   testing: msg('Testing'),
   updates: msg('Updates'),
   options: msg('Options'),
+  about: msg('About'),
 };
 
 /** The tabs that are shown: Testing only where there is something to show (an export folder or hints of the watcher). */
 export function visibleTabs(testing: boolean): Tab[] {
-  return testing ? ['apps', 'testing', 'updates', 'options'] : ['apps', 'updates', 'options'];
+  return testing ? ['apps', 'testing', 'updates', 'options', 'about'] : ['apps', 'updates', 'options', 'about'];
 }
 
 /** The tab in front, or the first one when the one asked for is not shown (Testing went away). */

@@ -157,7 +157,7 @@ export const DE: Record<string, string> = {
   'GitHub has a newer release of the hub: {tag}.': 'GitHub hat ein neueres Release des Hubs: {tag}.',
   'Release {tag} of the hub': 'Release {tag} des Hubs',
   'Rolling release of the hub': 'Rolling-Release des Hubs',
-  'The hub itself has a newer build (see Options).': 'Der Hub selbst hat einen neueren Build (siehe Optionen).',
+  'The hub itself has a newer build (see About).': 'Der Hub selbst hat einen neueren Build (siehe Über).',
 
   // Tiles
   'Not checked': 'Nicht geprüft',
@@ -422,4 +422,23 @@ export const DE: Record<string, string> = {
     'der Hub wird durch seinen neuen Build ersetzt; öffne ihn erneut und aktualisiere dann',
   'it is a local build; only a build of a release updates itself':
     'es ist ein lokaler Build; nur ein Build aus einem Release aktualisiert sich selbst',
+
+  // About and Help
+  'Help': 'Hilfe',
+  'Menu of the hub': 'Menü des Hubs',
+  'About the hub': 'Über den Hub',
+  'Keyboard shortcuts': 'Tastenkürzel',
+  'The help could not be loaded. Load the page again.': 'Die Hilfe ließ sich nicht laden. Lade die Seite neu.',
+  'GitHub repository': 'GitHub-Repository',
+  'License: {name}': 'Lizenz: {name}',
+  'This page is one file and updates nothing. A new version comes from the repository of the web hub.': 'Diese Seite ist eine Datei und aktualisiert nichts. Eine neue Version kommt aus dem Repository des Web-Hubs.',
+  'Repository of the web hub': 'Repository des Web-Hubs',
+  'The hub is current.': 'Der Hub ist aktuell.',
+  'GitHub names nothing this build can be compared with.': 'GitHub nennt nichts, womit sich dieser Build vergleichen lässt.',
+  'Not checked yet.': 'Noch nicht geprüft.',
+  'Version release {tag}': 'Versions-Release {tag}',
+  'There is no version release yet.': 'Es gibt noch kein Versions-Release.',
+  'Checking …': 'Prüfe …',
+  'Check the hub for updates': 'Hub auf Updates prüfen',
+  'This hub does not ask GitHub.': 'Dieser Hub fragt GitHub nicht.',
 };

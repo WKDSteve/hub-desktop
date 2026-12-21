@@ -212,7 +212,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `SHEET_MACHINES`, nie in ein zweites Skript.
 - Der Hub selbst geht mit in dieselbe Runde (`updates::selfApp`, Schlüssel `SELF_ID` = `hub-desktop`, Repo
   `WKDSteve/hub-desktop`), mit dem Build aus seinem `hello` (über appkit ab v0.89.0); ein Release und ein lokaler Build
-  `…dirty` sind keine Commit-ID und werden nie gefragt. Einen neueren Build nennt „Options“ → „About“
+  `…dirty` sind keine Commit-ID und werden nie gefragt. Einen neueren Build nennt der Reiter „About“
   (`App.hubUpdate`, `[data-hub-update]`) mit Link auf den Rolling-Release; keine Kachel; das Update auf Knopfdruck steht unter „Updates (M2, Teil 2)“ (Der Hub selbst).
 
 ## Updates (M2, Teil 2)
@@ -264,9 +264,16 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   App-Update mehr (es wäre ein Kind des gehenden Hubs): neue Anfragen `hub_updating`, Wartendes `skipped`
   (`Updater::leave_the_queue`). Der Download-Ordner der
   Übergabe bleibt, `Updater::sweep_self` räumt ihn beim nächsten Start bzw. Selbst-Update. Seite: Knopf "Update the
-  hub" unter "Options" → "About" nur bei bekanntem neuerem Build (`[data-hub-update-button]`, Hinweis auf das neue
+  hub" im Reiter "About" nur bei bekanntem neuerem Build (`[data-hub-update-button]`, Hinweis auf das neue
   Pairing per `aria-describedby`). Tests: `tests/it/update_route.rs` (Fake-Runner mit `start_apart`), e2e mit
   abgefangenen Routen (`hub.spec.ts`, der Fixture-Hub bleibt Workstation).
+- Reiter "About" (`About.svelte`, `lib/about.ts`): Version, Links (`AboutLinks`), Stand des Hubs, Release-Knopf, Grund,
+  warum hier nichts installiert wird. "Check the hub for updates" ist `POST /api/hub/check-self` (in `MUTATION_ROUTES`,
+  `Updater::hub_releases`): nur auf Knopfdruck `gh release list` auf `SELF_REPO`, lädt nichts. Ein Test-Hub fragt nie
+  (`app.rs`: `asking_releases(ciwatch::allowed)`, sonst `not_available`). Die Seite fragt GitHub dafür nie selbst.
+- Hilfe: Menü "Help" (`MenuBar`, `DocsDialog` aus appkit-ui, erst beim Öffnen geladen), Taste `?`; Texte je Sprache in
+  `ui/src/help/{en,de}/*.md` (`help.test.ts` hält beide Sprachen gleich). Wer Reiter, Kachel-Aktionen, Update oder
+  Tasten ändert, zieht diese Seiten nach.
 - Kanal des Hubs (`channel.rs`, Entscheidung Stefans 2026-12-08 „Tag → nächster Tag“): `rolling` (`HUB_DESKTOP_BUILD`
   aus `rolling.yml`), `tag` (`HUB_DESKTOP_RELEASE=1` aus beiden Build-Jobs von `release.yml`), sonst `local` (auch
   `cargo build --release`). `tools/check-rolling-workflow.py` hält die Marken an ihrem Ort. `hub` in

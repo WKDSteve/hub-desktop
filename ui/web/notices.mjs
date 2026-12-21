@@ -16,6 +16,13 @@ export const NOTICES_FILE = join(here, 'THIRD-PARTY-NOTICES.md');
 export const COMPONENTS = [
   { name: 'Svelte (client runtime)', pkg: 'svelte', license: 'MIT', copyright: 'Copyright (c) 2016-2025 Svelte Contributors.' },
   { name: 'clsx (dependency of the Svelte runtime)', pkg: 'clsx', license: 'MIT', copyright: 'Copyright (c) Luke Edwards (lukeed.com).' },
+  // The Markdown reader of the documentation window (the help).
+  { name: 'markdown-it', pkg: 'markdown-it', license: 'MIT', copyright: 'Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.' },
+  { name: 'linkify-it (dependency of markdown-it)', pkg: 'linkify-it', license: 'MIT', copyright: 'Copyright (c) 2015 Vitaly Puzrin.' },
+  { name: 'mdurl (dependency of markdown-it)', pkg: 'mdurl', license: 'MIT', copyright: 'Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin.' },
+  { name: 'uc.micro (dependency of markdown-it)', pkg: 'uc.micro', license: 'MIT', copyright: 'Copyright Mathias Bynens.' },
+  { name: 'punycode.js (dependency of markdown-it)', pkg: 'punycode.js', license: 'MIT', copyright: 'Copyright Mathias Bynens.' },
+  { name: 'entities (dependency of markdown-it)', pkg: 'entities', license: 'BSD-2-Clause', copyright: 'Copyright (c) Felix Böhm.' },
 ];
 
 const MIT = `Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -35,6 +42,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`;
+
+const BSD_2 = `Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`;
 
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -62,9 +78,13 @@ export function noticesText(lock) {
     '',
     'First-party code in the page, all MIT, Copyright (c) 2026 Stefan Bartl: hub-desktop, appkit.',
     '',
-    'MIT License (all components above)',
+    'MIT License (all components above marked MIT)',
     '',
     MIT,
+    '',
+    'BSD 2-Clause License (the components above marked BSD-2-Clause)',
+    '',
+    BSD_2,
   ].join('\n');
 }
 
@@ -88,9 +108,13 @@ export function noticesMarkdown(lock) {
     '',
     ...all.map((c) => `- ${c.name}: ${c.copyright}`),
     '',
-    '## MIT License (all components above)',
+    '## MIT License (all components above marked MIT)',
     '',
     MIT,
+    '',
+    '## BSD 2-Clause License (the components above marked BSD-2-Clause)',
+    '',
+    BSD_2,
   ].join('\n')}\n`;
 }
 

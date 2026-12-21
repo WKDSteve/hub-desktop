@@ -66,6 +66,10 @@ only); its `install.sh` installs exactly that release.
   link to the release page and its checksums. An app that does not exist yet (`Takt Player`) says it is planned.
 - **Updates** with one click per tile, or all at once with **Update all**: the program from its release, the web
   variant from its clone (see below).
+- **About** (its own tab): the version and build, the repository and license, the newest version release and the
+  update of the hub itself.
+- **Help**: the menu **Help** in the bar (also `Alt`+`H`, or `?` for the documentation window) explains the tabs, the
+  actions of a tile, updating and the keys, in English and German, with no network.
 - Later: handing work from one app to another, and report viewers.
 
 ## How it is built
@@ -181,7 +185,7 @@ From a checkout, `.\scripts\build-install.ps1` builds and installs for the curre
 install or remove in a Claude session and in an elevated one (`-AllowElevated` for a build machine); `-BuildOnly` works
 in either.
 
-Which hub runs: "Options" → "About" shows its version and, for a rolling build or one of `build-install.ps1`, the commit
+Which hub runs: the tab "About" shows its version and, for a rolling build or one of `build-install.ps1`, the commit
 it was built from (`Hub 0.1.0 (build abc1234)`; "with uncommitted changes" when the checkout had some). A release shows
 the version alone; `hub-desktop --version` says the same. **Check for updates** asks about such a hub too: when the
 rolling release names a newer commit, "About" says so and links to it; on the private machine it also offers **Update
@@ -263,7 +267,10 @@ by the request.
 ### Update the hub itself
 
 The hub is not one of its tiles and not part of **Update all**. When **Check for updates** found a newer rolling build
-of the hub, "Options" → "About" offers **Update the hub** (Windows, private machine, as for the programs above). It
+of the hub, or **Check the hub for updates** in the tab "About" did, "About" offers **Update the hub** (Windows,
+private machine, as for the programs above). **Check the hub for updates** asks the hub, which runs `gh release list`;
+the page itself fetches nothing from GitHub for it. It names the newest version release (`vX.Y.Z`), with a link, or
+says there is none. It
 takes the same way as a program of the kit: `gh` downloads `SHA256SUMS` and `hub-desktop-windows-x86_64.exe` of the
 rolling build `latest`, the hub checks the file against the sums and its attestation, asks it `--version`, and then
 starts its `install`. That install stops the hub that asked for it, so it is started apart from the hub (its own

@@ -5,6 +5,16 @@
 -- has no command surface for `testing surface`, so no entry names one.
 return {
   {
+    id = "hub-desktop.about",
+    title = "About: version, repository and license, the newest version release and whether the hub is current",
+    docs = "README.md",
+  },
+  {
+    id = "hub-desktop.help",
+    title = "Help: a menu and a documentation window that explain the tabs, tiles, updates and keys",
+    docs = "README.md",
+  },
+  {
     id = "hub-desktop.install",
     title = "Install for the user without administrator rights, with a Start menu link and a desktop link",
     docs = "README.md",
@@ -36,7 +46,7 @@ return {
   },
   {
     id = "hub-desktop.update-self",
-    title = "Update the hub under Options -> About replaces the running hub with its checked rolling build",
+    title = "Update the hub under About replaces the running hub with its checked rolling build",
     docs = "README.md",
   },
   {

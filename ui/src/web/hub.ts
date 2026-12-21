@@ -14,7 +14,7 @@ import type {
   RunResult,
   StopResult,
   UpdateInfo,
-  UpdateResult,
+  HubReleases, UpdateResult,
 } from '../lib/api';
 import type { FolderOutcome, Presence } from '../lib/app.svelte';
 import { CI_NONE, type CiView } from '../lib/ci';
@@ -250,6 +250,10 @@ export class WebHub implements HubApi, Presence {
   }
 
   async updateSelf(): Promise<UpdateResult> {
+    throw new Error('the web hub runs nothing');
+  }
+
+  async checkSelf(): Promise<HubReleases> {
     throw new Error('the web hub runs nothing');
   }
 

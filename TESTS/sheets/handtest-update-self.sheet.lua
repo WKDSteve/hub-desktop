@@ -1,4 +1,4 @@
--- The hub updates itself for real: "Update the hub" under Options -> About downloads the rolling build of
+-- The hub updates itself for real: "Update the hub" under About downloads the rolling build of
 -- hub-desktop (gh, checked against SHA256SUMS and its attestation), asks it --version and hands its install to a
 -- process apart from the hub, which stops this hub and starts the new one. A sheet never installs a release
 -- (.testing.lua keeps every hub on NVIM_MACHINE_ROLE=workstation); tests/it/update_route.rs checks the steps with a fake
@@ -11,7 +11,7 @@ return {
   task = "hub-desktop/abnahme-der-hub-aktualisiert-sich-selbst-aus-seinem-release",
   engine = "manual",
   steps = {
-    { ask = "Check for updates, then Options -> About: the newer build, the pairing note and Update the hub?" },
+    { ask = "Check for updates, then About: the newer build, the pairing note and Update the hub?" },
     { ask = "Update the hub: downloaded, attested, then Handed over and the message to pair again?" },
     { ask = "The tray icon goes and comes back; Open hub in its menu shows About with the new build?" },
     { ask = "No console window opened, and Update the hub stays off until the page is paired again?" },

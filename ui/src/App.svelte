@@ -10,6 +10,13 @@
   import { active, updatable, whyNot } from './lib/updating';
   import Monitor from './Monitor.svelte';
   import Options from './Options.svelte';
+  import About from './About.svelte';
+  import MenuBar, { type Menu } from 'appkit-ui/MenuBar.svelte';
+  import { helpItems } from 'appkit-ui/docs';
+  import { kitTexts, type KitKey, lookup } from 'appkit-ui/i18n';
+  import { helpDocs } from './help';
+  import { hubStatus } from './lib/about';
+  import { LICENSE, REPO_URL } from './lib/project';
   import { ciLines, settingsOf } from './lib/ci';
   import { effectiveTab, TAB_NAMES, type Tab, tabAfterKey, visibleTabs } from './lib/tabs';
   import { applyTheme, loadTheme, saveTheme, type Theme } from './lib/theme';
@@ -144,6 +151,53 @@
   const updateHint = (id: string): string =>
     active(app.updates[id]?.job) ? t('An update is on its way') : whyNot(app.updates[id]);
 
+  // The Help menu and the documentation window of the kit, as in the other apps.
+  const docs = $derived(helpDocs(lang()));
+  const kit = (key: KitKey, params?: Record<string, string | number>): string => lookup(kitTexts[lang()], key, params);
+  let docsOpen = $state(false);
+  let docsAt = $state<string | null>(null);
+  // The window reads Markdown: it comes with the first opening of Help, not with the start of the page.
+  let DocsDialog = $state.raw<(typeof import('appkit-ui/DocsDialog.svelte'))['default'] | null>(null);
+  async function openDocs(id: string | null): Promise<void> {
+    try {
+      DocsDialog = (await import('appkit-ui/DocsDialog.svelte')).default;
+    } catch {
+      app.toast = { kind: 'error', text: t('The help could not be loaded. Load the page again.') };
+      return;
+    }
+    docsAt = id;
+    docsOpen = true;
+  }
+  const menus = $derived<Menu[]>([
+    {
+      id: 'help',
+      label: t('Help'),
+      mnemonic: 'H',
+      items: [
+        {
+          kind: 'action',
+          label: t('About the hub'),
+          disabled: app.phase !== 'ready',
+          onselect: () => (app.tab = 'about'),
+        },
+        {
+          kind: 'action',
+          label: t('Keyboard shortcuts'),
+          shortcut: '?',
+          onselect: () => void openDocs('keys'),
+        },
+        ...helpItems({
+          text: kit,
+          docs,
+          opendoc: (id) => void openDocs(id),
+          opensearch: () => void openDocs(null),
+          repo: { url: REPO_URL },
+          license: LICENSE,
+        }),
+      ],
+    },
+  ]);
+
   onMount(() => {
     langChoice = loadChoice(themeStorage());
     setLang(resolveLang(langChoice, navigator.language));
@@ -200,6 +254,8 @@
 
   function onWindowKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    // The documentation window is modal: its keys are its own.
+    if (docsOpen) return;
     if (typing(event.target)) {
       if (event.key === 'Escape' && event.target === filterBox) {
         app.filter = '';
@@ -210,6 +266,9 @@
     if (event.key === '/') {
       event.preventDefault();
       filterBox?.focus();
+    } else if (event.key === '?') {
+      event.preventDefault();
+      void openDocs(null);
     } else if (event.key === 'r') {
       event.preventDefault();
       void app.rescan();
@@ -243,6 +302,7 @@
 <header class="bar">
   <Brand label="Hub"><span class="brand-mark"><img src={mark} alt="" width="20" height="20" />Hub</span></Brand>
   <h1 class="sr-only">Hub</h1>
+  <MenuBar {menus} label={t('Menu of the hub')} />
   <label class="filter">
     <span class="sr-only">{t('Filter the apps')}</span>
     <input bind:this={filterBox} type="search" spellcheck="false" autocomplete="off" placeholder={t('Filter  (/)')} aria-keyshortcuts="/" bind:value={app.filter} />
@@ -369,7 +429,7 @@
       <div role="tabpanel" id="panel-updates" aria-labelledby="tab-updates">
         <Updates apps={app.apps} updates={app.updates} web={!app.canUpdate} focus={app.updateFocus} />
       </div>
-    {:else}
+    {:else if tab === 'options'}
       <div role="tabpanel" id="panel-options" aria-labelledby="tab-options">
         <Options
           settings={settingsOf(app.ci)}
@@ -379,14 +439,41 @@
           onTheme={setTheme}
           {langChoice}
           onLang={pickLang}
+        />
+      </div>
+    {:else}
+      <div role="tabpanel" id="panel-about" aria-labelledby="tab-about">
+        <About
           version={app.version}
           build={app.build}
-          newer={app.hubUpdate}
           self={app.hubSelf}
+          web={!app.canUpdate}
+          status={hubStatus(app.hubSelf?.channel, app.build, app.hubSelf?.version ?? app.version, app.hubCheck, app.hubUpdate)}
+          release={app.hubCheck?.release ?? null}
+          checked={app.hubCheck !== null}
+          checking={app.hubChecking}
+          problem={app.hubCheckProblem}
+          onCheck={() => void app.checkHub()}
           onUpdateHub={() => void app.updateHub()}
         />
       </div>
     {/if}
+  {/if}
+  {#if DocsDialog}
+    <DocsDialog
+      open={docsOpen}
+      {docs}
+      docId={docsAt}
+      onclose={() => (docsOpen = false)}
+      labels={{
+        title: kit('kit.docs.title'),
+        label: kit('kit.docs.label'),
+        placeholder: kit('kit.docs.placeholder'),
+        none: kit('kit.docs.none'),
+        list: kit('kit.docs.list'),
+        close: kit('kit.dismiss'),
+      }}
+    />
   {/if}
   <!-- Inside the landmark: the menu is drawn at the pointer, but its content belongs to the page (axe: region). -->
   <ContextMenu {registry} label={t('Other ways to open the app')} />

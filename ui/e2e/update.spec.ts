@@ -179,10 +179,10 @@ test('a hub of a tag release is offered the newest higher tag release, not the r
   expect(said.hub?.channel).toBe('tag');
   expect(said.hub?.version).toMatch(/^\d+\.\d+\.\d+$/);
   await page.getByRole('button', { name: 'Check for updates' }).click();
-  await expect(page.getByRole('status')).toContainText('The hub itself has a newer build (see Options).');
+  await expect(page.getByRole('status')).toContainText('The hub itself has a newer build (see About).');
   // Only the list of the tag releases of the hub was asked, at the fake: not its rolling build, nothing of GitHub.
   expect(asked).toEqual(['fake /repos/WKDSteve/hub-desktop/releases?per_page=30']);
-  await openTab(page, 'Options');
+  await openTab(page, 'About');
   await expect(page.locator('[data-hub-update]')).toContainText('GitHub has a newer release of the hub: v99.0.0.');
   await expect(page.getByRole('link', { name: 'Release v99.0.0 of the hub' })).toHaveAttribute(
     'href',
@@ -203,6 +203,6 @@ test('a local build of the hub is never asked about', async ({ page, hubOn }) =>
   await page.getByRole('button', { name: 'Check for updates' }).click();
   await expect(page.getByRole('status')).toContainText('No app can be checked');
   expect(asked).toEqual([]);
-  await openTab(page, 'Options');
-  await expect(page.locator('[data-hub-update]')).toHaveCount(0);
+  await openTab(page, 'About');
+  await expect(page.locator('[data-hub-update]')).toContainText('Not checked yet.');
 });

@@ -1,0 +1,13 @@
+# Updating
+
+## Looking for updates
+
+**Check for updates** in the bar asks GitHub about the apps, and the hub itself, at most once a day each. A tile with a newer build says so.
+
+## One app, all apps
+
+**Update** in the menu of a tile updates one app. **Update all** updates everything that can be updated here, one after the other. A web app is pulled into its clone; a native program is installed from its release, checked against its sums, on a private machine only. The tab Updates shows each step.
+
+## The hub itself
+
+In the tab **About**, **Check the hub for updates** asks which releases there are. When a newer one is named, **Update the hub** installs it: the hub stops, the new one starts, and this page has to be paired again. Where the hub cannot update itself, About says why.

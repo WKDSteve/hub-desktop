@@ -359,7 +359,7 @@ async fn monitor_run(State(core): State<Arc<Core<HubRuntime>>>, body: Bytes) -> 
 
 /// The routes that change something (a `POST`, a session and a JSON body): `{id}` stands for an app. The
 /// tests ask each of them without a session, with a wrong content type and with a body that is not one.
-pub const MUTATION_ROUTES: [&str; 10] = [
+pub const MUTATION_ROUTES: [&str; 11] = [
     "apps/{id}/launch",
     "apps/{id}/mode",
     "rescan",
@@ -370,6 +370,7 @@ pub const MUTATION_ROUTES: [&str; 10] = [
     "ci/settings",
     "update-self",
     "monitor/run",
+    "check-self",
 ];
 
 /// What a click sends: a mode, or nothing (the default of the app). Nothing else is read.
@@ -615,6 +616,20 @@ async fn updates(State(core): State<Arc<Core<HubRuntime>>>) -> Json<Value> {
     }))
 }
 
+/// `POST /api/hub/check-self`: which releases of the hub GitHub names (`release`, the newest `vX.Y.Z`; `build`, the
+/// commit of the rolling build). The hub asks with `gh`; the page fetches nothing for it. The body is `{}`; nothing
+/// in it is read.
+async fn check_self(State(core): State<Arc<Core<HubRuntime>>>, _body: Bytes) -> Response {
+    match core.rt().updater().hub_releases().await {
+        Ok(found) => Json(found).into_response(),
+        Err(why) => appkit_hub::error_body(
+            StatusCode::CONFLICT,
+            why,
+            "the releases of the hub cannot be asked for here",
+        ),
+    }
+}
+
 /// `POST /api/hub/update-self`: queue an update of the hub itself from its rolling build. The body is `{}`; nothing
 /// in it is read. Its install stops this hub: the page then pairs with the new one.
 async fn update_self(State(core): State<Arc<Core<HubRuntime>>>, _body: Bytes) -> Response {
@@ -714,6 +729,10 @@ fn routes(core: &Arc<Core<HubRuntime>>) -> Router<Arc<Core<HubRuntime>>> {
         .route(
             &IDENTITY.route(MUTATION_ROUTES[9]),
             post(monitor_run).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &IDENTITY.route(MUTATION_ROUTES[10]),
+            post(check_self).layer(DefaultBodyLimit::max(small)),
         )
 }
 

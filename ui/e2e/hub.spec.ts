@@ -97,7 +97,7 @@ test('a tile says whether the app starts with the login, and says nothing when t
   await expect(tile(page, 'docmap')).not.toContainText(/login|autostart/i);
 });
 
-test('the hub itself: the button asks about its own build too, and the options name the newer one', async ({ page, hub }) => {
+test('the hub itself: the button asks about its own build too, and About names the newer one', async ({ page, hub }) => {
   const asked: string[] = [];
   await page.route('**/api/hub/hello', async (route) => {
     const doc = await (await route.fetch()).json();
@@ -112,15 +112,15 @@ test('the hub itself: the button asks about its own build too, and the options n
     });
   });
   await hub.open(page);
-  await openTab(page, 'Options');
+  await openTab(page, 'About');
   await expect(page.locator('[data-about]')).toContainText('(build abc1234)');
-  await expect(page.locator('[data-hub-update]')).toHaveCount(0);
+  await expect(page.locator('[data-hub-update]')).toContainText('Not checked yet.');
 
   await openTab(page, 'Apps');
   await page.getByRole('button', { name: 'Check for updates' }).click();
-  await expect(page.getByRole('status')).toContainText('The hub itself has a newer build (see Options).');
+  await expect(page.getByRole('status')).toContainText('The hub itself has a newer build (see About).');
   expect(asked).toEqual(['https://api.github.com/repos/WKDSteve/hub-desktop/releases/tags/latest']);
-  await openTab(page, 'Options');
+  await openTab(page, 'About');
   await expect(page.locator('[data-hub-update]')).toContainText('GitHub has a newer build of the hub: 1234567.');
   await expect(page.getByRole('link', { name: 'Rolling release of the hub' })).toHaveAttribute(
     'href',
@@ -170,7 +170,7 @@ test('the hub itself: the button under About says the page must pair again, and 
   });
   await hub.open(page);
   await page.getByRole('button', { name: 'Check for updates' }).click();
-  await openTab(page, 'Options');
+  await openTab(page, 'About');
   const button = page.getByRole('button', { name: 'Update the hub' });
   // Before the click the page says what the update does to it.
   await expect(button).toHaveAccessibleDescription(
@@ -466,16 +466,17 @@ test('an overlay of a newer schema is ignored and the hub still runs', async ({ 
   await expect(tile(page, 'tasks')).toBeVisible();
 });
 
-test('the tabs switch with the arrow keys, and the options hold the version and the look', async ({ page, hub }) => {
+test('the tabs switch with the arrow keys, and About holds the version, the options the look', async ({ page, hub }) => {
   await hub.open(page);
   const tabs = page.getByRole('tablist', { name: 'Areas of the hub' });
-  await expect(tabs.getByRole('tab')).toHaveText(['Apps', 'Updates', 'Options']);
+  await expect(tabs.getByRole('tab')).toHaveText(['Apps', 'Updates', 'Options', 'About']);
   await tabs.getByRole('tab', { name: 'Apps' }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('End');
-  await expect(page.getByRole('tabpanel', { name: 'Options' })).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: 'About' })).toBeVisible();
   await expect(page.locator('[data-about]')).toContainText(/Hub \S+/);
+  await openTab(page, 'Options');
   await page.getByRole('radio', { name: 'Dark' }).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
@@ -733,4 +734,74 @@ test('an export that cannot be read is said in a sentence, without its path', as
   // The apps are there all the same.
   await openTab(page, 'Apps');
   await expect(tile(page, 'tasks')).toBeVisible();
+});
+
+test('About: the links, and the hub of a test asks GitHub for nothing', async ({ page, hub }) => {
+  const outside: string[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') outside.push(r.url());
+  });
+  await hub.open(page);
+  await openTab(page, 'About');
+  await expect(page.getByRole('link', { name: 'GitHub repository' })).toHaveAttribute('href', 'https://github.com/WKDSteve/hub-desktop');
+  await expect(page.getByRole('link', { name: 'License: MIT' })).toHaveAttribute(
+    'href',
+    'https://github.com/WKDSteve/hub-desktop/blob/main/LICENSE',
+  );
+  await page.getByRole('button', { name: 'Check the hub for updates' }).click();
+  await expect(page.getByRole('alert')).toHaveText('This hub does not ask GitHub.');
+  expect(outside).toEqual([]);
+});
+
+test('About: the hub is asked for its releases, and the newest version release is a link', async ({ page, hub }) => {
+  // What a hub of a person answers is played here: the hub of the tests asks nothing.
+  let answer = { release: 'v0.2.0', build: 'abc1234' } as { release: string | null; build: string | null };
+  await page.route('**/api/hub/hello', async (route) => {
+    const doc = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...doc, build: 'abc1234' } });
+  });
+  await page.route('**/api/hub/check-self', (route) => route.fulfill({ json: answer }));
+  await hub.open(page);
+  await openTab(page, 'About');
+  const check = page.getByRole('button', { name: 'Check the hub for updates' });
+  await check.click();
+  await expect(page.locator('[data-hub-update]')).toHaveText('The hub is current.');
+  await expect(page.getByRole('link', { name: 'Version release v0.2.0' })).toHaveAttribute(
+    'href',
+    'https://github.com/WKDSteve/hub-desktop/releases/tag/v0.2.0',
+  );
+  answer = { release: null, build: '1234567' };
+  await check.click();
+  await expect(page.locator('[data-hub-update]')).toContainText('GitHub has a newer build of the hub: 1234567.');
+  await expect(page.getByText('There is no version release yet.')).toBeVisible();
+  // The hub of the tests stands on the workstation: why, and no button.
+  await expect(page.locator('[data-hub-update-why]')).toContainText('not on the workstation');
+  await expect(page.getByRole('button', { name: 'Update the hub' })).toHaveCount(0);
+});
+
+test('Help: the menu by keyboard, the shortcuts, the question mark, in both languages', async ({ page, hub }) => {
+  await hub.open(page);
+  await page.keyboard.press('Alt+h');
+  await page.getByRole('menuitem', { name: 'Keyboard shortcuts' }).press('Enter');
+  const help = page.getByRole('dialog', { name: 'Documentation' });
+  await expect(help).toBeVisible();
+  await expect(help.getByRole('article')).toContainText('the menu of the tile');
+  // The keys of the page stay quiet while the window is open.
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await page.keyboard.press('?');
+  await expect(help).toBeVisible();
+  await help.getByRole('searchbox').fill('update all');
+  await expect(help.getByRole('article')).toContainText('one after the other');
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  // The About entry of the menu brings the tab to the front.
+  await page.getByRole('menuitem', { name: 'Help' }).click();
+  await page.getByRole('menuitem', { name: 'About the hub' }).click();
+  await expect(page.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
+  await openTab(page, 'Options');
+  await page.getByRole('radio', { name: 'Deutsch' }).check();
+  await page.getByRole('menuitem', { name: 'Hilfe' }).click();
+  await page.getByRole('menuitem', { name: 'Tastenkürzel' }).click();
+  await expect(page.getByRole('dialog', { name: 'Dokumentation' }).getByRole('article')).toContainText('das Menü der Kachel');
 });

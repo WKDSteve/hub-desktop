@@ -9,6 +9,7 @@ import {
   type Hello,
   type HubApp,
   type HubApi,
+  type HubReleases,
   type LaunchAsk,
   type Mode,
   type SelfUpdateInfo,
@@ -368,6 +369,35 @@ export class App {
     }
   }
 
+  /** What the hub said GitHub names for itself; `null`: not asked in this page. */
+  hubCheck = $state<HubReleases | null>(null);
+  /** The question is on its way. */
+  hubChecking = $state(false);
+  /** Why the last question had no answer (a sentence); `null`: it had one, or none was asked. */
+  hubCheckProblem = $state<string | null>(null);
+
+  /** Ask the hub which releases of itself GitHub names (a person pressed the button). */
+  async checkHub(): Promise<void> {
+    if (!this.canUpdate || this.phase !== 'ready' || this.hubChecking) return;
+    this.hubChecking = true;
+    this.hubCheckProblem = null;
+    try {
+      this.hubCheck = await this.hub.checkSelf();
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : '';
+      this.hubCheckProblem =
+        code === 'no_gh' || code === 'no_work_folder'
+          ? reasonText(code)
+          : code === 'no_answer'
+            ? t('GitHub did not answer. Try again later.')
+            : code === 'not_available'
+              ? t('This hub does not ask GitHub.')
+              : t('The hub did not answer.');
+    } finally {
+      this.hubChecking = false;
+    }
+  }
+
   /** An update of the hub itself is queued or running. */
   get updatingHub(): boolean {
     return active(this.hubSelf?.job);
@@ -565,7 +595,7 @@ export class App {
       const hubNewer = round.states[SELF_ID] === 'available';
       const unknown = askedAbout.filter((a) => round.states[a.id] === 'unknown').length;
       const tiles = newer === 1 ? t('1 update is available.') : t('{n} updates are available.', { n: newer });
-      const hub = t('The hub itself has a newer build (see Options).');
+      const hub = t('The hub itself has a newer build (see About).');
       if (round.failed) this.say('error', t('GitHub did not answer. Try again later.'));
       else if (newer > 0 || hubNewer) this.say('ok', [newer > 0 ? tiles : '', hubNewer ? hub : ''].filter(Boolean).join(' '));
       else if (unknown > 0) {

@@ -94,6 +94,19 @@ for (const scheme of ['light', 'dark'] as const) {
       await axe();
     });
 
+    test('the tab About and the help of the hub', async ({ page, hub }) => {
+      await hub.open(page);
+      const axe = async () => {
+        const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+        expect(result.violations, JSON.stringify(result.violations.map((v) => [v.id, v.nodes.map((n) => n.html)]), null, 1)).toEqual([]);
+      };
+      await openTab(page, 'About');
+      await axe();
+      await page.keyboard.press('?');
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await axe();
+    });
+
     test('with the monitor shown', async ({ page, hubOn }) => {
       // With testing-desktop: the buttons of a run are in the rows and in the cases.
       const hub = await hubOn({ ...FULL, testing: true, testingExport: 'fleet' });

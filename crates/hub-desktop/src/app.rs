@@ -208,7 +208,9 @@ pub async fn serve_until(
         Arc::clone(&launcher),
         UpdateConfig::new(Role::of(&env), Tools::find(&env), Some(dir.join("updates")))
             .requiring_attestation(file.app.update.require_attestation)
-            .for_hub(SelfBuild::this(hub_channel(&env))),
+            .for_hub(SelfBuild::this(hub_channel(&env)))
+            // Never in a hub of a test: a test must not ask GitHub (like the CI watcher).
+            .asking_releases(crate::ciwatch::allowed(&env).is_ok()),
         Arc::new(SystemRunner),
     ));
     // An update of the hub itself left the folder its install ran from: that install is over now.

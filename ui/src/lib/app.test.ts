@@ -19,6 +19,8 @@ function fakeHub(
     apps?: unknown[];
     /** `POST /api/hub/monitor/run` with its body. */
     run?: (body: unknown) => Response;
+    /** `POST /api/hub/check-self`. */
+    releases?: () => Response;
   } = {},
 ) {
   const asked: { path: string; auth: string | null }[] = [];
@@ -44,6 +46,7 @@ function fakeHub(
     if (path === '/api/hub/hello') {
       return json(200, { instance: 'i', version: '1.2.3', build: 'abc1234', engine: { ready: false, problem: null } });
     }
+    if (path === '/api/hub/check-self' && options.releases) return options.releases();
     if (path === '/api/hub/apps' && options.apps) return json(200, { apps: options.apps });
     if (path === '/api/hub/monitor/run' && options.run) return options.run(JSON.parse(String(init?.body)));
     if (path === '/api/hub/apps') return json(200, { apps: [{ id: 'tasks', name: 'Tasks', ...(options.login ? { autostart: options.login.on } : {}) }] });
@@ -418,5 +421,44 @@ describe('signing out', () => {
     await app.signOut();
     expect(app.phase).toBe('unpaired');
     expect(session.data['hub-desktop.session']).toBeUndefined();
+  });
+});
+
+describe('asking the hub for its releases', () => {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+  it('keeps the release and the build the hub names, and drops what has another form', async () => {
+    let body: unknown = { release: 'v0.2.0', build: 'abc1234' };
+    const { hub, asked } = fakeHub({ acceptCode: 'c', releases: () => json(body) });
+    const app = new App(hub, memory());
+    await app.start('c');
+    expect(asked.some((a) => a.path === '/api/hub/check-self')).toBe(false);
+    await app.checkHub();
+    expect(app.hubCheck).toEqual({ release: 'v0.2.0', build: 'abc1234' });
+    expect(app.hubChecking).toBe(false);
+    body = { release: 'javascript:alert(1)', build: 'x' };
+    await app.checkHub();
+    expect(app.hubCheck).toEqual({ release: null, build: null });
+  });
+
+  it('says why there is no answer, and forgets the reason at the next answer', async () => {
+    let reply = () => json({ error: { code: 'no_answer', message: 'x' } }, 409);
+    const { hub } = fakeHub({ acceptCode: 'c', releases: () => reply() });
+    const app = new App(hub, memory());
+    await app.start('c');
+    for (const [code, text] of [
+      ['no_answer', 'GitHub did not answer. Try again later.'],
+      ['not_available', 'This hub does not ask GitHub.'],
+      ['boom', 'The hub did not answer.'],
+    ]) {
+      reply = () => json({ error: { code, message: 'x' } }, 409);
+      await app.checkHub();
+      expect(app.hubCheckProblem).toBe(text);
+      expect(app.hubCheck).toBeNull();
+    }
+    reply = () => json({ release: null, build: null });
+    await app.checkHub();
+    expect(app.hubCheckProblem).toBeNull();
   });
 });

@@ -13,7 +13,7 @@ return {
   engine = "manual",
   steps = {
     { ask = "hub-desktop --version names only the version (no build), from a tag release v0.2.0 or later?" },
-    { ask = "Check for updates, then Options -> About: a newer release of the hub, vX.Y.Z, linked to its tag?" },
+    { ask = "Check for updates, then About: a newer release of the hub, vX.Y.Z, linked to its tag?" },
     { ask = "A pre-release or a lower tag is never named, and the rolling build is never offered?" },
     { ask = "Update the hub: the output names gh release download vX.Y.Z and release.yml, then Handed over?" },
     { ask = "The new hub runs: hub-desktop --version names vX.Y.Z, and Check for updates names nothing newer?" },

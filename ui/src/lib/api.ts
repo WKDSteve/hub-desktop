@@ -122,6 +122,14 @@ export interface SelfUpdateInfo {
 export type UpdateResult = 'queued' | 'already';
 
 /** What the page asks of its hub: the real one (over HTTP) or the one of `hub.html` (in the page). */
+/** The releases of the hub as GitHub names them to the hub (`POST /api/hub/check-self`). */
+export interface HubReleases {
+  /** The newest published `vX.Y.Z`; `null`: there is none. */
+  release: string | null;
+  /** The commit of the rolling build; `null`: it names none. */
+  build: string | null;
+}
+
 export interface HubApi {
   onUnauthorized: () => void;
   setToken(token: string | null): void;
@@ -157,6 +165,8 @@ export interface HubApi {
   updateAll(): Promise<number>;
   /** Queue an update of the hub itself from its rolling build; its install stops the hub (a new pairing). */
   updateSelf(): Promise<UpdateResult>;
+  /** Ask the hub which releases of itself GitHub names (the hub asks, the page fetches nothing). */
+  checkSelf(): Promise<HubReleases>;
 }
 
 export class Hub extends HubClient implements HubApi {
@@ -271,6 +281,13 @@ export class Hub extends HubClient implements HubApi {
     const doc = await this.postJson<{ result?: unknown }>(this.route('update-self'), {});
     if (doc.result === 'queued' || doc.result === 'already') return doc.result;
     throw new ApiError(502, 'bad_reply', 'unexpected answer');
+  }
+
+  async checkSelf(): Promise<HubReleases> {
+    const doc = await this.postJson<{ release?: unknown; build?: unknown }>(this.route('check-self'), {});
+    const release = typeof doc.release === 'string' && /^v\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(doc.release) ? doc.release : null;
+    const build = typeof doc.build === 'string' && /^[0-9a-f]{7,40}$/i.test(doc.build) ? doc.build : null;
+    return { release, build };
   }
 
   /** Forget what the hub found: the next `apps()` looks at the machine again. */

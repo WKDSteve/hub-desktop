@@ -79,6 +79,51 @@ pub const ROLLING_TAG: &str = "latest";
 /// as many (`RELEASES_PER_PAGE` of `ui/src/lib/updates.ts`).
 pub const TAG_LIST_LIMIT: usize = 30;
 
+/// How long the question for the releases of the hub may take (a person waits at a button).
+pub const RELEASES_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The releases of the hub as GitHub names them ([`Updater::hub_releases`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct HubReleases {
+    /// The newest published tag release `vX.Y.Z`; `None`: there is none.
+    pub release: Option<String>,
+    /// The commit of the rolling build `latest`, from its title; `None`: it names none.
+    pub build: Option<String>,
+}
+
+/// What the lines of `gh release list` say (`<tag> <isPrerelease> <name>` each): the newest version tag among the
+/// full releases, and the commit of the rolling release's title, `Rolling build (<sha>)`. Anything else in the list
+/// is foreign data that names nothing.
+#[must_use]
+pub fn hub_releases_of<'a>(lines: impl IntoIterator<Item = &'a str>) -> HubReleases {
+    let mut tags = Vec::new();
+    let mut build = None;
+    for line in lines {
+        let mut parts = line.splitn(3, ' ');
+        let (Some(tag), Some(pre)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        if pre == "false" {
+            tags.push(tag);
+        }
+        if tag == ROLLING_TAG {
+            build = parts
+                .next()
+                .and_then(|name| name.strip_prefix("Rolling build ("))
+                .and_then(|rest| rest.strip_suffix(')'))
+                .filter(|sha| {
+                    (7..=40).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit())
+                })
+                .map(str::to_owned);
+        }
+    }
+    HubReleases {
+        // Every version is above 0.0.0, which no release is.
+        release: channels::newest_tag_above(tags, "0.0.0"),
+        build,
+    }
+}
+
 /// What `gh attestation verify` came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
@@ -501,6 +546,9 @@ pub struct UpdateConfig {
     pub require_attestation: bool,
     /// The hub itself: where its update comes from. A local build unless told ([`UpdateConfig::for_hub`]).
     pub hub: SelfBuild,
+    /// A person may ask which releases of the hub there are (`gh release list`). Off unless told: a hub of a test
+    /// must not ask GitHub.
+    pub ask_releases: bool,
 }
 
 impl UpdateConfig {
@@ -514,7 +562,15 @@ impl UpdateConfig {
             attest_timeout: Duration::from_secs(60),
             require_attestation: false,
             hub: SelfBuild::this(Channel::Local),
+            ask_releases: false,
         }
+    }
+
+    /// The releases of the hub may be asked for ([`UpdateConfig::ask_releases`]).
+    #[must_use]
+    pub fn asking_releases(mut self, ask: bool) -> Self {
+        self.ask_releases = ask;
+        self
     }
 
     /// With what the hub knows of itself (its channel and version).
@@ -926,6 +982,52 @@ impl Updater {
             job,
             channel: self.cfg.hub.channel,
             version: self.cfg.hub.version.clone(),
+        }
+    }
+
+    /// The releases of the hub that GitHub names, asked with `gh` when a person presses the button. Nothing is
+    /// downloaded or run, on any machine.
+    ///
+    /// # Errors
+    ///
+    /// The code of why there is no answer: `not_available` (this hub asks nothing), `no_gh`, `no_work_folder` or
+    /// `no_answer` (GitHub did not answer as `gh` needs it: offline, not signed in, rate limited).
+    pub async fn hub_releases(&self) -> Result<HubReleases, &'static str> {
+        if !self.cfg.ask_releases {
+            return Err("not_available");
+        }
+        let gh = self.cfg.tools.gh.clone().ok_or("no_gh")?;
+        let work = self.cfg.work.clone().ok_or("no_work_folder")?;
+        std::fs::create_dir_all(&work).map_err(|_| "no_work_folder")?;
+        let limit = TAG_LIST_LIMIT.to_string();
+        let step = Step::new(
+            &gh,
+            &[
+                "release".as_ref(),
+                "list".as_ref(),
+                "-R".as_ref(),
+                SELF_REPO.as_ref(),
+                "--exclude-drafts".as_ref(),
+                "--limit".as_ref(),
+                limit.as_ref(),
+                "--json".as_ref(),
+                "tagName,isPrerelease,name".as_ref(),
+                "--jq".as_ref(),
+                ".[] | [.tagName, (.isPrerelease | tostring), .name] | join(\" \")".as_ref(),
+            ],
+            &work,
+        );
+        let runner = Arc::clone(&self.runner);
+        let ran = tokio::task::spawn_blocking(move || runner.run(&step, RELEASES_TIMEOUT))
+            .await
+            .unwrap_or_else(|_| Err("the step stopped unexpectedly".to_owned()));
+        match ran {
+            Ok(ran) if ran.ok() => Ok(hub_releases_of(ran.lines.iter().map(String::as_str))),
+            Ok(_) => Err("no_answer"),
+            Err(why) => {
+                eprintln!("releases of the hub: {why}");
+                Err("no_answer")
+            }
         }
     }
 
@@ -1607,6 +1709,31 @@ mod tests {
             tail.0.front().map(String::as_str),
             Some(format!("v0.{}.0", asked - 1).as_str())
         );
+    }
+
+    #[test]
+    fn the_releases_of_the_hub_are_the_newest_full_version_tag_and_the_rolling_commit() {
+        let found = hub_releases_of([
+            "latest false Rolling build (0123abc)",
+            "v1.0.0 true v1.0.0",
+            "v0.2.0 false v0.2.0",
+        ]);
+        assert_eq!(found.release.as_deref(), Some("v0.2.0"));
+        assert_eq!(found.build.as_deref(), Some("0123abc"));
+        // Nothing to name: no release, and a title of another form is no commit.
+        for lines in [
+            &[][..],
+            &["latest true Rolling build (abc)"],
+            &["latest true Rolling build (zzzzzzz)"],
+            &["latest true something else"],
+            &["garbage"],
+        ] {
+            assert_eq!(
+                hub_releases_of(lines.iter().copied()),
+                HubReleases::default(),
+                "{lines:?}"
+            );
+        }
     }
 
     #[test]

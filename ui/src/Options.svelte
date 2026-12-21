@@ -3,14 +3,7 @@
   // of its rounds). The hub writes them into `config.json`; the watcher reads them before its next round, without a
   // new start. A page of a file (the web hub) has no watcher and shows nothing.
   import { tick, untrack } from 'svelte';
-  import { aboutHub } from './lib/about';
-  import type { SelfUpdateInfo } from './lib/api';
-  import { active, handedOver, jobLabel, reasonText } from './lib/updating';
 
-  /** Where the newer build of the hub is (a link the person opens; the page itself fetches nothing from there). */
-  const HUB_RELEASE = 'https://github.com/WKDSteve/hub-desktop/releases/tag/latest';
-  /** A tag release of the hub (`vX.Y.Z`, checked by the update check), else the rolling build. */
-  const TAG_RELEASE = /^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$/;
   import { type CiSettings, intervalProblem } from './lib/ci';
   import { focusFirstInvalid } from 'appkit-ui/formErrors';
   import { warnBeforeUnload } from 'appkit-ui/unsaved';
@@ -29,11 +22,6 @@
     onsave = () => {},
     theme = 'system',
     onTheme = () => {},
-    version = '',
-    build = null,
-    newer = null,
-    self = null,
-    onUpdateHub = () => {},
     langChoice = 'system',
     onLang = () => {},
     saving = false,
@@ -43,16 +31,6 @@
     /** The look of the page, and what happens when the person picks another. */
     theme?: Theme;
     onTheme?: (theme: Theme) => void;
-    /** The version of the hub, as it said hello. */
-    version?: string;
-    /** The commit the hub was built from; `null` for a release. */
-    build?: string | null;
-    /** The newer build GitHub named for the hub at "Check for updates"; `null`: none known. */
-    newer?: string | null;
-    /** What the hub can do about an update of itself here, and its last one; `null`: nothing (web hub, older hub). */
-    self?: SelfUpdateInfo | null;
-    /** The person asked for the update of the hub (the button is only there when it can run here). */
-    onUpdateHub?: () => void;
     /** The language the person picked (`system`: the browser's), and what happens when they pick another. */
     langChoice?: LangChoice;
     onLang?: (choice: LangChoice) => void;
@@ -79,9 +57,6 @@
   });
 
   const problem = $derived(settings ? intervalProblem(text, settings) : null);
-  const selfJob = $derived(self?.job ?? null);
-  // A hand-over ends this hub: the button stays off, there is nothing more to ask of it.
-  const selfBusy = $derived(active(selfJob) || handedOver(selfJob));
   const changed = $derived(
     settings !== null && (on !== settings.on || minutes !== settings.interval_min),
   );
@@ -162,43 +137,6 @@
       <button type="submit" class="save" disabled={!changed}>{saving ? t('Saving …') : t('Save')}</button>
     </form>
   {/if}
-  <div class="group" data-about>
-    <h3>{t('About')}</h3>
-    <p class="help">{t('Hub')}{version ? ` ${aboutHub(version, build)}` : ''}</p>
-    {#if newer}
-      <p class="help" data-hub-update>
-        {#if TAG_RELEASE.test(newer)}
-          {t('GitHub has a newer release of the hub: {tag}.', { tag: newer })}
-          <a href={`https://github.com/WKDSteve/hub-desktop/releases/tag/${newer}`} target="_blank" rel="noopener noreferrer"
-            >{t('Release {tag} of the hub', { tag: newer })}</a
-          >
-        {:else}
-          {t('GitHub has a newer build of the hub: {build}.', { build: newer })}
-          <a href={HUB_RELEASE} target="_blank" rel="noopener noreferrer">{t('Rolling release of the hub')}</a>
-        {/if}
-      </p>
-      {#if self && self.native === 'ready'}
-        <p class="help" id="hub-update-note">
-          {t('The update stops the hub and starts the new build; this page then has to be paired again.')}
-        </p>
-        <button
-          type="button"
-          class="save"
-          data-hub-update-button
-          aria-describedby="hub-update-note"
-          disabled={selfBusy}
-          onclick={() => onUpdateHub()}>{t('Update the hub')}</button
-        >
-      {:else if self}
-        <p class="help" data-hub-update-why>
-          {t('The hub cannot update itself here: {why}', { why: reasonText(self.native) })}
-        </p>
-      {/if}
-    {/if}
-    {#if selfJob}
-      <p class="help" class:bad={jobLabel(selfJob).kind === 'failed'} data-hub-update-state>{jobLabel(selfJob).text}</p>
-    {/if}
-  </div>
 </section>
 
 <style>
@@ -216,7 +154,6 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
   }
-  .group h3,
   legend {
     margin: 0;
     padding: 0 0.25rem;
