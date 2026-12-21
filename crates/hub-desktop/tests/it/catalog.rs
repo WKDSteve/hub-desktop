@@ -43,11 +43,7 @@ fn every_port_of_the_catalog_is_in_the_list_of_appkit_under_the_same_app() {
     assert!(owned(TESTING.default_port, "testing-desktop"));
     assert!(owned(AI_PORT, "ai-desktop"));
     assert!(owned(hub_desktop::IDENTITY.default_port, "hub-desktop"));
-    // telemetry-desktop came after the list of the pinned appkit: its port is one nobody in it has.
-    assert!(
-        owned(TELEMETRY.default_port, "telemetry-desktop")
-            || APP_PORTS.iter().all(|p| p.port != TELEMETRY.default_port)
-    );
+    assert!(owned(TELEMETRY.default_port, "telemetry-desktop"));
     // Nothing in the catalog may use the ports of the hub itself.
     for entry in catalog::CATALOG {
         let port = match entry.native {
