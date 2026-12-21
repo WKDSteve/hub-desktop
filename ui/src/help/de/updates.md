@@ -10,4 +10,4 @@
 
 ## Der Hub selbst
 
-Im Reiter **Über** fragt **Hub auf Updates prüfen**, welche Releases es gibt. Nennt GitHub eine neuere, installiert **Den Hub aktualisieren** sie: der Hub beendet sich, der neue startet, und diese Seite muss neu gekoppelt werden. Wo sich der Hub nicht selbst aktualisieren kann, sagt der Reiter Über, warum.
+Im Reiter **Über** fragt **Hub auf Updates prüfen**, welche Releases es gibt. Nennt GitHub ein neueres, installiert **Hub aktualisieren** es: der Hub beendet sich, der neue startet, und diese Seite muss neu gekoppelt werden. Wo sich der Hub nicht selbst aktualisieren kann, sagt der Reiter Über, warum.

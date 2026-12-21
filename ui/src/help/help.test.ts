@@ -1,5 +1,6 @@
 import { searchDocs } from 'appkit-ui/docs';
 import { describe, expect, it } from 'vitest';
+import { DE } from '../lib/de';
 import { helpDocs } from '.';
 
 describe('the help', () => {
@@ -23,5 +24,17 @@ describe('the help', () => {
       expect(all, word).toContain(word);
     }
     expect(searchDocs(de, 'aktualisieren').length).toBeGreaterThan(0);
+  });
+
+  it('calls a button what the page calls it: every bold name is a text of the catalog', () => {
+    const bold = (docs: typeof de): string[] =>
+      docs.flatMap((d) => [...d.text.matchAll(/\*\*(.+?)\*\*/g)].flatMap((m) => (m[1] ?? '').split(' / ')));
+    // A name with a blank in the catalog ("Make {as} the default") stands with an ellipsis in the help.
+    const known = (names: string[]) => new Set(names.map((n) => n.replace(/\{\w+\}/, '…')));
+    const german = known(Object.values(DE));
+    const english = known(Object.keys(DE));
+    expect(bold(de).filter((name) => !german.has(name))).toEqual([]);
+    expect(bold(en).filter((name) => !english.has(name))).toEqual([]);
+    expect(bold(de).length).toBeGreaterThan(10);
   });
 });

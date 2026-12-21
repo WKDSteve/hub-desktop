@@ -273,8 +273,9 @@ The hub is not one of its tiles and not part of **Update all**. When **Check for
 of the hub, or **Check the hub for updates** in the tab "About" did, "About" offers **Update the hub** (Windows,
 private machine, as for the programs above). **Check the hub for updates** asks the hub, which runs `gh release list`;
 the page itself fetches nothing from GitHub for it. It names the newest version release (`vX.Y.Z`), with a link, or
-says there is none. It
-takes the same way as a program of the kit: `gh` downloads `SHA256SUMS` and `hub-desktop-windows-x86_64.exe` of the
+says there is none.
+
+The update takes the same way as a program of the kit: `gh` downloads `SHA256SUMS` and `hub-desktop-windows-x86_64.exe` of the
 rolling build `latest`, the hub checks the file against the sums and its attestation, asks it `--version`, and then
 starts its `install`. That install stops the hub that asked for it, so it is started apart from the hub (its own
 process group, not ended with the hub) and goes on alone: it copies the new program beside the old one, stops the hub,

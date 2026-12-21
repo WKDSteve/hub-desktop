@@ -6,7 +6,7 @@ Die Leiste hat eine Zeile: das Logo, dann Apps, Testing, Optionen, das Menü Hil
 
 Eine Kachel je App. **Installiert** enthält, was auf diesem Rechner ist; **Installieren oder herunterladen** den Rest samt Weg dorthin. Eine Werkzeugzeile unter der Leiste (nur unter Apps) hat den Filter (Taste `/`), **Neu suchen** (Taste `r`), **Nach Updates suchen** und **Alles aktualisieren**. Der Filter blendet Kacheln nach Namen aus; **Neu suchen** lässt den Hub den Rechner neu ansehen.
 
-Unter den Kacheln zeigt **Aktualisierungen** je App, was sich hier aktualisieren lässt, wie die letzte ausging und was die Programme ausgaben. Es erscheint nur, wenn es etwas zu zeigen gibt; ein laufendes Update markiert Apps in der Leiste.
+Unter den Kacheln zeigt **Updates** je App, was sich hier aktualisieren lässt, wie die letzte Aktualisierung ausging und was die Programme ausgaben. Es erscheint nur, wenn es etwas zu zeigen gibt; ein laufendes Update markiert Apps in der Leiste.
 
 ## Testing
 
