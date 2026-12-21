@@ -25,7 +25,7 @@ return {
     { scheme = "dark" },
     { shot = "about-dark" },
     { press = "?" },
-    { wait = "document.querySelector('dialog[open] article h2') !== null", timeout = 10000, note = "the documentation window" },
+    { wait = "document.querySelector('dialog[open] article') !== null && document.querySelector('dialog[open] article').textContent.length > 20", timeout = 10000, note = "the documentation window" },
     { shot = "help-dark" },
     { scheme = "light" },
     { shot = "help-light" },
