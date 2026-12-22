@@ -329,7 +329,8 @@ and the local result. A quick clean check with nothing else beside it is "check"
 
 A row whose last local run was red has a **Red cases** button: it shows the red cases of that run by file and line,
 with the message, expected and actual as plain text (as testing.nvim wrote them into the export, already without paths
-of your machine). The hub reads the folder (`testing export --out`); the history stays with testing.nvim. A folder that cannot be read is said in one sentence, without its path.
+of your machine). The hub reads the folder (`testing export --out`); the history stays with testing.nvim. A folder that
+cannot be read is said in one sentence, without its path.
 
 With [testing-desktop](https://github.com/WKDSteve/testing-desktop) installed, each row has a **Run…** button, and
 each red case a **Run this file…** button. The hub starts testing-desktop with `open --run <key>` (and
