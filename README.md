@@ -324,8 +324,9 @@ it stands what each source says, where it ran and how long ago:
 When the pipeline, the commit check, the proof and the CI disagree, the youngest wins, with one limit: only a complete
 green result (a green pipeline, a clean full check, a proof, a successful CI run) clears an older red. A quick check, a
 partial run or one that found only known failures never does, and a quick check never takes a later proof away. A
-later red always shows. A result without a time and a CI run under way always count. The light is then the worse of that
-and the local result. A quick clean check with nothing else beside it is "check", never green.
+later red always shows. A red CI run is cleared only by a newer CI run, never by something local: it may be red on a
+system your machine did not run. A result without a time and a CI run under way always count. The light is then the
+worse of that and the local result. A quick clean check with nothing else beside it is "check", never green.
 
 A row whose last local run was red has a **Red cases** button: it shows the red cases of that run by file and line,
 with the message, expected and actual as plain text (as testing.nvim wrote them into the export, already without paths

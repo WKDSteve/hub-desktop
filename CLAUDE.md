@@ -307,7 +307,9 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   (`pipelines_light`: `ci_local`, `ci_commit`, `ci_proof`, `ci_remote`; entschieden 2026-12-22): das jüngste `time`
   gewinnt, aber nur ein vollständiges Grün (Pipeline grün, volles `clean`, Beweis, CI `success`) löst Älteres ab; vom
   Rest zählt das Schlechteste. `quick`, `green-partial`, `flaky`, `known-red`, `unclassified`, `infra` lösen nie ein Rot ab.
-  Ohne Zeit oder noch laufend: nie überholt. Ein sauberes quick-Urteil allein ist "Check", neben anderem zählt es nicht.
+  Ohne Zeit oder noch laufend: nie überholt. Eine rote gehostete CI löst nur ein neuer gehosteter Lauf ab, nie etwas
+  Lokales (sie kann auf einem anderen System rot sein). Ein sauberes quick-Urteil allein ist "Check", neben anderem
+  zählt es nicht.
 - `ci_commit`/`ci_proof` nur mit der Capability `ci_commit` und `local_read`; sonst `Kept::Unknown` ("commit check
   unknown"), `null` ist `Kept::None`. Test gegen `tests/fixtures/testing-export-1/fleet.json` (Kopie des Golden aus
   testing.nvim `TESTS/golden/testing-export-1`, dazu das Original, wenn testing.nvim daneben liegt).

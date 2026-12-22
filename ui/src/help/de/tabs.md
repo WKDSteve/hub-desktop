@@ -10,7 +10,7 @@ Unter den Kacheln zeigt **Updates** je App, was sich hier aktualisieren lässt, 
 
 ## Testing
 
-Nur da, wenn es etwas zu zeigen gibt: ein Testing-Export-Ordner in `config.json` oder Hinweise des CI-Beobachters. Jedes Repository hat eine Ampel mit Wort, Farbe steht nie allein. Daneben steht, was jede Quelle sagt, wo sie lief und wie lange das her ist; eine schnelle Commit-Prüfung ist kein Beweis, ein bewiesener Baum ist einer. Ein späteres vollständiges Grün löst ein älteres Rot ab, weniger nicht. **Rote Fälle** zeigt, was fehlschlug; **Laufen lassen …** bittet Testing, es laufen zu lassen.
+Nur da, wenn es etwas zu zeigen gibt: ein Testing-Export-Ordner in `config.json` oder Hinweise des CI-Beobachters. Jedes Repository hat eine Ampel mit Wort, Farbe steht nie allein. Daneben steht, was jede Quelle sagt, wo sie lief und wie lange das her ist; eine schnelle Commit-Prüfung ist kein Beweis, ein bewiesener Baum ist einer. Ein späteres vollständiges Grün löst ein älteres Rot ab, weniger nicht; eine rote CI löst nur ein neuer CI-Lauf ab. **Rote Fälle** zeigt, was fehlschlug; **Laufen lassen …** bittet Testing, es laufen zu lassen.
 
 ## Optionen
 

@@ -710,7 +710,8 @@ fn local_light(word: &str, stale: Option<u64>) -> Light {
 /// What one pipeline says, and when it said it.
 struct Claim<'a> {
     light: Light,
-    /// `None`: not known, or a state that lasts until now (a run under way). Such a claim is never outdated.
+    /// `None`: not known, a state that lasts until now (a run under way), or a red hosted run, which only another
+    /// hosted run clears. Such a claim is never outdated.
     time: Option<&'a str>,
 }
 
@@ -750,6 +751,9 @@ fn remote_light(word: &str) -> Option<Light> {
 /// check of a commit, the proof of a tree, a hosted run that succeeded. Of what is left the worst counts. So a later
 /// red shows at once, a later full green clears an older red, and nothing less clears it: not a quick check, not
 /// a partial run, not one that found only known failures. A claim without a time is never outdated and outdates nothing.
+///
+/// A red hosted run is such a claim (Stefan's decision of 2026-12-22): it may be red on a system the local run was not
+/// on. The export holds the latest hosted run only, so the next one that succeeds takes its place by itself.
 fn pipelines_light(claims: &[Claim]) -> Option<Light> {
     let green = claims
         .iter()
@@ -812,9 +816,16 @@ fn row(value: &Value, kept_told: bool) -> Option<RepoLight> {
             .get()
             .and_then(|c| Some((commit_light(c)?, &c.time))),
         ci_proof.get().map(|p| (Light::Green, &p.time)),
-        ci_remote
-            .and_then(remote_light)
-            .map(|l| (l, &ci_remote_time)),
+        ci_remote.and_then(remote_light).map(|l| {
+            (
+                l,
+                if l == Light::Red {
+                    &None
+                } else {
+                    &ci_remote_time
+                },
+            )
+        }),
     ]
     .into_iter()
     .flatten()
@@ -1072,9 +1083,6 @@ mod tests {
             row["ci_local"] = red_run.clone();
             assert_eq!(told(row).light, Light::Green, "{later}");
         }
-        let fixed = json!({ "ci_remote": hosted("failure", T1), "ci_local": { "verdict": "green", "time": T2 } });
-        assert_eq!(told(fixed).light, Light::Green);
-
         for later in [
             json!({ "ci_commit": check("regression", false, T2) }),
             json!({ "ci_commit": check("regression", true, T2) }),
@@ -1139,6 +1147,34 @@ mod tests {
             told(json!({ "ci_commit": check("docs-only", false, T1) })).light,
             Light::Unknown
         );
+    }
+
+    #[test]
+    fn only_a_hosted_run_clears_a_red_hosted_run() {
+        // Red on Windows there, proven on Linux here: nothing local says that the hosted run would pass now.
+        for local in [
+            json!({ "ci_local": { "verdict": "green", "time": T2 } }),
+            json!({ "ci_commit": check("clean", false, T2) }),
+            json!({ "ci_proof": proof(T2) }),
+        ] {
+            for state in ["failure", "rejected"] {
+                let mut row = local.clone();
+                row["ci_remote"] = hosted(state, T1);
+                let r = told(row);
+                assert_eq!(r.light, Light::Red, "{state} {local}");
+                assert_eq!(
+                    r.ci_remote_time.as_deref(),
+                    Some(T1),
+                    "the page still says when"
+                );
+            }
+            // The next hosted run stands in its place; one that was only cancelled is outdated as before.
+            for state in ["success", "cancelled"] {
+                let mut row = local.clone();
+                row["ci_remote"] = hosted(state, T1);
+                assert_eq!(told(row).light, Light::Green, "{state} {local}");
+            }
+        }
     }
 
     #[test]
