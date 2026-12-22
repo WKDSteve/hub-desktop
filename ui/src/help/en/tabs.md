@@ -10,7 +10,7 @@ Under the tiles, **Updates** lists for each app what can be updated here, how th
 
 ## Testing
 
-Shown only when there is something to show: a testing export folder named in `config.json`, or hints of the CI watcher. Each repository has a light with a word, so that colour is never alone. **Red cases** lists what failed; **Run…** asks Testing to run it.
+Shown only when there is something to show: a testing export folder named in `config.json`, or hints of the CI watcher. Each repository has a light with a word, so that colour is never alone. Next to it stands what each source says, where it ran and how long ago; a quick commit check is no proof, a proven tree is one. A later complete green clears an older red, nothing less does. **Red cases** lists what failed; **Run…** asks Testing to run it.
 
 ## Options
 

@@ -44,6 +44,17 @@ return {
       expect = "document.querySelector('[data-repo=\"alpha.nvim\"]').textContent.includes('local red (3 failing)')",
       note = "the light is said in words, not only a colour",
     },
+    {
+      expect = "((t) => t.includes('quick commit check regression, no proof (WSL2, Linux, ')"
+        .. " && t.includes('tree proven (snapshot, Windows, '))"
+        .. "(document.querySelector('[data-repo=\"beta.nvim\"]').textContent)",
+      note = "beta.nvim is green by the later proof; the quick check before it is said to be none",
+    },
+    {
+      expect = "document.querySelector('[data-repo=\"alpha.nvim\"]').textContent.includes('no commit check')"
+        .. " && document.querySelector('[data-repo=\"gamma.nvim\"]').textContent.includes('commit check unknown')",
+      note = "no check and one the export does not tell are two answers",
+    },
     { shot = "monitor" },
     { click = 'role=button[name="Red cases"]', note = "the red cases of alpha.nvim" },
     {

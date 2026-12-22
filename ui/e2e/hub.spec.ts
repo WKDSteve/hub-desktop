@@ -580,6 +580,12 @@ test('the monitor shows a light for each repository of the export, red first, in
   expect(rows[0]?.[2]).toContain('local red (3 failing)');
   expect(rows[1]?.[2]).toContain('2 outdated');
   expect(rows[2]?.[2]).toContain('CI success');
+  // What the check of a commit and the proof of a tree say, with where and when; the later proof counts (green above).
+  expect(rows[2]?.[2]).toMatch(/quick commit check regression, no proof \(WSL2, Linux, [\d,]+ days? ago\)/);
+  expect(rows[2]?.[2]).toMatch(/tree proven \(snapshot, Windows, [\d,]+ days? ago\)/);
+  // "None" and "not said" are two answers.
+  expect(rows[0]?.[2]).toContain('no commit check');
+  expect(rows[1]?.[2]).toContain('commit check unknown');
   expect(rows[3]?.[2]).toContain('nothing recorded');
   // The hub reads, it starts nothing and writes nothing of the export.
   expect(hub.starts('tasks')).toEqual([]);

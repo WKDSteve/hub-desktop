@@ -303,7 +303,14 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   der Grund einer Ablehnung ist ein fester Satz ohne Pfad. Die Prüfsumme `sha256` des Manifests wird bewusst nicht geprüft
   (entschieden 2026-11-01: die Größe fängt den halb geschriebenen Export, der Hub führt nichts aus dem Export aus;
   Wiedervorlage, falls er je etwas daraus öffnet oder ausführt).
-- Ampel: schlechteste Quelle gewinnt (lokal, lokale Pipeline, CI), nichts bekannt = "No result", nie grün.
+- Ampel: das Schlechtere aus `local` und den Pipelines, nichts bekannt = "No result", nie grün. Pipelines
+  (`pipelines_light`: `ci_local`, `ci_commit`, `ci_proof`, `ci_remote`; entschieden 2026-12-22): das jüngste `time`
+  gewinnt, aber nur ein vollständiges Grün (Pipeline grün, volles `clean`, Beweis, CI `success`) löst Älteres ab; vom
+  Rest zählt das Schlechteste. `quick`, `green-partial`, `flaky`, `known-red`, `unclassified`, `infra` lösen nie ein Rot ab.
+  Ohne Zeit oder noch laufend: nie überholt. Ein sauberes quick-Urteil allein ist "Check", neben anderem zählt es nicht.
+- `ci_commit`/`ci_proof` nur mit der Capability `ci_commit` und `local_read`; sonst `Kept::Unknown` ("commit check
+  unknown"), `null` ist `Kept::None`. Test gegen `tests/fixtures/testing-export-1/fleet.json` (Kopie des Golden aus
+  testing.nvim `TESTS/golden/testing-export-1`, dazu das Original, wenn testing.nvim daneben liegt).
 - Fall-Details: `GET /api/hub/monitor/cases?key=<key>` (in `DATA_ROUTES`, Query über `RawQuery`, kein Query-Feature von
   axum) liest `repos/<key>.json` nur, wenn der Key schlicht ist (`plain_key`, nie ein Pfad daraus) und das Manifest genau
   diese Datei mit dieser Größe listet; `kind repo`, `form export`, `repo.key` gleich dem Key. Nur rote Status (fail, error,

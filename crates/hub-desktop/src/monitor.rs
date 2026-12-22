@@ -12,6 +12,9 @@
 //! Nothing a foreign file says reaches the page as it is: every word is mapped to a word of this module,
 //! every text is cut. The reason a folder cannot be read is a fixed sentence, never a path.
 //!
+//! The light of a repository: the last local result, and next to it what the pipelines say ([`pipelines_light`]: the
+//! run in the working tree, the check of a commit, the proof of a tree, the hosted CI). The worse of the two wins.
+//!
 //! The red cases of one repository (`repos/<key>.json`, kind `repo`) are read the same way, on request: only a file
 //! the manifest lists, of the size it says, whose `repo.key` is the key asked for.
 //!
@@ -61,6 +64,48 @@ pub enum Light {
     Unknown,
 }
 
+/// A kept result of testing.nvim that an older engine does not export (capability `ci_commit`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Kept<T> {
+    /// The export does not say: an engine before the capability, no local read, or a value this hub cannot read.
+    Unknown,
+    /// The export says that none is kept.
+    None,
+    Kept(T),
+}
+
+impl<T> Kept<T> {
+    fn get(&self) -> Option<&T> {
+        match self {
+            Self::Kept(value) => Some(value),
+            Self::Unknown | Self::None => None,
+        }
+    }
+}
+
+/// The youngest kept result of `testing ci commit`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitCheck {
+    /// `clean`, `flaky`, `known_red`, `regression`, `unclassified`, `docs_only`, `empty`, `nothing_affected`.
+    pub verdict: &'static str,
+    /// A quick check: whatever it says, it proves no tree.
+    pub quick: bool,
+    /// `snapshot` (a worktree of the commit) or `wsl`; `None`: not known.
+    pub origin: Option<&'static str>,
+    /// `windows`, `linux`, `macos`; `None`: not known.
+    pub system: Option<&'static str>,
+    pub time: Option<String>,
+}
+
+/// The youngest proof of a tree: a complete, green run of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TreeProof {
+    pub origin: Option<&'static str>,
+    pub system: Option<&'static str>,
+    pub time: Option<String>,
+}
+
 /// One repository of the fleet, reduced to what the page shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RepoLight {
@@ -75,8 +120,14 @@ pub struct RepoLight {
     pub stale: Option<u64>,
     /// The last local pipeline run: `green`, `green_partial`, `red`, `error`, `infra`.
     pub ci_local: Option<&'static str>,
+    /// When that run was (UTC).
+    pub ci_local_time: Option<String>,
+    pub ci_commit: Kept<CommitCheck>,
+    pub ci_proof: Kept<TreeProof>,
     /// The latest GitHub run for the head: a state word of the contract, or `None` when not asked.
     pub ci_remote: Option<&'static str>,
+    /// When that run ended (UTC); `None` while it has not, or when the document does not say.
+    pub ci_remote_time: Option<String>,
     /// When the local result was made, as the document says (UTC).
     pub ts: Option<String>,
     /// The key has the form `testing-desktop open --run` takes: the page may offer a run of it.
@@ -484,13 +535,15 @@ fn read_dir(dir: &Path) -> Result<Reading, &'static str> {
     if fleet.pointer("/classes/checked").and_then(Value::as_bool) != Some(true) {
         return Err(why::CLASSES);
     }
+    let local_read = fleet.get("local_read").and_then(Value::as_bool) != Some(false);
+    let kept_told = local_read && has_capability(&fleet, "ci_commit");
     let mut seen = HashSet::new();
     let mut repos: Vec<RepoLight> = fleet
         .get("repos")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(row)
+        .filter_map(|r| row(r, kept_told))
         // The page keys its rows by the key: a repeated one (a clone twice, a hand-made file) is shown once.
         .filter(|r| seen.insert(r.key.clone()))
         .take(MAX_ROWS)
@@ -499,9 +552,16 @@ fn read_dir(dir: &Path) -> Result<Reading, &'static str> {
     repos.sort_by(|a, b| a.light.cmp(&b.light).then_with(|| a.name.cmp(&b.name)));
     Ok(Reading::Ready {
         generated_at: stamp(fleet.get("generated_at")),
-        local_read: fleet.get("local_read").and_then(Value::as_bool) != Some(false),
+        local_read,
         repos,
     })
+}
+
+/// Whether the engine of the document says it writes `name`.
+fn has_capability(doc: &Value, name: &str) -> bool {
+    doc.get("capabilities")
+        .and_then(Value::as_array)
+        .is_some_and(|all| all.iter().any(|c| c.as_str() == Some(name)))
 }
 
 /// A UTC time as the contract writes it, or nothing.
@@ -555,6 +615,71 @@ fn ci_local_word(word: &str) -> Option<&'static str> {
     }
 }
 
+fn commit_word(word: &str) -> Option<&'static str> {
+    match word {
+        "clean" => Some("clean"),
+        "flaky" => Some("flaky"),
+        "known-red" => Some("known_red"),
+        "regression" => Some("regression"),
+        "unclassified" => Some("unclassified"),
+        "docs-only" => Some("docs_only"),
+        "empty" => Some("empty"),
+        "nothing-affected" => Some("nothing_affected"),
+        _ => None,
+    }
+}
+
+fn origin_word(value: &Value) -> Option<&'static str> {
+    match value.get("origin")?.as_str()? {
+        "snapshot" => Some("snapshot"),
+        "wsl" => Some("wsl"),
+        _ => None,
+    }
+}
+
+fn system_word(value: &Value) -> Option<&'static str> {
+    match value.get("system")?.as_str()? {
+        "windows" => Some("windows"),
+        "linux" => Some("linux"),
+        "macos" => Some("macos"),
+        _ => None,
+    }
+}
+
+/// A field of the capability `ci_commit`: `told` says whether the export has it at all. A row without the field, or
+/// with a value `read` cannot take, is unknown, never "none".
+fn kept<T>(told: bool, value: Option<&Value>, read: fn(&Value) -> Option<T>) -> Kept<T> {
+    match value {
+        Some(Value::Null) if told => Kept::None,
+        Some(doc) if told => read(doc).map_or(Kept::Unknown, Kept::Kept),
+        _ => Kept::Unknown,
+    }
+}
+
+fn commit_check(value: &Value) -> Option<CommitCheck> {
+    Some(CommitCheck {
+        verdict: commit_word(value.get("verdict")?.as_str()?)?,
+        // Only a result that says it is a full one is taken for one.
+        quick: value.get("quick").and_then(Value::as_bool) != Some(false),
+        origin: origin_word(value),
+        system: system_word(value),
+        time: stamp(value.get("time")),
+    })
+}
+
+fn tree_proof(value: &Value) -> Option<TreeProof> {
+    // A proof is one of a tree: without its hash the document proves nothing.
+    let tree = value.get("tree")?.as_str()?;
+    if tree.is_empty() || !tree.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(TreeProof {
+        origin: origin_word(value),
+        system: system_word(value),
+        time: stamp(value.get("time")),
+    })
+}
+
 /// The states of `ci_remote` (the contract's list).
 fn remote_word(word: &str) -> &'static str {
     match word {
@@ -582,11 +707,30 @@ fn local_light(word: &str, stale: Option<u64>) -> Light {
     }
 }
 
+/// What one pipeline says, and when it said it.
+struct Claim<'a> {
+    light: Light,
+    /// `None`: not known, or a state that lasts until now (a run under way). Such a claim is never outdated.
+    time: Option<&'a str>,
+}
+
 fn ci_local_light(word: &str) -> Light {
     match word {
         "red" => Light::Red,
         "green" => Light::Green,
         _ => Light::Amber,
+    }
+}
+
+fn commit_light(check: &CommitCheck) -> Option<Light> {
+    match check.verdict {
+        "regression" => Some(Light::Red),
+        // Good news, but no proof: see `pipelines_light`.
+        "clean" if check.quick => None,
+        "clean" => Some(Light::Green),
+        "flaky" | "known_red" | "unclassified" => Some(Light::Amber),
+        // Nothing ran: nothing to say.
+        _ => None,
     }
 }
 
@@ -600,7 +744,36 @@ fn remote_light(word: &str) -> Option<Light> {
     }
 }
 
-fn row(value: &Value) -> Option<RepoLight> {
+/// The light of the pipelines together, when they disagree.
+///
+/// The youngest wins, but only a complete green result makes an older one outdated: a green pipeline, a clean full
+/// check of a commit, the proof of a tree, a hosted run that succeeded. Of what is left the worst counts. So a later
+/// red shows at once, a later full green clears an older red, and nothing less clears it: not a quick check, not
+/// a partial run, not one that found only known failures. A claim without a time is never outdated and outdates nothing.
+fn pipelines_light(claims: &[Claim]) -> Option<Light> {
+    let green = claims
+        .iter()
+        .filter(|c| c.light == Light::Green)
+        .filter_map(|c| c.time)
+        .max();
+    claims
+        .iter()
+        // The times are UTC of one fixed form (`stamp`), so their order as text is their order in time.
+        .filter(|c| !matches!((c.time, green), (Some(at), Some(green)) if at < green))
+        .map(|c| c.light)
+        .min()
+}
+
+/// The time of a hosted run that ended; one under way has none.
+fn remote_time(value: &Value, word: &str) -> Option<String> {
+    if !matches!(word, "success" | "failure" | "rejected" | "cancelled") {
+        return None;
+    }
+    stamp(value.pointer("/run/updated_at")).or_else(|| stamp(value.pointer("/run/created_at")))
+}
+
+/// A row of the fleet; `kept_told`: the export says what is kept of `ci commit` (capability `ci_commit`).
+fn row(value: &Value, kept_told: bool) -> Option<RepoLight> {
     let key = text(value.get("key"))?;
     let name = text(value.get("name"))?;
     let local_doc = value.get("local").filter(|l| l.is_object());
@@ -609,23 +782,62 @@ fn row(value: &Value) -> Option<RepoLight> {
         .and_then(Value::as_str)
         .and_then(local_word);
     let stale = local_doc.and_then(|l| count(l.get("stale")));
-    let ci_local = value
-        .get("ci_local")
-        .filter(|c| c.is_object())
+    let ci_local_doc = value.get("ci_local").filter(|c| c.is_object());
+    let ci_local = ci_local_doc
         .and_then(|c| c.get("verdict"))
         .and_then(Value::as_str)
-        .and_then(ci_local_word);
-    let ci_remote = value
-        .get("ci_remote")
-        .filter(|c| c.is_object())
-        .map(|c| remote_word(c.get("state").and_then(Value::as_str).unwrap_or("")));
+        .and_then(ci_local_word)
+        // A green run of only a part of the pipeline is no green pipeline.
+        .map(|w| {
+            let partial = ci_local_doc
+                .and_then(|c| c.get("partial"))
+                .and_then(Value::as_bool);
+            if w == "green" && partial == Some(true) {
+                "green_partial"
+            } else {
+                w
+            }
+        });
+    let ci_local_time = ci_local.and_then(|_| stamp(ci_local_doc?.get("time")));
+    let ci_commit = kept(kept_told, value.get("ci_commit"), commit_check);
+    let ci_proof = kept(kept_told, value.get("ci_proof"), tree_proof);
+    let ci_remote_doc = value.get("ci_remote").filter(|c| c.is_object());
+    let ci_remote =
+        ci_remote_doc.map(|c| remote_word(c.get("state").and_then(Value::as_str).unwrap_or("")));
+    let ci_remote_time = ci_remote.and_then(|w| remote_time(ci_remote_doc?, w));
 
-    let lights = [
+    let claims: Vec<Claim> = [
+        ci_local.map(|w| (ci_local_light(w), &ci_local_time)),
+        ci_commit
+            .get()
+            .and_then(|c| Some((commit_light(c)?, &c.time))),
+        ci_proof.get().map(|p| (Light::Green, &p.time)),
+        ci_remote
+            .and_then(remote_light)
+            .map(|l| (l, &ci_remote_time)),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|(light, time)| Claim {
+        light,
+        time: time.as_deref(),
+    })
+    .collect();
+    let light = [
         word.map(|w| local_light(w, stale)),
-        ci_local.map(ci_local_light),
-        ci_remote.and_then(remote_light),
-    ];
-    let light = lights.into_iter().flatten().min().unwrap_or(Light::Unknown);
+        pipelines_light(&claims),
+    ]
+    .into_iter()
+    .flatten()
+    .min()
+    // A clean quick check alone: something is known, but nothing is proven.
+    .or_else(|| {
+        ci_commit
+            .get()
+            .filter(|c| c.quick && c.verdict == "clean")
+            .map(|_| Light::Amber)
+    })
+    .unwrap_or(Light::Unknown);
     Some(RepoLight {
         name,
         light,
@@ -633,7 +845,11 @@ fn row(value: &Value) -> Option<RepoLight> {
         fail: value.get("counts").and_then(|c| count(c.get("fail"))),
         stale,
         ci_local,
+        ci_local_time,
+        ci_commit,
+        ci_proof,
         ci_remote,
+        ci_remote_time,
         ts: local_doc.and_then(|l| stamp(l.get("ts"))),
         runnable: is_run_key(&key),
         key,
@@ -734,6 +950,279 @@ mod tests {
         assert_eq!(amber.light, Light::Amber);
         let ci = one(named(json!({ "ci_local": { "verdict": "infra" } })));
         assert_eq!((ci.light, ci.ci_local), (Light::Amber, Some("infra")));
+    }
+
+    /// A row of an export that has the capability `ci_commit`.
+    fn told(extra: Value) -> RepoLight {
+        let text = fleet(json!([named(extra)])).replace(
+            r#""kind":"fleet""#,
+            r#""kind":"fleet","capabilities":["ci_commit","fleet"]"#,
+        );
+        ready(read(&folder(&text)).unwrap()).remove(0)
+    }
+
+    fn check(verdict: &str, quick: bool, time: &str) -> Value {
+        json!({ "verdict": verdict, "sha": "a1", "base": null, "quick": quick, "profile": "full",
+            "origin": "wsl", "system": "linux", "time": time })
+    }
+
+    fn proof(time: &str) -> Value {
+        json!({ "tree": "b2", "commit": "a1", "profile": "full", "origin": "snapshot", "system": "windows", "time": time })
+    }
+
+    fn hosted(state: &str, time: &str) -> Value {
+        json!({ "state": state, "run": { "created_at": "2026-11-01T00:00:00Z", "updated_at": time } })
+    }
+
+    const T1: &str = "2026-11-01T08:00:00Z";
+    const T2: &str = "2026-11-01T09:00:00Z";
+
+    #[test]
+    fn a_kept_check_and_a_proof_come_with_where_and_when() {
+        let r = told(json!({ "ci_commit": check("clean", true, T1), "ci_proof": proof(T2) }));
+        assert_eq!(
+            r.ci_commit,
+            Kept::Kept(CommitCheck {
+                verdict: "clean",
+                quick: true,
+                origin: Some("wsl"),
+                system: Some("linux"),
+                time: Some(T1.to_owned())
+            })
+        );
+        assert_eq!(
+            r.ci_proof,
+            Kept::Kept(TreeProof {
+                origin: Some("snapshot"),
+                system: Some("windows"),
+                time: Some(T2.to_owned())
+            })
+        );
+        // The words the page reads.
+        let page = serde_json::to_value(&r).unwrap();
+        assert_eq!(page["ci_commit"]["state"], "kept");
+        assert_eq!(page["ci_commit"]["verdict"], "clean");
+        assert_eq!(page["ci_proof"]["state"], "kept");
+    }
+
+    #[test]
+    fn an_export_that_does_not_tell_the_checks_is_unknown_and_not_none() {
+        let both = json!({ "ci_commit": check("regression", false, T1), "ci_proof": proof(T2) });
+        // Without the capability: unknown, whether the row has the field, has null or has none.
+        for extra in [
+            json!({}),
+            json!({ "ci_commit": null, "ci_proof": null }),
+            both.clone(),
+        ] {
+            let r = one(named(extra));
+            assert_eq!(
+                (&r.ci_commit, &r.ci_proof),
+                (&Kept::Unknown, &Kept::Unknown)
+            );
+            assert_eq!(r.light, Light::Unknown);
+        }
+        // With it: null is "none", a row without the field is still unknown.
+        let none = told(json!({ "ci_commit": null, "ci_proof": null }));
+        assert_eq!((none.ci_commit, none.ci_proof), (Kept::None, Kept::None));
+        assert_eq!(told(json!({})).ci_commit, Kept::Unknown);
+        // Without a local read every one of them is unknown.
+        let text = fleet(json!([named(both)])).replace(
+            r#""kind":"fleet""#,
+            r#""kind":"fleet","local_read":false,"capabilities":["ci_commit"]"#,
+        );
+        let r = ready(read(&folder(&text)).unwrap()).remove(0);
+        assert_eq!((r.ci_commit, r.ci_proof), (Kept::Unknown, Kept::Unknown));
+    }
+
+    #[test]
+    fn a_check_or_proof_the_hub_cannot_read_is_unknown_and_no_foreign_word_passes() {
+        let r = told(json!({
+            "ci_commit": { "verdict": "<script>", "quick": false, "time": T1 },
+            "ci_proof": { "tree": "<script>", "time": T1 }
+        }));
+        assert_eq!(
+            (&r.ci_commit, &r.ci_proof),
+            (&Kept::Unknown, &Kept::Unknown)
+        );
+        assert_eq!(r.light, Light::Unknown);
+        let odd = told(json!({ "ci_commit": {
+            "verdict": "clean", "origin": "<b>", "system": "<b>", "time": "<b>" } }));
+        assert_eq!(
+            odd.ci_commit,
+            Kept::Kept(CommitCheck {
+                verdict: "clean",
+                quick: true,
+                origin: None,
+                system: None,
+                time: None
+            }),
+            "a check that does not say it is a full one is no proof"
+        );
+    }
+
+    #[test]
+    fn a_later_complete_green_outdates_a_red_and_a_later_red_shows_at_once() {
+        let red_run = json!({ "verdict": "red", "time": T1 });
+        for later in [
+            json!({ "ci_commit": check("clean", false, T2) }),
+            json!({ "ci_proof": proof(T2) }),
+            json!({ "ci_remote": hosted("success", T2) }),
+        ] {
+            let mut row = later.clone();
+            row["ci_local"] = red_run.clone();
+            assert_eq!(told(row).light, Light::Green, "{later}");
+        }
+        let fixed = json!({ "ci_remote": hosted("failure", T1), "ci_local": { "verdict": "green", "time": T2 } });
+        assert_eq!(told(fixed).light, Light::Green);
+
+        for later in [
+            json!({ "ci_commit": check("regression", false, T2) }),
+            json!({ "ci_commit": check("regression", true, T2) }),
+            json!({ "ci_remote": hosted("failure", T2) }),
+            json!({ "ci_local": { "verdict": "red", "time": T2 } }),
+        ] {
+            let mut row = later.clone();
+            row["ci_proof"] = proof(T1);
+            assert_eq!(told(row).light, Light::Red, "{later}");
+        }
+    }
+
+    #[test]
+    fn a_quick_check_never_hides_a_later_proof_or_a_full_red() {
+        // Older than the proof: the proof stands.
+        for verdict in ["clean", "regression", "unclassified"] {
+            let r = told(json!({ "ci_commit": check(verdict, true, T1), "ci_proof": proof(T2) }));
+            assert_eq!(r.light, Light::Green, "{verdict}");
+        }
+        // Later than a red: the red stands, whoever said it.
+        for red in [
+            json!({ "ci_local": { "verdict": "red", "time": T1 } }),
+            json!({ "ci_remote": hosted("failure", T1) }),
+        ] {
+            let mut row = red.clone();
+            row["ci_commit"] = check("clean", true, T2);
+            assert_eq!(told(row).light, Light::Red, "{red}");
+        }
+        // Later than a proof it takes nothing away; alone it is a reason to look, never green.
+        let after = told(json!({ "ci_commit": check("clean", true, T2), "ci_proof": proof(T1) }));
+        assert_eq!(after.light, Light::Green);
+        assert_eq!(
+            told(json!({ "ci_commit": check("clean", true, T2) })).light,
+            Light::Amber
+        );
+    }
+
+    #[test]
+    fn less_than_a_complete_green_does_not_clear_a_red() {
+        let red = json!({ "verdict": "red", "time": T1 });
+        for verdict in [
+            "flaky",
+            "known-red",
+            "unclassified",
+            "docs-only",
+            "empty",
+            "nothing-affected",
+        ] {
+            let r = told(json!({ "ci_local": red, "ci_commit": check(verdict, false, T2) }));
+            assert_eq!(r.light, Light::Red, "{verdict}");
+        }
+        for local in [
+            json!({ "verdict": "green-partial", "time": T2 }),
+            json!({ "verdict": "green", "partial": true, "time": T2 }),
+            json!({ "verdict": "infra", "time": T2 }),
+        ] {
+            let r = told(json!({ "ci_remote": hosted("failure", T1), "ci_local": local }));
+            assert_eq!(r.light, Light::Red, "{local}");
+        }
+        // What ran nothing says nothing.
+        assert_eq!(
+            told(json!({ "ci_commit": check("docs-only", false, T1) })).light,
+            Light::Unknown
+        );
+    }
+
+    #[test]
+    fn what_has_no_time_or_still_runs_is_never_outdated() {
+        let untimed = told(json!({ "ci_local": { "verdict": "red" }, "ci_proof": proof(T2) }));
+        assert_eq!(untimed.light, Light::Red);
+        let running = told(json!({ "ci_remote": hosted("running", T1), "ci_proof": proof(T2) }));
+        assert_eq!(
+            (running.light, running.ci_remote_time),
+            (Light::Amber, None)
+        );
+        let same =
+            told(json!({ "ci_local": { "verdict": "red", "time": T2 }, "ci_proof": proof(T2) }));
+        assert_eq!(
+            same.light,
+            Light::Red,
+            "at the same second the worst counts"
+        );
+        // The last local result is its own source: a red case there stays red.
+        let local = told(json!({ "local": { "verdict": "red", "ts": T1 }, "ci_proof": proof(T2) }));
+        assert_eq!(local.light, Light::Red);
+    }
+
+    /// `fleet.json` of the golden export of testing.nvim (`TESTS/golden/testing-export-1`), kept here so that the
+    /// contract is tested on every machine; next to a checkout of testing.nvim its own file is read too.
+    #[test]
+    fn the_golden_fleet_tells_the_check_and_the_proof_of_alpha() {
+        let ours = include_str!("../tests/fixtures/testing-export-1/fleet.json").to_owned();
+        let theirs = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../testing.nvim/TESTS/golden/testing-export-1/fleet.json"),
+        );
+        for text in std::iter::once(ours).chain(theirs) {
+            let repos = ready(read(&folder(&text)).unwrap());
+            let by = |name: &str| repos.iter().find(|r| r.name == name).expect("in the fleet");
+            let alpha = by("alpha.nvim");
+            assert_eq!(
+                alpha.ci_commit,
+                Kept::Kept(CommitCheck {
+                    verdict: "clean",
+                    quick: true,
+                    origin: Some("wsl"),
+                    system: Some("linux"),
+                    time: Some("2026-10-31T09:50:00Z".to_owned())
+                })
+            );
+            assert_eq!(
+                alpha.ci_proof,
+                Kept::Kept(TreeProof {
+                    origin: Some("snapshot"),
+                    system: Some("windows"),
+                    time: Some("2026-10-31T09:55:00Z".to_owned())
+                })
+            );
+            assert_eq!(alpha.ci_local_time.as_deref(), Some("2026-10-31T10:00:00Z"));
+            assert_eq!(
+                alpha.ci_remote_time.as_deref(),
+                Some("2026-10-31T11:10:00Z")
+            );
+            assert_eq!(alpha.light, Light::Green);
+            for other in ["beta.nvim", "gamma.nvim"] {
+                assert_eq!(
+                    (&by(other).ci_commit, &by(other).ci_proof),
+                    (&Kept::None, &Kept::None)
+                );
+            }
+
+            // The same fleet of an engine before the capability: unknown, not "none".
+            let mut old: Value = serde_json::from_str(&text).unwrap();
+            old["capabilities"] = json!(["fleet", "manifest", "repo"]);
+            for r in old["repos"].as_array_mut().unwrap() {
+                let r = r.as_object_mut().unwrap();
+                r.remove("ci_commit");
+                r.remove("ci_proof");
+            }
+            for r in ready(read(&folder(&old.to_string())).unwrap()) {
+                assert_eq!(
+                    (&r.ci_commit, &r.ci_proof),
+                    (&Kept::Unknown, &Kept::Unknown),
+                    "{}",
+                    r.name
+                );
+            }
+        }
     }
 
     #[test]

@@ -1,0 +1,353 @@
+{
+  "capabilities": [
+    "ci_commit",
+    "data_classes",
+    "fleet",
+    "fleet_metrics",
+    "manifest",
+    "metrics",
+    "repo"
+  ],
+  "classes": {
+    "checked": true,
+    "problem": null
+  },
+  "digest": "sha256:d419a92da1dcccff",
+  "engine": {
+    "git": "fixture",
+    "nvim": "0.0.0",
+    "version": "0.1.0-dev"
+  },
+  "excluded": 1,
+  "excluded_by": {
+    "private": 0,
+    "selection": 1,
+    "unclassified": 0
+  },
+  "form": "export",
+  "generated_at": "2026-10-31T12:00:00Z",
+  "kind": "fleet",
+  "local_read": true,
+  "metrics": {
+    "backfilled": 1,
+    "cache": {
+      "cached": 45,
+      "hit_rate": 64.3,
+      "ran": 25,
+      "selected": 70
+    },
+    "days": [
+      {
+        "day": "2026-10-29",
+        "green": 1,
+        "minutes": 10,
+        "red": 0,
+        "runs": 1
+      },
+      {
+        "day": "2026-10-30",
+        "green": 1,
+        "minutes": 2,
+        "red": 0,
+        "runs": 1
+      },
+      {
+        "day": "2026-10-31",
+        "green": 3,
+        "minutes": 7,
+        "red": 0,
+        "runs": 4
+      }
+    ],
+    "first": "2026-10-29T09:00:00Z",
+    "kinds": [
+      {
+        "kind": "ci-commit",
+        "median_s": 600,
+        "minutes": 10,
+        "runs": 1,
+        "verdicts": [
+          {
+            "n": 1,
+            "verdict": "clean"
+          }
+        ],
+        "wait_minutes": 0,
+        "waited": 0
+      },
+      {
+        "kind": "land",
+        "median_s": 300,
+        "minutes": 5,
+        "runs": 1,
+        "verdicts": [
+          {
+            "n": 1,
+            "verdict": "landed"
+          }
+        ],
+        "wait_minutes": 0,
+        "waited": 0
+      },
+      {
+        "kind": "other",
+        "median_s": 1,
+        "minutes": 0,
+        "runs": 1,
+        "verdicts": [
+          {
+            "n": 1,
+            "verdict": "other"
+          }
+        ],
+        "wait_minutes": 0,
+        "waited": 0
+      },
+      {
+        "kind": "suite",
+        "median_s": 105,
+        "minutes": 3.5,
+        "runs": 2,
+        "verdicts": [
+          {
+            "n": 2,
+            "verdict": "green"
+          }
+        ],
+        "wait_minutes": 0.5,
+        "waited": 1
+      },
+      {
+        "kind": "suite-partial",
+        "median_s": 30,
+        "minutes": 0.5,
+        "runs": 1,
+        "verdicts": [
+          {
+            "n": 1,
+            "verdict": "green-partial"
+          }
+        ],
+        "wait_minutes": 0,
+        "waited": 0
+      }
+    ],
+    "last": "2026-10-31T11:10:00Z",
+    "minutes": 19,
+    "pushes": 1,
+    "runs": 6,
+    "runs_per_push": 6
+  },
+  "plugin": "testing.nvim",
+  "remote": {
+    "asked": true,
+    "error": null
+  },
+  "repos": [
+    {
+      "ci_commit": {
+        "base": "9999999999999999999999999999999999999999",
+        "origin": "wsl",
+        "profile": "full",
+        "quick": true,
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "system": "linux",
+        "time": "2026-10-31T09:50:00Z",
+        "verdict": "clean"
+      },
+      "ci_local": {
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "first_red": null,
+        "partial": false,
+        "profile": "full",
+        "time": "2026-10-31T10:00:00Z",
+        "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "verdict": "green"
+      },
+      "ci_proof": {
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "origin": "snapshot",
+        "profile": "full",
+        "system": "windows",
+        "time": "2026-10-31T09:55:00Z",
+        "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "ci_remote": {
+        "branch": "main",
+        "note": null,
+        "os": {
+          "macos": {
+            "job": "test (macos-latest)",
+            "state": "success",
+            "url": "https://github.com/fixture-owner/x/actions/runs/1/job/113"
+          },
+          "ubuntu": {
+            "job": "test (ubuntu-latest)",
+            "state": "success",
+            "url": "https://github.com/fixture-owner/x/actions/runs/1/job/111"
+          },
+          "windows": {
+            "job": "test (windows-latest)",
+            "state": "success",
+            "url": "https://github.com/fixture-owner/x/actions/runs/1/job/112"
+          }
+        },
+        "repo": "fixture-owner/alpha.nvim",
+        "run": {
+          "attempt": 1,
+          "conclusion": "success",
+          "created_at": "2026-10-31T11:00:00Z",
+          "event": "push",
+          "id": 11,
+          "status": "completed",
+          "updated_at": "2026-10-31T11:10:00Z",
+          "url": "https://github.com/fixture-owner/x/actions/runs/11"
+        },
+        "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "state": "success",
+        "workflow": "CI"
+      },
+      "counts": {
+        "fail": 0,
+        "flaky": 0
+      },
+      "head": {
+        "branch": "main",
+        "dirty": false,
+        "sha": "1111111111111111111111111111111111111111"
+      },
+      "key": "alpha.nvim-356bf237c7fc",
+      "last_green": {
+        "run_id": "2026-10-31T11:00:00Z-aaaa",
+        "sha": "a1b2c3d",
+        "ts": "2026-10-31T11:00:00Z"
+      },
+      "local": {
+        "cases": 3,
+        "commit": "a1b2c3d",
+        "files": 2,
+        "partial": false,
+        "run_id": "2026-10-31T11:00:00Z-aaaa",
+        "stale": 0,
+        "summary": {
+          "crash": 0,
+          "error": 0,
+          "fail": 0,
+          "pass": 3,
+          "skip": 0,
+          "timeout": 0,
+          "xfail": 0,
+          "xpass": 0
+        },
+        "ts": "2026-10-31T11:00:00Z",
+        "verdict": "green"
+      },
+      "name": "alpha.nvim"
+    },
+    {
+      "ci_commit": null,
+      "ci_local": {
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "dirty": true,
+        "first_red": "suite",
+        "partial": true,
+        "profile": "fast",
+        "time": "2026-10-31T11:40:00Z",
+        "tree": "dddddddddddddddddddddddddddddddddddddddd",
+        "verdict": "red"
+      },
+      "ci_proof": null,
+      "ci_remote": {
+        "branch": "main",
+        "note": null,
+        "os": {
+          "macos": null,
+          "ubuntu": {
+            "job": "test (ubuntu-latest)",
+            "state": "success",
+            "url": "https://github.com/fixture-owner/x/actions/runs/1/job/221"
+          },
+          "windows": {
+            "job": "test (windows-latest)",
+            "state": "failure",
+            "url": "https://github.com/fixture-owner/x/actions/runs/1/job/222"
+          }
+        },
+        "repo": "fixture-owner/beta.nvim",
+        "run": {
+          "attempt": 1,
+          "conclusion": "failure",
+          "created_at": "2026-10-31T11:00:00Z",
+          "event": "push",
+          "id": 22,
+          "status": "completed",
+          "updated_at": "2026-10-31T11:10:00Z",
+          "url": "https://github.com/fixture-owner/x/actions/runs/22"
+        },
+        "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "state": "failure",
+        "workflow": "CI"
+      },
+      "counts": {
+        "fail": 2,
+        "flaky": 1
+      },
+      "head": {
+        "branch": "feature/x",
+        "dirty": true,
+        "sha": "2222222222222222222222222222222222222222"
+      },
+      "key": "beta.nvim-ac6d3a4ece7f",
+      "last_green": null,
+      "local": {
+        "cases": 4,
+        "commit": null,
+        "files": 2,
+        "partial": false,
+        "run_id": "2026-10-31T11:30:00Z-bbbb",
+        "stale": 1,
+        "summary": {
+          "crash": 0,
+          "error": 0,
+          "fail": 1,
+          "pass": 1,
+          "skip": 1,
+          "timeout": 1,
+          "xfail": 0,
+          "xpass": 0
+        },
+        "ts": "2026-10-31T11:30:00Z",
+        "verdict": "red"
+      },
+      "name": "beta.nvim"
+    },
+    {
+      "ci_commit": null,
+      "ci_local": null,
+      "ci_proof": null,
+      "ci_remote": {
+        "branch": "main",
+        "note": "no origin remote",
+        "os": {
+          "macos": null,
+          "ubuntu": null,
+          "windows": null
+        },
+        "repo": null,
+        "run": null,
+        "sha": null,
+        "state": "no_github",
+        "workflow": "CI"
+      },
+      "counts": null,
+      "head": null,
+      "key": "gamma.nvim-bed2b5150df9",
+      "last_green": null,
+      "local": null,
+      "name": "gamma.nvim"
+    }
+  ],
+  "rev": "rev:e20973",
+  "schema": "testing-export/1"
+}

@@ -153,7 +153,7 @@ describe('App', () => {
     state: 'ready',
     generated_at: '2026-11-01T10:00:00Z',
     local_read: true,
-    repos: [{ key: 'a-1', name: 'alpha.nvim', light: 'red', local: 'red', fail: 2, stale: 0, ci_local: null, ci_remote: null, ts: null }],
+    repos: [{ key: 'a-1', name: 'alpha.nvim', light: 'red', local: 'red', fail: 2, stale: 0, ci_local: null, ci_local_time: null, ci_commit: { state: 'none' }, ci_proof: { state: 'none' }, ci_remote: null, ci_remote_time: null, ts: null }],
   };
   const reply = (body: unknown, status = 200) => () =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

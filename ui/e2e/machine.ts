@@ -431,12 +431,23 @@ export async function startHub(
         kind: 'fleet',
         form: 'export',
         generated_at: '2026-11-01T10:00:00Z',
+        // Every row says what is kept of `ci commit`; delta has nothing, gamma does not say.
+        capabilities: ['ci_commit', 'fleet', 'manifest', 'repo'],
         classes: { checked: true, problem: null },
         repos: [
-          row('beta.nvim', { local: { verdict: 'green', stale: 0 }, ci_remote: { state: 'success' } }),
-          row('alpha.nvim', { local: { verdict: 'red', stale: 0 }, counts: { fail: 3, flaky: 0 } }),
+          row('beta.nvim', {
+            local: { verdict: 'green', stale: 0 },
+            // A red check, and the proof that came after it.
+            ci_commit: {
+              verdict: 'regression', sha: 'a1', base: null, quick: true, profile: 'full',
+              origin: 'wsl', system: 'linux', time: '2026-11-01T08:00:00Z',
+            },
+            ci_proof: { tree: 'b2', commit: 'a2', profile: 'full', origin: 'snapshot', system: 'windows', time: '2026-11-01T09:00:00Z' },
+            ci_remote: { state: 'success' },
+          }),
+          row('alpha.nvim', { local: { verdict: 'red', stale: 0 }, counts: { fail: 3, flaky: 0 }, ci_commit: null, ci_proof: null }),
           row('gamma.nvim', { local: { verdict: 'green', stale: 2 } }),
-          row('delta.nvim', { local: null }),
+          row('delta.nvim', { local: null, ci_commit: null, ci_proof: null }),
         ],
       });
       writeFileSync(join(dir, 'fleet.json'), fleet);

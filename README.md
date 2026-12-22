@@ -310,11 +310,26 @@ out of time, it ends together with everything it started; nothing of an update i
 
 Name the export folder of [testing.nvim](https://github.com/WKDSteve/testing.nvim) in `config.json`
 (`{ "testing_export": "C:/results/export" }`, an absolute folder) and the page shows a **Testing** section with a
-light for each repository: red, check (partly run, outdated, CI running or unknown), green, or no result. The worst
-of the local result, the local pipeline and the CI wins. A row whose last local run was red has a **Red cases**
-button: it shows the red cases of that run by file and line, with the message, expected and actual as plain text (as
-testing.nvim wrote them into the export, already without paths of your machine). The hub reads the folder (`testing export --out`);
-the history stays with testing.nvim. A folder that cannot be read is said in one sentence, without its path.
+light for each repository: red, check (partly run, outdated, CI running or unknown), green, or no result. Next to
+it stands what each source says, where it ran and how long ago:
+
+- **local**: the last local result;
+- **pipeline**: the last run of `testing ci` (working tree);
+- **commit check**: the last kept result of `testing ci commit` (a snapshot of the commit, or WSL2). A quick one is
+  marked "no proof". "Unknown" means the export does not say (testing.nvim before the capability `ci_commit`), "no
+  commit check" that none is kept;
+- **tree proven**: the last complete, green run of a tree;
+- **CI**: the hosted run.
+
+When the pipeline, the commit check, the proof and the CI disagree, the youngest wins, with one limit: only a complete
+green result (a green pipeline, a clean full check, a proof, a successful CI run) clears an older red. A quick check, a
+partial run or one that found only known failures never does, and a quick check never takes a later proof away. A
+later red always shows. A result without a time and a CI run under way always count. The light is then the worse of that
+and the local result. A quick clean check with nothing else beside it is "check", never green.
+
+A row whose last local run was red has a **Red cases** button: it shows the red cases of that run by file and line,
+with the message, expected and actual as plain text (as testing.nvim wrote them into the export, already without paths
+of your machine). The hub reads the folder (`testing export --out`); the history stays with testing.nvim. A folder that cannot be read is said in one sentence, without its path.
 
 With [testing-desktop](https://github.com/WKDSteve/testing-desktop) installed, each row has a **Run…** button, and
 each red case a **Run this file…** button. The hub starts testing-desktop with `open --run <key>` (and
