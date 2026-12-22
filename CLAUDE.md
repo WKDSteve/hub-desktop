@@ -35,6 +35,9 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   Blätter (`TESTS/sheets`) ändert, darum zusätzlich `testing ci commit HEAD --base=@{upstream} --profile=browser`
   (in einem Worktree ohne Upstream `--base=origin/main`): e2e, Web-e2e und die Testblätter der Engine `browser` mit
   `--strict` (Schritt `sheets`); ein eigener Blattlauf ist dann nicht nötig. Ein CLEAN von `full` allein reicht nicht.
+- `pnpm e2e` und `pnpm web:e2e` heben sich unter Windows selbst auf Normal (`ui/e2e/priority.ts`, geprüft von
+  `e2e/priority.spec.ts`), auch wenn sie über `testing ci commit` mit niedriger Priorität laufen: ein BelowNormal-Prozess
+  bekommt keine CPU, solange Prozesse normaler Priorität jeden Kern füllen, und dagegen hilft keine längere Wartezeit.
 - `pnpm build | tail -0` bricht den Build ab (SIGPIPE): `tail -1` nehmen.
 - Temp-Ordner in der CI: jeder Job mit Tests bekommt einen eigenen, anfangs leeren (`JOB_TEMP`); nach `cargo test` prüft
   `tools/check-temp-leftovers.py --strict`, nach den Install-Skripten `--prefix hub-desktop-test-install` (ps1: `-<guid>`,
