@@ -434,6 +434,10 @@ export const DE: Record<string, string> = {
   'Update the hub': 'Hub aktualisieren',
   'the hub is being replaced by its new build; open it again and update then':
     'der Hub wird durch seinen neuen Build ersetzt; öffne ihn erneut und aktualisiere dann',
+  'another update runs in a terminal; try again when it is done':
+    'ein anderes Update läuft in einem Terminal; versuch es erneut, wenn es fertig ist',
+  'GitHub did not answer (offline, not signed in, or rate limited)':
+    'GitHub hat nicht geantwortet (offline, nicht angemeldet oder Anfragelimit erreicht)',
   'it is a local build; only a build of a release updates itself':
     'es ist ein lokaler Build; nur ein Build aus einem Release aktualisiert sich selbst',
 

@@ -177,6 +177,8 @@ struct Setup {
     /// The release the hub is a build of (a rolling build unless a test says otherwise), and its version.
     channel: Channel,
     version: &'static str,
+    /// The commit the hub was built from.
+    build: Option<&'static str>,
     /// The releases of the hub may be asked for (a hub of a person; off in a hub of a test).
     ask_releases: bool,
 }
@@ -191,6 +193,7 @@ impl Default for Setup {
             require_attestation: false,
             channel: Channel::Rolling,
             version: "0.1.0",
+            build: None,
             ask_releases: true,
         }
     }
@@ -249,6 +252,7 @@ impl Hub {
                 .for_hub(SelfBuild {
                     channel: setup.channel,
                     version: setup.version.to_owned(),
+                    build: setup.build.map(str::to_owned),
                 }),
             Arc::clone(&runner) as Arc<dyn Runner>,
         ));
@@ -743,9 +747,13 @@ async fn the_native_build_is_downloaded_checked_and_installs_itself_without_powe
         shown.contains("tasks-hub-windows-x86_64.exe: attested"),
         "{shown}"
     );
-    // The download folder is gone with the run.
+    // The download folder is gone with the run; only the file of the lock stays.
     let work = hub.machine.path("cfg-hub/updates");
-    assert_eq!(std::fs::read_dir(&work).map(|d| d.count()).unwrap_or(0), 0);
+    let left: Vec<_> = std::fs::read_dir(&work)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(left, [hub_desktop::update_lock::FILE]);
     hub.server.shutdown().await;
 }
 
@@ -1018,6 +1026,7 @@ fn the_system_runner_collects_the_output_and_the_exit_code() {
         .collect(),
         cwd: machine.path(""),
         leftovers: Leftovers::End,
+        env: Vec::new(),
     };
     let ran = SystemRunner.run(&step, Duration::from_secs(20)).unwrap();
     assert_eq!(ran.code, Some(3), "{ran:?}");
@@ -1038,6 +1047,7 @@ fn the_system_runner_gives_a_line_before_the_step_ends() {
             .collect(),
         cwd: machine.path(""),
         leftovers: Leftovers::End,
+        env: Vec::new(),
     };
     let started = std::time::Instant::now();
     let at: Mutex<Vec<(String, Duration)>> = Mutex::new(Vec::new());
@@ -1069,9 +1079,34 @@ fn the_system_runner_hands_no_module_path_of_powershell_on() {
         args: ["--env", "PSModulePath"].iter().map(Into::into).collect(),
         cwd: machine.path(""),
         leftovers: Leftovers::End,
+        env: Vec::new(),
     };
     let ran = SystemRunner.run(&step, Duration::from_secs(20)).unwrap();
     assert_eq!(ran.lines, ["PSModulePath=<unset>"], "{ran:?}");
+}
+
+/// A step may set variables of its own and take one away (the build of the hub in its clone).
+#[test]
+fn the_system_runner_gives_a_step_its_own_variables() {
+    let machine = Machine::new("hub-runner-env");
+    let program = machine.program(&format!("tools/fake{}", std::env::consts::EXE_SUFFIX));
+    let args = ["--env", "HUB_TEST_STEP", "--env", "PATH"];
+    let step = Step {
+        program,
+        args: args.iter().map(Into::into).collect(),
+        cwd: machine.path(""),
+        leftovers: Leftovers::End,
+        env: vec![
+            ("HUB_TEST_STEP".into(), Some("abc1234".into())),
+            ("PATH".into(), None),
+        ],
+    };
+    let ran = SystemRunner.run(&step, Duration::from_secs(20)).unwrap();
+    assert_eq!(
+        ran.lines,
+        ["HUB_TEST_STEP=abc1234", "PATH=<unset>"],
+        "{ran:?}"
+    );
 }
 
 #[test]
@@ -1083,6 +1118,7 @@ fn the_system_runner_ends_a_step_whose_time_is_up() {
         args: ["--sleep", "20000"].iter().map(Into::into).collect(),
         cwd: machine.path(""),
         leftovers: Leftovers::End,
+        env: Vec::new(),
     };
     let began = std::time::Instant::now();
     let ran = SystemRunner.run(&step, Duration::from_millis(300)).unwrap();
@@ -1113,6 +1149,7 @@ fn the_system_runner_starts_only_an_absolute_program_in_an_absolute_folder() {
             args: Vec::new(),
             cwd: cwd.clone(),
             leftovers: Leftovers::End,
+            env: Vec::new(),
         };
         assert!(
             SystemRunner.run(&step, Duration::from_secs(5)).is_err(),
@@ -1289,6 +1326,7 @@ fn the_system_runner_says_when_the_time_of_a_step_was_up() {
         args: args.iter().map(Into::into).collect(),
         cwd: machine.path(""),
         leftovers: Leftovers::End,
+        env: Vec::new(),
     };
     let slow = SystemRunner
         .run(&step(&["--sleep", "20000"]), Duration::from_millis(300))
@@ -1317,6 +1355,7 @@ fn the_system_runner_ends_what_a_step_started_when_its_time_is_up() {
         ],
         cwd: machine.path(""),
         leftovers: Leftovers::Keep,
+        env: Vec::new(),
     };
     let ran = SystemRunner.run(&step, Duration::from_millis(500)).unwrap();
     assert_eq!(ran.code, None, "{ran:?}");
@@ -1338,6 +1377,7 @@ fn the_system_runner_keeps_what_a_step_started_only_when_the_step_says_so() {
             args: vec!["--spawn".into(), mark.clone().into_os_string()],
             cwd: machine.path(""),
             leftovers,
+            env: Vec::new(),
         };
         let ran = SystemRunner.run(&step, Duration::from_secs(20)).unwrap();
         assert_eq!(ran.code, Some(0), "{ran:?}");
@@ -1512,6 +1552,100 @@ async fn an_update_of_the_hub_that_fails_before_the_hand_over_starts_nothing_and
     }
 }
 
+/// A build of the clone may be ahead of the rolling build, which would take the hub back: the history decides.
+#[cfg(windows)]
+#[tokio::test]
+async fn the_hub_is_not_taken_back_to_an_older_rolling_build() {
+    let cases = [
+        ("Rolling build (aaaaaaa)", "", "up_to_date"),
+        ("Rolling build (bbbbbbb)", "behind", "up_to_date"),
+        ("Rolling build (bbbbbbb)", "ahead", "handed_over"),
+        // Not to be compared (a history that was written anew): the newest build, as before.
+        ("Rolling build (bbbbbbb)", "diverged", "handed_over"),
+    ];
+    for (i, (title, status, result)) in cases.into_iter().enumerate() {
+        let hub = Hub::new(
+            &format!("hub-update-self-stand-{i}"),
+            Setup {
+                tasks_web: false,
+                build: Some("aaaaaaa"),
+                ..Setup::default()
+            },
+            Box::new(move |name, step| {
+                match (name, arg(step, 0).as_str(), arg(step, 1).as_str()) {
+                    ("gh", "release", "view") => ok(&[title]),
+                    ("gh", "api", path) if path.ends_with("/compare/aaaaaaa...bbbbbbb") => {
+                        ok(&[status])
+                    }
+                    _ => hub_release(name, step, false, &ok(&["hub-desktop 0.1.0"])),
+                }
+            }),
+        )
+        .await;
+        hub.post("/api/hub/update-self", "{}").await;
+        let job = hub.self_finished().await;
+        assert_eq!(part(&job, "native")["result"], result, "{title}: {job}");
+        let loaded = hub.seen().iter().any(|s| s.contains(" download "));
+        assert_eq!(loaded, result == "handed_over", "{title} {status}");
+        assert_eq!(hub.apart().is_empty(), !loaded, "{title} {status}");
+        hub.server.shutdown().await;
+    }
+}
+
+/// `hub-desktop update` in a terminal holds the lock: the page starts neither an update of the hub nor of an app, and a
+/// hub that starts meanwhile leaves the download alone (it may be what the install runs from).
+#[cfg(windows)]
+#[tokio::test]
+async fn while_a_terminal_updates_the_page_updates_nothing() {
+    let hub = Hub::new(
+        "hub-update-elsewhere",
+        Setup::default(),
+        Box::new(|name, step| hub_release(name, step, false, &ok(&["hub-desktop 0.1.0"]))),
+    )
+    .await;
+    let work = hub.machine.path("cfg-hub/updates");
+    let held = hub_desktop::update_lock::take(&work).unwrap();
+    hub.post("/api/hub/update-self", "{}").await;
+    let job = hub.self_finished().await;
+    assert_eq!(part(&job, "native")["result"], "update_elsewhere", "{job}");
+    hub.post("/api/hub/apps/tasks/update", "{}").await;
+    let job = hub.finished("tasks").await;
+    assert_eq!(part(&job, "native")["result"], "update_elsewhere", "{job}");
+    assert!(hub.seen().is_empty(), "{:?}", hub.seen());
+    assert!(hub.apart().is_empty());
+
+    let folder = work.join("hub-desktop-1-2");
+    std::fs::create_dir_all(&folder).unwrap();
+    let starts = || {
+        let detector = Arc::new(Detector::new(hub.machine.env(&[]), None));
+        let launcher = Arc::new(Launcher::new(
+            Arc::clone(&detector),
+            LaunchConfig::new(None, Browser::Log(hub.machine.path("browser.log"))),
+        ));
+        let cfg = UpdateConfig::new(Role::Private, Tools::default(), Some(work.clone()));
+        Updater::new(detector, launcher, cfg, Arc::new(SystemRunner)).sweep_self();
+    };
+    starts();
+    assert!(folder.is_dir(), "the terminal still runs");
+    // Handed over and gone: the page still waits for that install, until a hub starts.
+    held.hand_over().unwrap();
+    drop(held);
+    hub.post("/api/hub/update-self", "{}").await;
+    let job = hub.self_finished().await;
+    assert_eq!(part(&job, "native")["result"], "update_elsewhere", "{job}");
+    starts();
+    assert!(!folder.exists());
+    hub.post("/api/hub/update-self", "{}").await;
+    let end = std::time::Instant::now() + Duration::from_secs(15);
+    while hub.apart().is_empty() && std::time::Instant::now() < end {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_eq!(hub.apart().len(), 1);
+    // The page handed over: a terminal waits as well.
+    assert!(hub_desktop::update_lock::take(&work).is_err());
+    hub.server.shutdown().await;
+}
+
 #[cfg(windows)]
 #[tokio::test]
 async fn an_update_of_the_hub_whose_attestation_does_not_verify_starts_nothing() {
@@ -1646,6 +1780,7 @@ fn the_system_runner_starts_a_step_apart_without_waiting_for_it() {
         ],
         cwd: machine.path(""),
         leftovers: Leftovers::Keep,
+        env: Vec::new(),
     };
     let (sent, returned) = std::sync::mpsc::channel();
     let apart = step.clone();
@@ -1686,6 +1821,7 @@ fn the_fake_program_refuses_a_wait_without_its_file() {
             args: args.iter().map(Into::into).collect(),
             cwd: machine.path(""),
             leftovers: Leftovers::End,
+            env: Vec::new(),
         };
         let ran = SystemRunner.run(&step, Duration::from_secs(20)).unwrap();
         assert_eq!(ran.code, Some(2), "{args:?}: {ran:?}");

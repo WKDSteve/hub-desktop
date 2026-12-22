@@ -183,7 +183,8 @@ change: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --loc
 (`ui/dist`): in a fresh checkout run `cd ui && pnpm install --frozen-lockfile && pnpm build` before `cargo test`,
 otherwise the build warns and a test of the page says the interface is not built.
 
-From a checkout, `.\scripts\build-install.ps1` builds and installs for the current user (`-BuildOnly` only builds);
+From a checkout, `.\scripts\build-install.ps1` builds and installs for the current user (`-BuildOnly` only builds). It pulls
+nothing and warns when the checkout is behind `origin/main`;
 `.\scripts\uninstall.ps1` takes the installation away again (`-PurgeSettings` also removes the settings). Both refuse to
 install or remove in a Claude session and in an elevated one (`-AllowElevated` for a build machine); `-BuildOnly` works
 in either.
@@ -287,13 +288,38 @@ Anything that fails before the install starts (download, sums, attestation, `--v
 was, and "About" says why. When the install itself fails, the kit brings the old hub back. The folder the install ran
 from stays below `<config>/updates` until the next hub removes it.
 
+The same from a terminal, whether the hub runs or not:
+
+```
+hub-desktop update             # download, check and install the newest version, by the same rules and the same code
+hub-desktop update --check     # only say whether there is a newer one; nothing is written
+hub-desktop update --build     # pull the clone, build it and install that
+```
+
+- **`update`** prints every step, the version it runs and the new one. When nothing is newer, it says so and changes
+  nothing. The installed `hub-desktop` replaces its own file, which Windows allows only once the command is gone: it
+  then starts the install apart, says so and ends, and `hub-desktop --version` tells a few seconds later whether the new
+  version is there. Run from another file (a downloaded one) it waits for the install and says what came of it.
+- **`update --check`** runs on every machine. Exit code: 0 nothing newer, 10 there is a newer version, 1 it cannot be
+  told (GitHub does not answer, or the hub names no commit to compare). `update` ends with 0 when it installed, handed
+  over or had nothing to do, and with 1 otherwise.
+- **`update --build`** takes the clone `$REPOS_DIR/hub-desktop`: only on `main`, only without local changes, only
+  `git pull --ff-only`. Then it does what `scripts\build-install.ps1` does, with `git`, `pnpm` and `cargo` started
+  directly: the interface, the program, `install`. If a step fails, the installed hub stays as it was.
+- `update` and `update --build` run on Windows on the private machine alone, not in an elevated terminal and not in a
+  Claude session; elsewhere they change nothing and say why.
+- One update at a time: while one runs in a terminal, the page starts none (of an app neither), and the other way round.
+
+A rolling build is updated only to a newer one. A hub that was built from the clone may be ahead of the rolling build;
+GitHub is asked how the two commits stand to each other, and such a hub is up to date.
+
 Which build is offered an update, and from where, depends on the release the hub was installed from:
 
 | The hub is | Offered | Downloaded and attested by |
 | --- | --- | --- |
 | a rolling build (`--version` names its commit: `hub-desktop 0.1.0 (build abc1234)`) | a newer rolling build | `latest`, `rolling.yml` |
 | a build of a tag release (`v0.2.0` and later) | the newest published tag release with a higher version, never a lower one, never a pre-release, never the rolling build | that tag, `release.yml` |
-| a local build (made from a clone, also with `cargo build --release`) | nothing | — |
+| a local build (made from a clone with `cargo build --release`) | nothing (`hub-desktop update --build` builds the newest one) | — |
 
 The hub knows which it is from how it was built (the release workflow marks its builds), never from the page, and
 chooses the release itself. A hub from a tag release stays on tag releases: you chose a fixed state, so it is never

@@ -25,5 +25,6 @@ mod monitor_run;
 mod program_icon;
 mod runners;
 mod security;
+mod terminal_update;
 mod update_route;
 mod webserve;

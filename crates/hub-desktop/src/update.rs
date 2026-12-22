@@ -37,7 +37,10 @@
 //!   the install does after that, the page no longer sees (a new hub, a new pairing). The kit's `install` copies
 //!   beside and moves over: a failure brings the old hub back. Anything that fails before the hand-over leaves
 //!   this hub running as it was. The download folder of a hand-over stays (the install runs from it) and is
-//!   removed by the next hub ([`Updater::sweep_self`]).
+//!   removed by the next hub ([`Updater::sweep_self`]). `hub-desktop update` in a terminal takes the same way
+//!   ([`Updater::prepare_self`]) and differs in the end alone (`terminal_update.rs`).
+//!
+//! The page and a terminal never update at the same time: whoever runs an update holds one lock (`update_lock.rs`).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
@@ -55,6 +58,7 @@ use crate::detect::{AppState, Detector, Run};
 use crate::launch::Launcher;
 use crate::machine::Role;
 use crate::sums::{self, Check};
+use crate::update_lock::{self, Held, Refused};
 
 /// How many lines of output a job keeps (the last ones), and how long one line may be.
 pub const MAX_LINES: usize = 40;
@@ -107,14 +111,7 @@ pub fn hub_releases_of<'a>(lines: impl IntoIterator<Item = &'a str>) -> HubRelea
             tags.push(tag);
         }
         if tag == ROLLING_TAG {
-            build = parts
-                .next()
-                .and_then(|name| name.strip_prefix("Rolling build ("))
-                .and_then(|rest| rest.strip_suffix(')'))
-                .filter(|sha| {
-                    (7..=40).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit())
-                })
-                .map(str::to_owned);
+            build = parts.next().and_then(rolling_commit).map(str::to_owned);
         }
     }
     HubReleases {
@@ -122,6 +119,37 @@ pub fn hub_releases_of<'a>(lines: impl IntoIterator<Item = &'a str>) -> HubRelea
         release: channels::newest_tag_above(tags, "0.0.0"),
         build,
     }
+}
+
+/// The commit a title of the rolling release names, `Rolling build (<sha>)`; any other form names none.
+fn rolling_commit(title: &str) -> Option<&str> {
+    title
+        .trim()
+        .strip_prefix("Rolling build (")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .filter(|sha| is_commit(sha))
+}
+
+/// A commit id, short or whole (`abc1234dirty`, the build of a changed clone, is none).
+pub(crate) fn is_commit(text: &str) -> bool {
+    (7..=40).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Whether two commit ids, each short or whole, name the same commit.
+pub(crate) fn same_commit(a: &str, b: &str) -> bool {
+    let (a, b) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
+    is_commit(&a) && is_commit(&b) && (a.starts_with(&b) || b.starts_with(&a))
+}
+
+/// Where the newest release of its channel stands to the hub ([`Updater::look_for_newer`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stand {
+    /// It is newer: its name, for a person.
+    Newer(String),
+    /// Nothing is newer than the hub: why, as a sentence.
+    Current(String),
+    /// It cannot be told: why, as a sentence.
+    Unknown(String),
 }
 
 /// What `gh attestation verify` came to.
@@ -185,6 +213,8 @@ pub struct SelfBuild {
     pub channel: Channel,
     /// `X.Y.Z`, as `hello` says it.
     pub version: String,
+    /// The commit it was built from, if the build names one (`abc1234`, or `abc1234dirty` from a changed clone).
+    pub build: Option<String>,
 }
 
 impl SelfBuild {
@@ -194,6 +224,7 @@ impl SelfBuild {
         Self {
             channel,
             version: crate::VERSION.to_owned(),
+            build: crate::BUILD.filter(|b| !b.is_empty()).map(str::to_owned),
         }
     }
 }
@@ -208,20 +239,29 @@ pub struct Step {
     /// git or gh), `Keep` (an install, which brings the hub of its app back, or a setup that starts its app).
     /// When the time is up, everything it started is ended either way.
     pub leftovers: Leftovers,
+    /// Variables of this step alone, over the environment every step has; `None` takes one away.
+    pub env: Vec<(OsString, Option<OsString>)>,
 }
 
 impl Step {
-    fn new(program: &Path, args: &[&std::ffi::OsStr], cwd: &Path) -> Self {
+    pub(crate) fn new(program: &Path, args: &[&std::ffi::OsStr], cwd: &Path) -> Self {
         Self {
             program: program.to_path_buf(),
             args: args.iter().map(|a| (*a).to_owned()).collect(),
             cwd: cwd.to_path_buf(),
             leftovers: Leftovers::End,
+            env: Vec::new(),
         }
     }
 
+    /// The same step with the variable `name` set, or taken away (`None`).
+    pub(crate) fn with_env(mut self, name: &str, value: Option<&str>) -> Self {
+        self.env.push((name.into(), value.map(OsString::from)));
+        self
+    }
+
     /// The same step, leaving running what it started on purpose.
-    fn keeping(mut self) -> Self {
+    pub(crate) fn keeping(mut self) -> Self {
         self.leftovers = Leftovers::Keep;
         self
     }
@@ -366,19 +406,23 @@ impl SystemRunner {
     /// The environment of a step: the hub's, and nobody answers a question (git and gh must fail instead of
     /// asking). `PSModulePath` is not handed on: a program that starts Windows PowerShell would load the
     /// modules of PowerShell 7 with it (a hub started from a pwsh terminal); git and gh do not read it.
-    fn environment() -> Environment {
-        let set = [
+    fn environment(step: &Step) -> Environment {
+        let mut set: Vec<(OsString, OsString)> = [
             ("GIT_TERMINAL_PROMPT", "0"),
             ("GH_PROMPT_DISABLED", "1"),
             ("GH_NO_UPDATE_NOTIFIER", "1"),
-        ];
-        Environment::Inherited {
-            set: set
-                .iter()
-                .map(|(k, v)| ((*k).into(), (*v).into()))
-                .collect(),
-            remove: vec!["PSModulePath".into()],
+        ]
+        .iter()
+        .map(|(k, v)| ((*k).into(), (*v).into()))
+        .collect();
+        let mut remove = vec!["PSModulePath".into()];
+        for (name, value) in &step.env {
+            match value {
+                Some(value) => set.push((name.clone(), value.clone())),
+                None => remove.push(name.clone()),
+            }
         }
+        Environment::Inherited { set, remove }
     }
 }
 
@@ -430,7 +474,7 @@ impl Runner for SystemRunner {
             start: Start::new(CALLER, &step.program)
                 .args(&step.args)
                 .cwd(&step.cwd)
-                .env(Self::environment()),
+                .env(Self::environment(step)),
             stdin: Vec::new(),
             timeout,
             max_stdout: MAX_OUTPUT,
@@ -823,7 +867,7 @@ impl Inner {
 const HUB_UPDATING: &str = "hub_updating";
 
 /// Removes a download folder when the run ends, however it ends, unless it is kept.
-struct Scrap(Option<PathBuf>);
+pub(crate) struct Scrap(Option<PathBuf>);
 
 impl Scrap {
     /// The folder stays: a program started from it still runs.
@@ -846,6 +890,29 @@ pub struct Updater {
     cfg: UpdateConfig,
     runner: Arc<dyn Runner>,
     inner: Mutex<Inner>,
+    /// Who else hears every line of an update (the terminal); the page reads the lines of a job.
+    voice: Option<Voice>,
+}
+
+/// Takes the lines of an update as they come.
+pub type Voice = Box<dyn Fn(&str) + Send + Sync>;
+
+/// A new build of the hub that is checked and runs, before its `install` ([`Updater::prepare_self`],
+/// `Updater::build_self`).
+pub struct Prepared {
+    pub program: PathBuf,
+    /// The folder its `install` runs in.
+    pub dir: PathBuf,
+    /// What it says to `--version`.
+    pub version: String,
+    /// The download folder, removed with this unless the install was handed over; none for a build of a clone.
+    pub(crate) scrap: Option<Scrap>,
+}
+
+/// The heads of a clone before and after its pull ([`Updater::pull_clone`]).
+pub(crate) struct Pulled {
+    before: Option<String>,
+    after: Option<String>,
 }
 
 impl Updater {
@@ -862,6 +929,40 @@ impl Updater {
             cfg,
             runner,
             inner: Mutex::new(Inner::default()),
+            voice: None,
+        }
+    }
+
+    /// Every line of an update goes to `voice` as well, as soon as it is there.
+    #[must_use]
+    pub fn heard_by(mut self, voice: Voice) -> Self {
+        self.voice = Some(voice);
+        self
+    }
+
+    /// What it may do here, and what the hub knows of itself.
+    #[must_use]
+    pub fn config(&self) -> &UpdateConfig {
+        &self.cfg
+    }
+
+    /// The lock every update holds while it runs (`update_lock.rs`). `Ok(None)`: this hub has no folder for it, and so
+    /// installs nothing either.
+    ///
+    /// # Errors
+    ///
+    /// The code of why the update must not run now.
+    pub fn lock(&self) -> Result<Option<Held>, &'static str> {
+        let Some(work) = &self.cfg.work else {
+            return Ok(None);
+        };
+        match update_lock::take(work) {
+            Ok(held) => Ok(Some(held)),
+            Err(Refused::Busy) => Err("update_elsewhere"),
+            Err(Refused::Failed(why)) => {
+                eprintln!("the lock of the updates: {why}");
+                Err("no_work_folder")
+            }
         }
     }
 
@@ -1046,9 +1147,20 @@ impl Updater {
         })
     }
 
-    /// Remove the download folders an update of the hub itself left (its install ran from them). One that is still
-    /// in use stays, for the next time. Called when the hub starts and before an update of itself.
+    /// A hub starts: a hand-over before it is over, and the download folder its install ran from can go. Nothing is
+    /// touched while an update runs elsewhere (its install may be what started this hub, from that folder).
     pub fn sweep_self(&self) {
+        let Some(work) = self.cfg.work.as_deref().filter(|w| w.is_dir()) else {
+            return;
+        };
+        if let Ok(_held) = update_lock::after_hand_over(work) {
+            self.sweep();
+        }
+    }
+
+    /// Remove the download folders an update of the hub itself left (its install ran from them). One that is still
+    /// in use stays, for the next time. Only for who holds the lock.
+    fn sweep(&self) {
         let Some(work) = &self.cfg.work else {
             return;
         };
@@ -1146,17 +1258,19 @@ impl Updater {
             job.state = JobState::Running;
             job.step = Some("looking");
         });
-        let parts = if id == SELF_ID {
-            let outcome = match self.self_can() {
-                Ok(()) => self.update_self().await,
-                Err(code) => Outcome::Skipped(code),
-            };
-            vec![PartView::of("native", outcome)]
-        } else {
-            match catalog::find(id).filter(|e| !self.detector.hides(e.id)) {
+        let parts = match self.lock() {
+            Err(code) => vec![PartView::of("native", Outcome::Skipped(code))],
+            Ok(held) if id == SELF_ID => {
+                let outcome = match self.self_can() {
+                    Ok(()) => self.update_self(held.as_ref()).await,
+                    Err(code) => Outcome::Skipped(code),
+                };
+                vec![PartView::of("native", outcome)]
+            }
+            Ok(_held) => match catalog::find(id).filter(|e| !self.detector.hides(e.id)) {
                 Some(entry) => self.parts_of(entry).await,
                 None => vec![PartView::of("native", Outcome::Failed("not_found"))],
-            }
+            },
         };
         let state = if parts.iter().any(|p| p.outcome == "failed") {
             JobState::Failed
@@ -1204,7 +1318,10 @@ impl Updater {
         parts
     }
 
-    fn say(&self, id: &'static str, line: String) {
+    pub(crate) fn say(&self, id: &'static str, line: String) {
+        if let Some(voice) = &self.voice {
+            voice(&line);
+        }
         self.change(id, |job| {
             if job.lines.len() == MAX_LINES {
                 job.lines.remove(0);
@@ -1213,13 +1330,39 @@ impl Updater {
         });
     }
 
+    /// Run `step` only for its answer: no line of it is shown. `None`: it could not be started. All its lines are
+    /// given, not only the last ones.
+    pub(crate) async fn ask(&self, step: Step) -> Option<Ran> {
+        let runner = Arc::clone(&self.runner);
+        tokio::task::spawn_blocking(move || {
+            let lines = Mutex::new(Vec::new());
+            let ran = runner.run_lines(&step, RELEASES_TIMEOUT, &|line| {
+                if let Ok(mut lines) = lines.lock() {
+                    lines.push(line);
+                }
+            });
+            ran.ok().map(|ran| Ran {
+                lines: lines.into_inner().unwrap_or_default(),
+                ..ran
+            })
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
     /// Run one step, its lines into the job. `Err`: it could not be started (said in the lines).
-    async fn step(&self, id: &'static str, word: &'static str, step: Step) -> Result<Ran, ()> {
+    pub(crate) async fn step(
+        &self,
+        id: &'static str,
+        word: &'static str,
+        step: Step,
+    ) -> Result<Ran, ()> {
         self.step_in(id, word, step, self.cfg.step_timeout).await
     }
 
     /// As [`Self::step`], with the time the step may take.
-    async fn step_in(
+    pub(crate) async fn step_in(
         &self,
         id: &'static str,
         word: &'static str,
@@ -1267,62 +1410,10 @@ impl Updater {
             return Outcome::Failed("not_ready");
         };
         let id = entry.id;
-        if !dir.join(".git").exists() {
-            return Outcome::Failed("not_a_clone");
-        }
-        let git_step = |args: &[&str]| {
-            let args: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsStr::new).collect();
-            Step::new(&git, &args, &dir)
+        let Pulled { before, after } = match self.pull_clone(id, &git, &dir).await {
+            Ok(pulled) => pulled,
+            Err(code) => return Outcome::Failed(code),
         };
-        let Ok(branch) = self
-            .step(
-                id,
-                "checking",
-                git_step(&["symbolic-ref", "--quiet", "--short", "HEAD"]),
-            )
-            .await
-        else {
-            return Outcome::Failed("git_failed");
-        };
-        if !branch.ok() || branch.lines.last().map(String::as_str) != Some("main") {
-            return Outcome::Failed("not_on_main");
-        }
-        let Ok(status) = self
-            .step(
-                id,
-                "checking",
-                git_step(&["status", "--porcelain", "--untracked-files=no"]),
-            )
-            .await
-        else {
-            return Outcome::Failed("git_failed");
-        };
-        if !status.ok() {
-            return Outcome::Failed("git_failed");
-        }
-        if status.lines.iter().any(|l| !l.trim().is_empty()) {
-            return Outcome::Failed("dirty");
-        }
-        let head = |ran: Result<Ran, ()>| {
-            ran.ok()
-                .filter(Ran::ok)
-                .and_then(|r| r.lines.last().cloned())
-        };
-        let before = head(
-            self.step(id, "checking", git_step(&["rev-parse", "HEAD"]))
-                .await,
-        );
-        match self
-            .step(id, "pulling", git_step(&["pull", "--ff-only"]))
-            .await
-        {
-            Ok(pull) if pull.ok() => {}
-            _ => return Outcome::Failed("pull_failed"),
-        }
-        let after = head(
-            self.step(id, "checking", git_step(&["rev-parse", "HEAD"]))
-                .await,
-        );
         self.change(id, |job| job.step = Some("verifying"));
         match read_sums(&dir) {
             None => self.say(
@@ -1344,6 +1435,73 @@ impl Updater {
             (Some(b), Some(a)) if b == a => Outcome::UpToDate,
             _ => Outcome::Updated,
         }
+    }
+
+    /// `git pull --ff-only` in a clone on `main` without local changes; any other is not touched (no stash, no reset, no
+    /// rebase). `Err`: the code of why not.
+    pub(crate) async fn pull_clone(
+        &self,
+        id: &'static str,
+        git: &Path,
+        dir: &Path,
+    ) -> Result<Pulled, &'static str> {
+        if !dir.join(".git").exists() {
+            return Err("not_a_clone");
+        }
+        let git_step = |args: &[&str]| {
+            let args: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsStr::new).collect();
+            Step::new(git, &args, dir)
+        };
+        let Ok(branch) = self
+            .step(
+                id,
+                "checking",
+                git_step(&["symbolic-ref", "--quiet", "--short", "HEAD"]),
+            )
+            .await
+        else {
+            return Err("git_failed");
+        };
+        if !branch.ok() || branch.lines.last().map(String::as_str) != Some("main") {
+            return Err("not_on_main");
+        }
+        let Ok(status) = self
+            .step(
+                id,
+                "checking",
+                git_step(&["status", "--porcelain", "--untracked-files=no"]),
+            )
+            .await
+        else {
+            return Err("git_failed");
+        };
+        if !status.ok() {
+            return Err("git_failed");
+        }
+        if status.lines.iter().any(|l| !l.trim().is_empty()) {
+            return Err("dirty");
+        }
+        let head = |ran: Result<Ran, ()>| {
+            ran.ok()
+                .filter(Ran::ok)
+                .and_then(|r| r.lines.last().cloned())
+        };
+        let before = head(
+            self.step(id, "checking", git_step(&["rev-parse", "HEAD"]))
+                .await,
+        );
+        match self
+            .step(id, "pulling", git_step(&["pull", "--ff-only"]))
+            .await
+        {
+            Ok(pull) if pull.ok() => {}
+            _ => return Err("pull_failed"),
+        }
+        let after = head(
+            self.step(id, "checking", git_step(&["rev-parse", "HEAD"]))
+                .await,
+        );
+        Ok(Pulled { before, after })
     }
 
     /// The rolling build of the release: download, check, install.
@@ -1380,71 +1538,110 @@ impl Updater {
         }
     }
 
-    /// The hub itself: download, check and `--version` as for a program of the kit, then its `install` started
-    /// apart from this hub (it stops this hub, and must not end with it).
-    async fn update_self(&self) -> Outcome {
+    /// The hub itself: made ready as for a program of the kit, then its `install` started apart from this hub (it stops
+    /// this hub, and must not end with it).
+    async fn update_self(&self, held: Option<&Held>) -> Outcome {
+        match self.prepare_self().await {
+            Ok(ready) => self.hand_over(ready, held),
+            Err(outcome) => outcome,
+        }
+    }
+
+    /// The newest build of the hub's channel, if it is newer: downloaded, checked against its sums and its attestation,
+    /// and asked `--version`. The one way to it, for the page and for the terminal; the caller holds the lock
+    /// ([`Self::lock`]).
+    ///
+    /// # Errors
+    ///
+    /// What came of it instead: up to date, or the code of what failed. Nothing was changed then.
+    pub async fn prepare_self(&self) -> Result<Prepared, Outcome> {
         let (Some(gh), Some(work)) = (self.cfg.tools.gh.clone(), self.cfg.work.clone()) else {
-            return Outcome::Failed("not_ready");
+            return Err(Outcome::Failed("not_ready"));
         };
         let id = SELF_ID;
         // What an earlier update of the hub left; its install has ended long since.
-        self.sweep_self();
+        self.sweep();
         let Some((dir, scrap)) = download_folder(&work, id) else {
-            return Outcome::Failed("no_work_folder");
+            return Err(Outcome::Failed("no_work_folder"));
         };
         // The release comes from how the hub was built, never from the request.
-        let tag = match self.cfg.hub.channel {
-            Channel::Rolling => ROLLING_TAG.to_owned(),
-            Channel::Tag => match self.newest_tag(id, &gh, &dir).await {
-                Ok(Some(tag)) => tag,
-                Ok(None) => {
-                    self.say(
-                        id,
-                        format!(
-                            "No published release is newer than {}.",
-                            self.cfg.hub.version
-                        ),
-                    );
-                    return Outcome::UpToDate;
+        let (tag, workflow) = match self.cfg.hub.channel {
+            Channel::Rolling => {
+                // Only a build that names its commit can be compared; another one is replaced by the newest.
+                if self.cfg.hub.build.as_deref().is_some_and(is_commit) {
+                    match self.stand_to_rolling(id, &gh, &dir).await {
+                        Ok(Stand::Current(why)) => {
+                            self.say(id, why);
+                            return Err(Outcome::UpToDate);
+                        }
+                        Ok(Stand::Newer(what)) => self.say(id, format!("Newer: {what}.")),
+                        Ok(Stand::Unknown(why)) => self.say(id, why),
+                        Err(code) => return Err(Outcome::Failed(code)),
+                    }
                 }
-                Err(code) => return Outcome::Failed(code),
+                (ROLLING_TAG.to_owned(), ROLLING_WORKFLOW)
+            }
+            Channel::Tag => match self.newest_tag(id, &gh, &dir).await {
+                Ok(Some(tag)) => (tag, RELEASE_WORKFLOW),
+                Ok(None) => {
+                    self.say(id, self.no_newer_tag());
+                    return Err(Outcome::UpToDate);
+                }
+                Err(code) => return Err(Outcome::Failed(code)),
             },
-            Channel::Local => return Outcome::Skipped("local_build"),
+            Channel::Local => return Err(Outcome::Skipped("local_build")),
         };
         let release = Release {
             tag: &tag,
-            workflow: if self.cfg.hub.channel == Channel::Tag {
-                RELEASE_WORKFLOW
-            } else {
-                ROLLING_WORKFLOW
-            },
+            workflow,
         };
-        let build = match self
+        let program = self
             .fetch(id, &gh, SELF_REPO, &release, SELF_FILE, &dir)
             .await
-        {
-            Ok(build) => build,
-            Err(code) => return Outcome::Failed(code),
-        };
+            .map_err(Outcome::Failed)?;
         // A file that does not run as a program is not asked to install itself.
-        match self
-            .step(
-                id,
-                "checking",
-                Step::new(&build, &["--version".as_ref()], &dir),
-            )
+        let version = self
+            .version_of(id, &program, &dir)
             .await
-        {
-            Ok(ran) if ran.ok() => {}
-            _ => return Outcome::Failed("install_failed"),
-        }
-        let install = Step::new(&build, &["install".as_ref()], &dir).keeping();
+            .ok_or(Outcome::Failed("install_failed"))?;
+        Ok(Prepared {
+            program,
+            dir,
+            version,
+            scrap: Some(scrap),
+        })
+    }
+
+    /// What `program` says to `--version` (its last line); `None`: it does not run.
+    pub(crate) async fn version_of(
+        &self,
+        id: &'static str,
+        program: &Path,
+        dir: &Path,
+    ) -> Option<String> {
+        let step = Step::new(program, &["--version".as_ref()], dir);
+        let ran = self.step(id, "checking", step).await.ok()?;
+        ran.ok()
+            .then(|| ran.lines.last().cloned().unwrap_or_default())
+    }
+
+    /// Start the `install` of a new build apart from this process, which it needs gone: it stops the hub that runs, and
+    /// it cannot replace the file of a program that runs.
+    pub fn hand_over(&self, ready: Prepared, held: Option<&Held>) -> Outcome {
+        let id = SELF_ID;
+        let install = Step::new(&ready.program, &["install".as_ref()], &ready.dir).keeping();
         self.change(id, |job| job.step = Some("handing_over"));
         self.say(id, install.shown());
+        // Said before it runs: it ends this process, or this process ends for it.
+        if let Some(Err(e)) = held.map(Held::hand_over) {
+            eprintln!("the lock of the updates: {e}");
+        }
         match self.runner.start_apart(&install) {
             Ok(()) => {
                 // The install runs from the folder: it stays until the next hub sweeps it.
-                scrap.keep();
+                if let Some(scrap) = ready.scrap {
+                    scrap.keep();
+                }
                 self.say(
                     id,
                     "The install of the new build runs: this hub stops, and the new one starts."
@@ -1453,11 +1650,114 @@ impl Updater {
                 Outcome::HandedOver
             }
             Err(why) => {
+                let _ = held.map(Held::clear);
                 eprintln!("update {id}: {why}");
                 self.say(id, "(the program could not be started)".to_owned());
                 Outcome::Failed("install_failed")
             }
         }
+    }
+
+    fn no_newer_tag(&self) -> String {
+        format!(
+            "No published release is newer than {}.",
+            self.cfg.hub.version
+        )
+    }
+
+    /// Whether the newest release of the hub's channel is newer than the hub. Only asked, with `gh`, from the folder
+    /// `dir`: nothing is downloaded, written or run, on any machine.
+    ///
+    /// # Errors
+    ///
+    /// The code of why there is no answer.
+    pub async fn look_for_newer(&self, dir: &Path) -> Result<Stand, &'static str> {
+        let gh = self.cfg.tools.gh.clone().ok_or("no_gh")?;
+        match self.cfg.hub.channel {
+            Channel::Tag => match self.newest_tag(SELF_ID, &gh, dir).await {
+                Ok(Some(tag)) => Ok(Stand::Newer(format!("the release {tag}"))),
+                Ok(None) => Ok(Stand::Current(self.no_newer_tag())),
+                Err(_) => Err("no_answer"),
+            },
+            Channel::Rolling | Channel::Local => self.stand_to_rolling(SELF_ID, &gh, dir).await,
+        }
+    }
+
+    /// Where the rolling build stands to the commit of the hub. A build of a clone may be ahead of it: the rolling build
+    /// would then take the hub back, so the history of the repository is asked, not only whether the two differ.
+    async fn stand_to_rolling(
+        &self,
+        id: &'static str,
+        gh: &Path,
+        dir: &Path,
+    ) -> Result<Stand, &'static str> {
+        let view = Step::new(
+            gh,
+            &[
+                "release".as_ref(),
+                "view".as_ref(),
+                ROLLING_TAG.as_ref(),
+                "-R".as_ref(),
+                SELF_REPO.as_ref(),
+                "--json".as_ref(),
+                "name".as_ref(),
+                "--jq".as_ref(),
+                ".name".as_ref(),
+            ],
+            dir,
+        );
+        let named = match self.step_in(id, "looking", view, RELEASES_TIMEOUT).await {
+            Ok(ran) if ran.ok() => ran
+                .lines
+                .iter()
+                .find_map(|l| rolling_commit(l).map(str::to_owned)),
+            _ => return Err("no_answer"),
+        };
+        let Some(newest) = named else {
+            return Ok(Stand::Unknown(
+                "The rolling build names no commit: it cannot be compared.".to_owned(),
+            ));
+        };
+        let own = self.cfg.hub.build.as_deref().unwrap_or_default();
+        if !is_commit(own) {
+            let what = if own.is_empty() {
+                "This hub names no commit it was built from".to_owned()
+            } else {
+                format!("This hub was built from a changed clone ({own})")
+            };
+            return Ok(Stand::Unknown(format!(
+                "{what}: it cannot be compared. The newest rolling build is {newest}."
+            )));
+        }
+        if same_commit(own, &newest) {
+            return Ok(Stand::Current(format!(
+                "This hub is the newest rolling build ({newest})."
+            )));
+        }
+        let path = format!("repos/{SELF_REPO}/compare/{own}...{newest}");
+        let compare = Step::new(
+            gh,
+            &[
+                "api".as_ref(),
+                path.as_ref(),
+                "--jq".as_ref(),
+                ".status".as_ref(),
+            ],
+            dir,
+        );
+        let said = match self.step_in(id, "looking", compare, RELEASES_TIMEOUT).await {
+            Ok(ran) if ran.ok() => ran.lines.last().cloned().unwrap_or_default(),
+            _ => String::new(),
+        };
+        Ok(match said.trim() {
+            "ahead" => Stand::Newer(format!("the rolling build {newest}")),
+            "behind" | "identical" => Stand::Current(format!(
+                "This hub ({own}) is newer than the rolling build ({newest})."
+            )),
+            _ => Stand::Unknown(format!(
+                "GitHub cannot compare this hub ({own}) with the rolling build ({newest})."
+            )),
+        })
     }
 
     /// The tag release of the hub to update to: the newest published one (no draft, no pre-release) whose version is

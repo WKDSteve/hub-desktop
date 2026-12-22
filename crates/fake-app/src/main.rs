@@ -13,6 +13,9 @@
 //! behind for good; no test waits for that. `--wait` without a file is an error (exit 2). Every other argument is only
 //! logged.
 //!
+//! As `gh` it downloads a release: `release download ... -D <folder>` copies every file of the folder `release` beside
+//! itself into `<folder>` (a test puts there what the release has).
+//!
 //! On Windows it is a GUI-subsystem program: started with a console of its own (`Window::NewConsole`, what the hub
 //! does for a server like an ai-desktop without its tray program) it still gets none, so the tests open no console window. On a self-hosted
 //! runner such a window took the focus on every run. Its stdout and stderr still reach a pipe the caller hands it.
@@ -40,6 +43,9 @@ fn main() {
         .expect("log file");
     writeln!(out, "{line}").expect("write");
 
+    if args.starts_with(&["release".to_owned(), "download".to_owned()]) {
+        download(&exe.with_file_name("release"), &args);
+    }
     let mut code = 0;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -75,6 +81,16 @@ fn main() {
         rest.next();
     }
     std::process::exit(code);
+}
+
+/// Copy the files of `from` into the folder that follows `-D`.
+fn download(from: &std::path::Path, args: &[String]) {
+    let to = args.iter().skip_while(|a| *a != "-D").nth(1);
+    let to = std::path::Path::new(to.expect("-D <folder>"));
+    for file in std::fs::read_dir(from).expect("the files of the release") {
+        let file = file.expect("a file of the release").path();
+        std::fs::copy(&file, to.join(file.file_name().expect("a name"))).expect("copy");
+    }
 }
 
 /// Wait until `gate` exists; give up after 60 s (exit 3). No file, or an option in its place, is a usage error (exit 2).

@@ -257,6 +257,8 @@ fn an_unknown_verb_and_a_stray_argument_print_the_usage_and_fail() {
         vec!["open", "extra"],
         vec!["--version", "x"],
         vec!["logs", "-n", "0"],
+        vec!["update", "--bogus"],
+        vec!["update", "--check", "--build"],
         vec!["help", "bogus"],
     ] {
         let out = run(scratch.path(), free_port(), &args);
@@ -707,7 +709,14 @@ fn completions_print_a_script_for_each_shell_and_refuse_another() {
         assert!(out.status.success(), "{shell}: {out:?}");
         let script = String::from_utf8_lossy(&out.stdout).into_owned();
         assert!(script.contains(needle), "{shell}: {script}");
-        for word in ["status", "stop", "serve", "install", "hub-desktop"] {
+        for word in [
+            "status",
+            "stop",
+            "serve",
+            "install",
+            "update",
+            "hub-desktop",
+        ] {
             assert!(script.contains(word), "{shell} lacks {word}: {script}");
         }
     }

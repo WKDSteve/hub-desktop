@@ -1,9 +1,10 @@
 //! The commands of hub-desktop: those every hub app shares (`appkit_hub::cli`: `start`, `stop`/`quit`, `restart`,
 //! `status`, `open`, `link`, `logs`, `paths`, `version`, `help`) and its own (`serve`, `tray`, `autostart`, `install`,
-//! `uninstall`). Without an argument (a double click, or the link that `install` makes) it starts the hub in the
+//! `update`, `uninstall`). Without an argument (a double click, or the link that `install` makes) it starts the hub in the
 //! background (on Windows with its icon in the notification area) and opens the browser.
 //!
-//! Exit codes: 0 done, 1 failed (`status`: the hub does not run), 2 wrong arguments.
+//! Exit codes: 0 done, 1 failed (`status`: the hub does not run), 2 wrong arguments; `update --check`: 10 there is
+//! a newer version.
 //!
 //! The release build is a window program (appkit `docs/PROCESSES.md`, "A hub is a window program"): Windows
 //! opens no console window for the link or a double click, and from a terminal it attaches to the terminal's
@@ -16,12 +17,13 @@ use appkit_hub::cli::{self, Parsed, Verb};
 use hub_desktop::app::{self, ServeOptions};
 use hub_desktop::background::{self, UninstallOptions};
 use hub_desktop::family_cli;
+use hub_desktop::terminal_update::{self, What};
 
 /// The command in the terminal.
 const COMMAND: &str = "hub-desktop";
 
 /// The commands of hub-desktop that are not common to the hub apps, with what they do.
-const OWN_USAGE: [(&str, &str); 9] = [
+const OWN_USAGE: [(&str, &str); 10] = [
     (
         "start",
         "  hub-desktop start --all                  also start the hubs of the apps of the kit that are
@@ -70,6 +72,16 @@ const OWN_USAGE: [(&str, &str); 9] = [
                                            not fight the running hub for the file) and make the
                                            command `hub-desktop` for every new terminal; the Start
                                            menu gets a link, --shortcut adds one on the desktop\n",
+    ),
+    (
+        "update",
+        "  hub-desktop update                       install the newest version of the hub (as `Update the hub` in
+                                           the page): download with gh, check, install; the hub that
+                                           runs is stopped and started again (Windows, private machine)
+  hub-desktop update --check               only say whether there is a newer version; exit code 0 no,
+                                           10 yes, 1 it cannot be told
+  hub-desktop update --build               pull the clone ($REPOS_DIR/hub-desktop, on main, without local
+                                           changes), build it and install that\n",
     ),
     (
         "uninstall",
@@ -312,6 +324,16 @@ async fn run_own(args: &[String]) -> Result<i32, Failed> {
                 )))
                 .await?
             );
+        }
+        Some("update") if args.len() <= 2 => {
+            let what = match args.get(1).map(String::as_str) {
+                None => What::Release,
+                Some("--check") => What::Check,
+                Some("--build") => What::Build,
+                Some(_) => return Err(Failed::usage(usage())),
+            };
+            let env = hub_desktop::config::Env::from_process();
+            return Ok(Box::pin(terminal_update::run(&env, what)).await?);
         }
         Some("uninstall")
             if args.len() == 1 || (args.len() == 2 && args[1] == "--purge-settings") =>

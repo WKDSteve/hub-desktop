@@ -33,6 +33,8 @@ const REASONS: Record<string, string> = {
   not_ready: msg('it is not ready'),
   not_found: msg('it is not in the catalog'),
   hub_updating: msg('the hub is being replaced by its new build; open it again and update then'),
+  update_elsewhere: msg('another update runs in a terminal; try again when it is done'),
+  no_answer: msg('GitHub did not answer (offline, not signed in, or rate limited)'),
   local_build: msg('it is a local build; only a build of a release updates itself'),
 };
 

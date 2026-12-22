@@ -24,13 +24,16 @@ pub mod prefs;
 pub mod probe;
 pub mod releases;
 pub mod runners;
+pub mod selfbuild;
 pub mod server;
 pub mod sums;
+pub mod terminal_update;
 #[cfg(windows)]
 pub mod tray;
 pub mod traymenu;
 pub mod ui;
 pub mod update;
+pub mod update_lock;
 pub mod userenv;
 pub mod webcatalog;
 pub mod webserve;
@@ -78,9 +81,15 @@ pub fn version_line() -> String {
 /// time).
 #[must_use]
 pub fn version_line_for(build: Option<&str>) -> String {
+    version_line_of(VERSION, build)
+}
+
+/// The same line for any hub, by its version and its build.
+#[must_use]
+pub fn version_line_of(version: &str, build: Option<&str>) -> String {
     match build {
-        Some(build) if !build.is_empty() => format!("hub-desktop {VERSION} (build {build})"),
-        _ => format!("hub-desktop {VERSION}"),
+        Some(build) if !build.is_empty() => format!("hub-desktop {version} (build {build})"),
+        _ => format!("hub-desktop {version}"),
     }
 }
 

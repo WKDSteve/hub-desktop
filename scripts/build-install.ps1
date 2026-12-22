@@ -75,6 +75,9 @@ $pnpmPre = @($pnpm | Select-Object -Skip 1)
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
+    # Nothing is pulled here (`hub-desktop update --build` does): a clone that is behind is built as it is, and said.
+    $behind = (& (Join-Path $PSScriptRoot 'build-behind.ps1') | Out-String).Trim()
+    if ($behind) { Write-Warning $behind }
     # The interface is part of the binary: it is built first, then the program.
     Invoke-Step 'ui: pnpm install' { & $pnpmExe @pnpmPre --dir ui install --frozen-lockfile }
     Invoke-Step 'ui: pnpm build' { & $pnpmExe @pnpmPre --dir ui build }

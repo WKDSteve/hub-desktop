@@ -270,6 +270,18 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   hub" im Reiter "About" nur bei bekanntem neuerem Build (`[data-hub-update-button]`, Hinweis auf das neue
   Pairing per `aria-describedby`). Tests: `tests/it/update_route.rs` (Fake-Runner mit `start_apart`), e2e mit
   abgefangenen Routen (`hub.spec.ts`, der Fixture-Hub bleibt Workstation).
+- Terminal (`terminal_update.rs`): `hub-desktop update [--check|--build]` nimmt denselben Weg wie der Knopf
+  (`Updater::prepare_self`), nur das Ende unterscheidet sich: läuft der Befehl aus der installierten Datei, übergibt er
+  (`hand_over`, `start_apart`) und endet, sonst wartet er und fragt das installierte Programm. Nie ein zweiter
+  Lade- oder Prüfweg. Rollender Kanal: liegt der eigene Commit vor `latest` (Build aus dem Klon), ist der Hub aktuell
+  (`stand_to_rolling`, `gh release view` und `gh api …/compare`). `--build` (`selfbuild.rs`): `pull_clone`, dann die
+  Schritte von `build-install.ps1` per argv, nie eine Shell (`pnpm.cmd` wird aufgelöst); wer dort einen Schritt ändert,
+  ändert ihn in beiden. Gesperrt: Workstation, unklare Rolle, Claude-Sitzung, erhöht (`whoami /groups`; Debug-Build:
+  `HUB_DESKTOP_ELEVATED`).
+- Eine Sperre für alle Updates (`update_lock.rs`, `<config>/updates/update.lock`): Seite und Terminal sind zwei Prozesse;
+  wer ein Update ausführt, hält sie, der andere bekommt `update_elsewhere`. Eine Übergabe gilt 120 s weiter oder bis ein
+  Hub startet (`sweep_self`). Tests: `tests/it/terminal_update.rs` (Fake-Runner; dazu das echte Debug-Programm in Ordnern
+  des Tests mit `fake-app` als `gh`).
 - Kopfzeile (`App.svelte`): eine Zeile aus Logo, den Bereichen Apps, Testing (nur wenn es etwas zu zeigen gibt),
   Options, dem Menü Help und About, rechts Sign out. Die Bereiche sind Knöpfe in einer `nav` (`aria-current="page"`,
   Pfeiltasten gehen nur über die Bereiche, das Menü steht dazwischen); es gibt keinen Reiter "Updates" mehr: die
