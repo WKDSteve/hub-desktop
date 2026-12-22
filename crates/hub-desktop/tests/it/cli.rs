@@ -30,8 +30,12 @@ fn run(config: &Path, port: u16, args: &[&str]) -> Output {
 }
 
 /// Wait until `check` holds, or fail with `what`.
-fn wait_for(what: &str, mut check: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+fn wait_for(what: &str, check: impl FnMut() -> bool) {
+    wait_for_within(Duration::from_secs(20), what, check);
+}
+
+fn wait_for_within(limit: Duration, what: &str, mut check: impl FnMut() -> bool) {
+    let end = Instant::now() + limit;
     while Instant::now() < end {
         if check() {
             return;
@@ -394,6 +398,57 @@ fn the_program_serves_a_web_variant_on_a_port_of_its_own() {
             .unwrap();
         assert!(!wrong.body.contains("a page"), "{wrong:?}");
     });
+}
+
+/// Two starts at the same moment while a stranger holds the wanted port: one hub comes up (on a free port) and the
+/// other start finds it. The stranger never answers, so each start asks it for seconds whether it is a hub: without
+/// the lock of the start (`appkit_hub::instance::start_lock`) both are past "does a hub run?" long before either
+/// writes `hub.json`: both come up, or one trips over the files of the other and takes them away.
+#[test]
+fn two_starts_at_once_with_a_taken_port_bring_one_hub() {
+    let scratch = Scratch::new("hub-cli-two-starts");
+    let config = scratch.path();
+    let stranger = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = stranger.local_addr().unwrap().port();
+    let said = |name: &str| std::fs::read_to_string(config.join(name)).unwrap();
+    let start = |name: &str| Running {
+        child: command(config, port)
+            .arg("serve")
+            .env("HUB_DESKTOP_NO_LOGIN_SYNC", "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::from(
+                std::fs::File::create(config.join(name)).unwrap(),
+            ))
+            .spawn()
+            .unwrap(),
+    };
+    let mut hubs = [start("one.txt"), start("two.txt")];
+
+    // The start that is refused ends once the other one is up. As long as a start waits for the lock, not shorter.
+    wait_for_within(
+        Duration::from_secs(60),
+        "one of the two starts to end",
+        || {
+            hubs.iter_mut()
+                .any(|h| h.child.try_wait().unwrap().is_some())
+        },
+    );
+    let ended = hubs.each_mut().map(|h| h.child.try_wait().unwrap());
+    let (up, refused, why) = match ended {
+        [None, Some(status)] => (&hubs[0], status, said("two.txt")),
+        [Some(status), None] => (&hubs[1], status, said("one.txt")),
+        both => panic!(
+            "not exactly one hub: {both:?}\n{}\n{}",
+            said("one.txt"),
+            said("two.txt")
+        ),
+    };
+    assert!(!refused.success(), "{refused:?}");
+    assert!(why.contains("a hub is already running"), "{why}");
+    let record: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(config.join("hub.json")).unwrap()).unwrap();
+    assert_eq!(record["pid"], up.child.id());
+    assert_ne!(record["port"], port, "the stranger still holds the port");
 }
 
 /// `serve` as `start` runs it where there is no icon (`HUB_DESKTOP_DETACHED`), with a short time alone and without the

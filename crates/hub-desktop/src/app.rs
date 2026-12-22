@@ -126,6 +126,9 @@ pub async fn serve_until(
     let file = config::load_file(&dir).map_err(|e| e.to_string())?;
     let want = wanted_port(&opts, &file, &env)?;
 
+    // One start at a time, from the question whether a hub runs until `hub.json` names this one: two starts at the
+    // same moment would both hear "no", and when a stranger holds the wanted port each would take a free one.
+    let starting = appkit_hub::instance::start_lock(&dir).await?;
     if let Some(other) = running_hub(&dir).await {
         return Err(format!(
             "a hub is already running (port {}, process {})",
@@ -251,9 +254,8 @@ pub async fn serve_until(
     let running = match server::start(make_cfg(want)).await {
         Ok(r) => r,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            // Two hubs that start at the same moment both passed the check above; the bind is what
-            // decides. Another hub of this app on the port is "already running", not a reason for a
-            // second one.
+            // A hub of another config folder (the lock above is one of this folder) is "already running",
+            // not a reason for a second one.
             if appkit_hub::instance::hello_of(want, &crate::IDENTITY)
                 .await
                 .is_some()
@@ -294,6 +296,7 @@ pub async fn serve_until(
         stop_web(web).await;
         return Err(e.to_string());
     }
+    drop(starting);
 
     println!(
         "{} {} on http://127.0.0.1:{port}/",
