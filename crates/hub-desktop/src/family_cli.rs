@@ -320,8 +320,8 @@ pub fn status(env: &Env, wanted: &[Wanted]) -> Report {
 }
 
 /// Make the commands of `wanted` (`others_only`: not that of hub-desktop, which its own install made; `write_path`
-/// off: the `PATH` of the user is only read, as in `install --no-path`) and take away the starters of apps that are gone. Returns the lines for the person; what fails is said in them and in the error,
-/// the rest is done.
+/// off: the `PATH` of the user is only read, as in `install --no-path`) and take away the starters of apps that are
+/// gone. Returns the lines for the person; what fails is said in them and in the error, the rest is done.
 ///
 /// # Errors
 ///
