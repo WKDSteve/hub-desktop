@@ -139,6 +139,26 @@ async fn the_apps_that_are_there_get_a_command_and_ai_never_on_the_workstation()
 }
 
 #[tokio::test]
+async fn repair_with_no_path_makes_the_commands_and_names_the_whole_path() {
+    let machine = Machine::new("family-cli-repair-no-path");
+    install_apps(&machine, &["tasks", "rules"]);
+    // The folder of the starters is not on the PATH of the terminal, so the lines have to say how to call a command.
+    let env = env_of(&machine, &[("PATH", String::new())]);
+    let found = family_cli::wanted(&env).await;
+    let said = family_cli::repair(&env, &found, false, false).unwrap();
+    assert!(said.contains("call it by its whole path"), "{said}");
+    assert!(!said.contains("in any new terminal"), "{said}");
+    for command in ["tasks-desktop", "rules-desktop"] {
+        assert!(has_starter(&env, command), "{command}");
+    }
+    // The word is taken by the program, and only that one: another is a wrong argument.
+    let by_word = run(&env, &["cli", "repair", "--no-path"]);
+    assert_eq!(by_word.status.code(), Some(0), "{by_word:?}");
+    let bogus = run(&env, &["cli", "repair", "--bogus"]);
+    assert_eq!(bogus.status.code(), Some(2), "{bogus:?}");
+}
+
+#[tokio::test]
 async fn repair_makes_the_commands_and_takes_away_those_of_apps_that_are_gone() {
     let machine = Machine::new("family-cli-repair");
     let apps = install_apps(&machine, &["tasks", "rules", "testing"]);
@@ -155,7 +175,7 @@ async fn repair_makes_the_commands_and_takes_away_those_of_apps_that_are_gone() 
         );
     }
 
-    let said = family_cli::repair(&env, &found, false).unwrap();
+    let said = family_cli::repair(&env, &found, false, true).unwrap();
     assert!(said.contains("`rules-desktop`"), "{said}");
     for command in ["tasks-desktop", "rules-desktop", "testing-desktop"] {
         assert!(has_starter(&env, command), "{command}");
@@ -164,7 +184,7 @@ async fn repair_makes_the_commands_and_takes_away_those_of_apps_that_are_gone() 
     assert!(after.healthy(), "{}", after.text());
     // A second repair changes nothing it says.
     assert_eq!(
-        family_cli::repair(&env, &found, false)
+        family_cli::repair(&env, &found, false, true)
             .unwrap()
             .matches("is now on the PATH")
             .count(),
@@ -187,7 +207,7 @@ async fn repair_makes_the_commands_and_takes_away_those_of_apps_that_are_gone() 
     assert_eq!(state_of(&report, "rules-desktop"), Some(Starter::Orphan));
     assert_eq!(state_of(&report, "tasks-desktop"), Some(Starter::Ok));
     assert!(!report.healthy());
-    family_cli::repair(&env, &found, false).unwrap();
+    family_cli::repair(&env, &found, false, true).unwrap();
     assert!(no_starter(&env, "rules-desktop"));
     assert!(has_starter(&env, "tasks-desktop") && has_starter(&env, "testing-desktop"));
     assert!(family_cli::status(&env, &found).healthy());
@@ -217,7 +237,7 @@ async fn a_file_that_is_not_a_starter_is_left_as_it_is() {
         state_of(&family_cli::status(&env, &found), "tasks-desktop"),
         Some(Starter::Foreign)
     );
-    let said = family_cli::repair(&env, &found, false).unwrap_err();
+    let said = family_cli::repair(&env, &found, false, true).unwrap_err();
     assert!(
         said.contains("tasks-desktop") && said.contains("not a starter"),
         "{said}"
@@ -237,7 +257,7 @@ async fn the_table_names_every_app_what_it_is_and_what_runs() {
     let port = fake_server(200, hello(None)).await;
     write_hub_json(&machine.path("cfg-tasks"), port, "abc123");
     let env = env_of(&machine, &[]);
-    family_cli::repair(&env, &family_cli::wanted(&env).await, false).unwrap();
+    family_cli::repair(&env, &family_cli::wanted(&env).await, false, true).unwrap();
 
     let rows = family_cli::apps(&env).await;
     let ids: Vec<&str> = rows.iter().map(|r| r.id).collect();
@@ -376,6 +396,31 @@ fn run_starter(env: &Env, command: &str, args: &[&str]) -> Output {
     }
     c.env("MSYS2_ARG_CONV_EXCL", "*");
     c.output().expect("the starter starts")
+}
+
+#[test]
+fn install_with_no_path_hands_the_choice_on_to_the_commands_of_the_other_apps() {
+    let machine = Machine::new("family-cli-program-no-path");
+    install_apps(&machine, &["tasks", "rules"]);
+    let env = env_of(&machine, &[("PATH", String::new())]);
+
+    let installed = run(&env, &["install", "--no-path"]);
+    assert_eq!(installed.status.code(), Some(0), "{installed:?}");
+    let said = text(&installed);
+    assert!(
+        said.contains("commands of the other apps found here"),
+        "{said}"
+    );
+    // One line for hub-desktop and one for each of the two others, none that says the command is on the PATH.
+    assert_eq!(
+        said.matches("call it by its whole path").count(),
+        3,
+        "{said}"
+    );
+    assert!(!said.contains("in any new terminal"), "{said}");
+    for command in ["hub-desktop", "tasks-desktop", "rules-desktop"] {
+        assert!(has_starter(&env, command), "{command}: {said}");
+    }
 }
 
 #[test]

@@ -47,8 +47,9 @@ const OWN_USAGE: [(&str, &str); 10] = [
                                            ...): one per app that is installed, whether its starter is
                                            as it should be, and whether the folder is on the PATH; exit
                                            code 1 when something is not
-  hub-desktop cli repair                   make the commands of all apps that are installed and take away
-                                           those of apps that are gone (`install` does the same step)\n",
+  hub-desktop cli repair [--no-path]       make the commands of all apps that are installed and take away
+                                           those of apps that are gone (`install` does the same step);
+                                           --no-path leaves the PATH of your user alone\n",
     ),
     (
         "serve",
@@ -68,10 +69,12 @@ const OWN_USAGE: [(&str, &str); 10] = [
     ),
     (
         "install",
-        "  hub-desktop install [--shortcut]         copy this program to a fixed place (a build then does
+        "  hub-desktop install [--shortcut] [--no-path]
+                                           copy this program to a fixed place (a build then does
                                            not fight the running hub for the file) and make the
                                            command `hub-desktop` for every new terminal; the Start
-                                           menu gets a link, --shortcut adds one on the desktop\n",
+                                           menu gets a link, --shortcut adds one on the desktop;
+                                           --no-path leaves the PATH of your user alone\n",
     ),
     (
         "update",
@@ -253,10 +256,12 @@ async fn run_family(args: &[String]) -> Result<i32, Failed> {
         }
         [apps] if apps == "apps" => print_apps(false).await,
         [apps, json] if apps == "apps" && json == "--json" => print_apps(true).await,
-        [cli, repair] if cli == "cli" && repair == "repair" => {
+        [cli, repair, rest @ ..]
+            if cli == "cli" && repair == "repair" && (rest.is_empty() || rest == ["--no-path"]) =>
+        {
             let env = hub_desktop::config::Env::from_process();
             let found = Box::pin(family_cli::wanted(&env)).await;
-            let said = family_cli::repair(&env, &found, false)?;
+            let said = family_cli::repair(&env, &found, false, rest.is_empty())?;
             if said.is_empty() {
                 println!("nothing to make here (a test of the program asks for no change to the machine)");
             } else {
@@ -316,14 +321,16 @@ async fn run_own(args: &[String]) -> Result<i32, Failed> {
             }))
             .await?;
         }
-        Some("install") if args.len() == 1 || (args.len() == 2 && args[1] == "--shortcut") => {
-            print!(
-                "{}",
-                Box::pin(background::install(background::install_options(
-                    args.len() == 2
-                )))
-                .await?
-            );
+        Some("install") => {
+            let mut opts = background::install_options(false);
+            for arg in &args[1..] {
+                if arg == "--shortcut" && !opts.shortcut {
+                    opts.shortcut = true;
+                } else if !opts.take_word(arg) {
+                    return Err(Failed::usage(usage()));
+                }
+            }
+            print!("{}", Box::pin(background::install(opts)).await?);
         }
         Some("update") if args.len() <= 2 => {
             let what = match args.get(1).map(String::as_str) {

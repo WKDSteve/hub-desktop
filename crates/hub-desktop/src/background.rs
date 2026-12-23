@@ -89,8 +89,9 @@ pub fn install_options(shortcut: bool) -> InstallOptions {
 ///
 /// A text for the person at the terminal.
 pub async fn install(opts: InstallOptions) -> Result<String, String> {
+    let write_path = !opts.no_path;
     let mut out = appkit_hub::background::install(&APP, opts).await?;
-    out.push_str(&crate::family_cli::after_install(&Env::from_process()).await);
+    out.push_str(&crate::family_cli::after_install(&Env::from_process(), write_path).await);
     Ok(out)
 }
 

@@ -696,6 +696,16 @@ fn install_makes_the_command_and_uninstall_takes_it_away() {
     let removed = with_folders(&["uninstall"]);
     assert!(removed.status.success(), "{removed:?}");
     assert!(!starter.exists(), "{removed:?}");
+
+    // `--no-path` is taken, the starter is made all the same, and the lines name the whole path of the command.
+    let again = with_folders(&["install", "--no-path"]);
+    assert_eq!(again.status.code(), Some(0), "{again:?}");
+    let said = text(&again);
+    assert!(said.contains("call it by its whole path"), "{said}");
+    assert!(!said.contains("in any new terminal"), "{said}");
+    assert!(starter.exists(), "{said}");
+    let removed = with_folders(&["uninstall"]);
+    assert!(removed.status.success(), "{removed:?}");
 }
 
 #[test]

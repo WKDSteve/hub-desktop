@@ -319,14 +319,19 @@ pub fn status(env: &Env, wanted: &[Wanted]) -> Report {
     }
 }
 
-/// Make the commands of `wanted` (`others_only`: not that of hub-desktop, which its own install made) and take away
-/// the starters of apps that are gone. Returns the lines for the person; what fails is said in them and in the error,
+/// Make the commands of `wanted` (`others_only`: not that of hub-desktop, which its own install made; `write_path`
+/// off: the `PATH` of the user is only read, as in `install --no-path`) and take away the starters of apps that are gone. Returns the lines for the person; what fails is said in them and in the error,
 /// the rest is done.
 ///
 /// # Errors
 ///
 /// The commands that could not be made or taken away, after all the others were.
-pub fn repair(env: &Env, wanted: &[Wanted], others_only: bool) -> Result<String, String> {
+pub fn repair(
+    env: &Env,
+    wanted: &[Wanted],
+    others_only: bool,
+    write_path: bool,
+) -> Result<String, String> {
     let Some(path) = path_store(env) else {
         return Ok(String::new());
     };
@@ -336,8 +341,8 @@ pub fn repair(env: &Env, wanted: &[Wanted], others_only: bool) -> Result<String,
         .iter()
         .filter(|w| !(others_only && w.command == OWN_COMMAND))
     {
-        match cli_entry::install(w.command, &w.program, env, path) {
-            Ok(text) => out.push_str(&text),
+        match cli_entry::install_with(w.command, &w.program, env, path, write_path) {
+            Ok(done) => out.push_str(&done.text),
             Err(e) => failed.push(format!("{}: {e}", w.command)),
         }
     }
@@ -361,13 +366,13 @@ pub fn repair(env: &Env, wanted: &[Wanted], others_only: bool) -> Result<String,
 
 /// The step of `install` after the command of hub-desktop: the commands of the other apps that are there. The install
 /// is done when this fails, so it says so and does not fail.
-pub async fn after_install(env: &Env) -> String {
+pub async fn after_install(env: &Env, write_path: bool) -> String {
     if path_store(env).is_none() {
         return String::new();
     }
     let found = wanted(env).await;
     let others = found.iter().filter(|w| w.command != OWN_COMMAND).count();
-    match repair(env, &found, true) {
+    match repair(env, &found, true, write_path) {
         Ok(text) if others == 0 && text.is_empty() => String::new(),
         Ok(text) => format!("commands of the other apps found here:\n{text}"),
         Err(e) => {
