@@ -367,13 +367,32 @@ async fn the_loop_reads_the_setting_before_every_round() {
         Duration::from_millis(5),
         Duration::from_millis(10),
     ));
-    tokio::time::sleep(Duration::from_millis(150)).await;
-    assert!(watch
-        .board()
-        .is_some_and(|b| b.waiting.contains("tasks.nvim")));
+    // Until the state is seen, not for a time: under load a round takes longer than any fixed wait.
+    until("the first round saw the waiting runner", || {
+        watch
+            .board()
+            .is_some_and(|b| b.waiting.contains("tasks.nvim"))
+    })
+    .await;
+    // A round that read the setting started nothing; the next one reads it again and does.
     assert!(!fake.said().iter().any(|c| c.starts_with("ensure")));
     *auto.lock().unwrap() = true;
-    tokio::time::sleep(Duration::from_millis(150)).await;
+    until(
+        "the loop started the runner once the setting was on",
+        || fake.said().iter().any(|c| c == "ensure tasks.nvim"),
+    )
+    .await;
     task.abort();
-    assert!(fake.said().iter().any(|c| c == "ensure tasks.nvim"));
+}
+
+/// Wait until `check` holds, at most 30 s: a test that waits for a clock fails on a loaded machine, not on the code.
+async fn until(what: &str, mut check: impl FnMut() -> bool) {
+    let end = std::time::Instant::now() + Duration::from_secs(30);
+    while std::time::Instant::now() < end {
+        if check() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("gave up waiting until {what}");
 }
