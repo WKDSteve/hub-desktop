@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Brand from 'appkit-ui/Brand.svelte';
+  import SignOutButton from 'appkit-ui/SignOutButton.svelte';
   import { logoFor } from './lib/icons';
   import ContextMenu from 'appkit-ui/ContextMenu.svelte';
   import Toast from 'appkit-ui/Toast.svelte';
@@ -339,7 +340,7 @@
   {/if}
   <span class="spacer"></span>
   {#if app.canSignOut}
-    <button type="button" class="tool" onclick={() => void app.signOut()}>{t('Sign out')}</button>
+    <SignOutButton label={t('Sign out')} onsignout={() => app.signOut()} />
   {/if}
 </header>
 {#if app.phase === 'ready' && tab === 'apps'}
