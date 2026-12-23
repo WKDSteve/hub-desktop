@@ -34,7 +34,7 @@ that too: `gh attestation verify <file> -R WKDSteve/hub-desktop --signer-workflo
 (`release.yml` for a release).
 
 This puts a link **hub-desktop** in the Start menu (one click starts the hub and opens its page) and, with
-`--shortcut`, on the desktop too; the desktop link can be added later with `hub-desktop install --shortcut`. `hub-desktop install` ends with the whole call that starts the hub (`start it: "...\bin\hub-desktop.exe" start --open`) and says whether that folder is on `PATH` (install does not add it there). `hub-desktop uninstall` and `uninstall.ps1` take the links away again. The hub
+`--shortcut`, on the desktop too; the desktop link can be added later with `hub-desktop install --shortcut`. `install --no-path` leaves the `PATH` of your user alone (also for the commands of the other apps it makes). `hub-desktop install` ends with the whole call that starts the hub (`start it: "...\bin\hub-desktop.exe" start --open`) and says whether that folder is on `PATH` (install does not add it there). `hub-desktop uninstall` and `uninstall.ps1` take the links away again. The hub
 needs none of the other apps to run.
 
 ## Install (Linux, macOS)
@@ -168,8 +168,8 @@ hub-desktop stop --all           also ask the hubs of the kit that run to stop
 hub-desktop cli status [--json]  the commands of the family: one per app that is installed, whether its starter is
                                  as `install` makes it, and whether the folder is on the PATH of this terminal;
                                  exit code 1 when something is not
-hub-desktop cli repair           make the commands of all apps that are installed and take away those of apps that
-                                 are gone (`install` does the same step)
+hub-desktop cli repair [--no-path]  make the commands of all apps that are installed and take away those of apps that
+                                 are gone (`install` does the same step); --no-path leaves the PATH of your user alone
 ```
 
 A file in the folder of the starters that is not a starter (it lacks the words `appkit starter`) is never overwritten
