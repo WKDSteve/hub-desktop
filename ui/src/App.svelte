@@ -24,11 +24,15 @@
   import { lang, loadChoice, type LangChoice, resolveLang, saveChoice, setLang, t } from './lib/i18n.svelte';
   import Tile from './Tile.svelte';
   import Updates from './Updates.svelte';
+  import AutoNotice from './AutoNotice.svelte';
+  import AutoUpdates from './AutoUpdates.svelte';
 
   let { app, code }: { app: App; code: string | null } = $props();
 
   const groups = $derived(areas(app.apps, app.filter));
   // The tiles in the order of the page: what is on the machine, then the rest. One order for the arrow keys.
+  // The boxes of the updates without a click: every installed app, whatever the filter hides.
+  const installedApps = $derived(app.apps.filter((a) => a.installed));
   const order = $derived([...groups.installed, ...groups.other]);
   let focused = $state<string | null>(null);
   // The one tile that is in the tab order: the one that had the focus last, else the first.
@@ -390,6 +394,13 @@
   {:else}
     {#if tab === 'apps'}
       <div id="panel-apps">
+      <AutoNotice
+        view={app.auto}
+        apps={app.apps}
+        onOptions={() => (app.tab = 'options')}
+        onHintSeen={() => void app.autoHintSeen()}
+        onSeen={() => void app.autoSeen()}
+      />
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div class="areas" onkeydown={onTileKey} role="presentation">
         <section aria-labelledby="installed-heading">
@@ -470,6 +481,14 @@
           {langChoice}
           onLang={pickLang}
         />
+        {#if app.auto}
+          <AutoUpdates
+            view={app.auto}
+            apps={installedApps}
+            saving={app.savingAuto}
+            onsave={(all, apps) => void app.saveAuto(all, apps)}
+          />
+        {/if}
       </div>
     {:else}
       <div id="panel-about">

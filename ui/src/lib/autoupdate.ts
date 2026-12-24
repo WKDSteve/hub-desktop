@@ -27,6 +27,83 @@ export interface AutoUpdateView {
   no_programs: string | null;
   /** What the last round came to. */
   lines: AutoLine[];
+  /** `waiting`: the hub has not looked since its start; `ran`: `lines` is what its last round came to. */
+  round: 'waiting' | 'ran';
+  /** What the rounds installed since a person last looked: the version, by app id. */
+  updated: Record<string, string>;
+}
+
+/** One thing a person changes (`POST /api/hub/auto-update/settings` takes one at a time). */
+export type AutoChoice = { all: boolean } | { id: string; on: boolean } | { hint_shown: true } | { seen: true };
+
+const WHATS: ReadonlySet<string> = new Set(['installed', 'updated', 'up_to_date', 'waits', 'hint', 'failed', 'later']);
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+/** What the hub answered, as the page uses it; null for an answer of another shape (nothing is shown then). */
+export function autoViewOf(doc: unknown): AutoUpdateView | null {
+  if (typeof doc !== 'object' || doc === null) return null;
+  const d = doc as Record<string, unknown>;
+  if (typeof d.all !== 'boolean' || typeof d.hint_shown !== 'boolean') return null;
+  if (typeof d.apps !== 'object' || d.apps === null || !Array.isArray(d.lines)) return null;
+  const apps: Record<string, boolean> = {};
+  for (const [id, on] of Object.entries(d.apps)) if (typeof on === 'boolean') apps[id] = on;
+  const updated: Record<string, string> = {};
+  if (typeof d.updated === 'object' && d.updated !== null) {
+    for (const [id, version] of Object.entries(d.updated)) if (typeof version === 'string') updated[id] = version;
+  }
+  const lines = d.lines.flatMap((raw): AutoLine[] => {
+    if (typeof raw !== 'object' || raw === null) return [];
+    const l = raw as Record<string, unknown>;
+    if (typeof l.id !== 'string' || (l.part !== 'native' && l.part !== 'web')) return [];
+    if (typeof l.what !== 'string' || !WHATS.has(l.what)) return [];
+    return [
+      { id: l.id, part: l.part, what: l.what as AutoLine['what'], code: textOrNull(l.code), version: textOrNull(l.version) },
+    ];
+  });
+  return {
+    all: d.all,
+    apps,
+    hint_shown: d.hint_shown,
+    off: textOrNull(d.off),
+    no_programs: textOrNull(d.no_programs),
+    lines,
+    round: d.round === 'ran' ? 'ran' : 'waiting',
+    updated,
+  };
+}
+
+/** What to send so that the hub holds `all` and `apps` (the boxes as the person left them): only what differs. */
+export function changesOf(view: AutoUpdateView, all: boolean, apps: Record<string, boolean>): AutoChoice[] {
+  const out: AutoChoice[] = [];
+  if (all !== view.all) out.push({ all });
+  for (const [id, on] of Object.entries(apps)) {
+    if ((view.apps[id] === true) !== on) out.push({ id, on });
+  }
+  return out;
+}
+
+/** What the rounds installed since a person last looked, one sentence per app, in the order of `names`. */
+export function installedOf(view: AutoUpdateView | null | undefined, names: { id: string; name: string }[]): string[] {
+  if (!view) return [];
+  return names.flatMap((app) => {
+    const version = view.updated[app.id];
+    return version === undefined ? [] : [t('{name} was updated automatically to {version}.', { name: app.name, version })];
+  });
+}
+
+/** The sentence above the lines of the last round. */
+export function roundNote(view: AutoUpdateView, anyLine: boolean): string {
+  if (view.round === 'waiting') return t('The hub has not looked since its start; its first round comes about two minutes after it.');
+  if (!isAnyOn(view)) return t('No box is ticked: the hub looks for nothing.');
+  return anyLine ? t('What the last round came to:') : t('The last round found nothing to do.');
+}
+
+/** Whether any box is ticked. */
+export function isAnyOn(view: AutoUpdateView): boolean {
+  return view.off === null && (view.all || Object.values(view.apps).some(Boolean));
 }
 
 /** Whether `id` is updated without a click. A choice that cannot be used is off, whatever it says. */
@@ -90,6 +167,9 @@ const CODES: Record<string, string> = {
   not_known: msg('it cannot be told whether the build is newer: update it with the button'),
   hub_by_hand: msg('the hub updates itself only on a click'),
   changed: msg('the app or its release changed while the build was downloaded'),
+  // Without a click the attestation is always asked for, whatever the setting of the button says.
+  attestation_required: msg('its attestation could not be checked; the hub asks again in a day'),
+  busy: msg('another update of it is queued or running'),
 };
 
 function codeText(code: string | null): string {

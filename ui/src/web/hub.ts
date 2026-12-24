@@ -236,6 +236,15 @@ export class WebHub implements HubApi, Presence {
     throw new Error('a page of a file has no CI watcher');
   }
 
+  /** A page of a file installs nothing, with or without a click. */
+  async autoUpdate(): Promise<null> {
+    return null;
+  }
+
+  async chooseAuto(): Promise<void> {
+    throw new Error('a page of a file updates nothing');
+  }
+
   /** A page of a file runs nothing: it shows the lines to type instead (`webUpdateLines`). */
   async updates(): Promise<{ apps: UpdateInfo[] }> {
     return { apps: [] };

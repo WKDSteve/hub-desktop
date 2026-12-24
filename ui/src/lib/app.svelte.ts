@@ -16,6 +16,7 @@ import {
   type UpdateInfo,
   type UpdateJob,
 } from './api';
+import { type AutoUpdateView, changesOf } from './autoupdate';
 import { CI_NONE, type CiView } from './ci';
 import { kitText } from './kittext';
 import { type CasesView, type MonitorReading, NOT_CONFIGURED, TESTING_ID } from './monitor';
@@ -142,6 +143,10 @@ export class App {
   monitor = $state<MonitorReading>(NOT_CONFIGURED);
   /** What the CI watcher of the hub is at, as it showed last. */
   ci = $state<CiView>(CI_NONE);
+  /** The choice about updates without a click and the last round, as the hub showed it last; null: nothing to show. */
+  auto = $state<AutoUpdateView | null>(null);
+  /** The boxes are on their way to the hub. */
+  savingAuto = $state(false);
   /** The repository of the monitor whose red cases are shown (one at a time), and what was read for it. */
   openCases = $state<string | null>(null);
   cases = $state<CasesView>({ state: 'loading' });
@@ -257,6 +262,7 @@ export class App {
       this.apps = (await this.hub.apps()).apps;
       await this.#readMonitor();
       await this.#readUpdates();
+      await this.#readAuto();
       this.phase = 'ready';
       // Updates that run since before this page was opened are followed too.
       if (Object.values(this.updates).some((u) => active(u.job))) void this.watchUpdates();
@@ -291,6 +297,57 @@ export class App {
     if (withMonitor) {
       await this.#readMonitor();
       await this.#readUpdates();
+      await this.#readAuto();
+    }
+  }
+
+  /** The choice about updates without a click; a failure keeps what is shown. The web hub has none. */
+  async #readAuto(): Promise<void> {
+    if (!this.canUpdate) return;
+    try {
+      this.auto = await this.hub.autoUpdate();
+    } catch {
+      // A refused session already moved the phase; anything else keeps what is shown.
+    }
+  }
+
+  /** Send the boxes as the person left them: only what differs from what the hub holds, one thing at a time. */
+  async saveAuto(all: boolean, apps: Record<string, boolean>): Promise<void> {
+    if (!this.auto || this.savingAuto) return;
+    this.savingAuto = true;
+    try {
+      for (const choice of changesOf(this.auto, all, apps)) await this.hub.chooseAuto(choice);
+      await this.#readAuto();
+      this.say('ok', t('The choice about automatic updates is saved.'));
+    } catch {
+      // Some of it may be written: the boxes show what the hub holds now.
+      await this.#readAuto();
+      this.say('error', t('The choice about automatic updates could not be saved.'));
+    } finally {
+      this.savingAuto = false;
+    }
+  }
+
+  /** The note of the first start was read: it is not shown again, on any page of this hub. */
+  async autoHintSeen(): Promise<void> {
+    if (!this.auto) return;
+    // Gone at once; a hub that could not write it shows it again at the next look.
+    this.auto = { ...this.auto, hint_shown: true };
+    try {
+      await this.hub.chooseAuto({ hint_shown: true });
+    } catch {
+      await this.#readAuto();
+    }
+  }
+
+  /** What the rounds installed was read. */
+  async autoSeen(): Promise<void> {
+    if (!this.auto) return;
+    this.auto = { ...this.auto, updated: {} };
+    try {
+      await this.hub.chooseAuto({ seen: true });
+    } catch {
+      await this.#readAuto();
     }
   }
 

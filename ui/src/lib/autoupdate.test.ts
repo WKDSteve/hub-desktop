@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   type AutoLine,
   type AutoUpdateView,
+  autoViewOf,
   boxLabel,
   boxNote,
   boxState,
   changeable,
+  changesOf,
   hintDue,
+  installedOf,
   isOn,
+  roundNote,
   linesOf,
   lineText,
 } from './autoupdate';
@@ -19,6 +23,8 @@ const view = (over: Partial<AutoUpdateView> = {}): AutoUpdateView => ({
   off: null,
   no_programs: null,
   lines: [],
+  round: 'waiting',
+  updated: {},
   ...over,
 });
 
@@ -127,6 +133,11 @@ describe('the words of a round', () => {
     expect(failed?.text).toContain('not tried again');
     expect(failed?.text).toContain('installed version stays');
 
+    // Without a click the attestation is always required: the sentence does not point at the setting of the button.
+    const unchecked = lineText(line({ what: 'later', code: 'attestation_required' }));
+    expect(unchecked?.text).toContain('asks again in a day');
+    expect(unchecked?.text).not.toContain('require_attestation');
+
     const later = lineText(line({ what: 'later', code: 'download_failed' }));
     expect(later?.kind).toBe('waits');
     expect(later?.text).toContain('tries again');
@@ -145,5 +156,67 @@ describe('the words of a round', () => {
     expect(linesOf(v, 'rules')).toEqual([{ kind: 'ok', text: 'Updated automatically to def5678' }]);
     expect(linesOf(v, 'takt')).toEqual([]);
     expect(linesOf(null, 'tasks')).toEqual([]);
+  });
+});
+
+describe('what the hub answers about updates without a click', () => {
+  it('is taken as the page uses it, and an answer of another shape not at all', () => {
+    const read = autoViewOf({
+      all: true,
+      apps: { tasks: true, rules: 'yes' },
+      hint_shown: true,
+      off: null,
+      no_programs: 'workstation',
+      round: 'ran',
+      lines: [
+        { id: 'tasks', part: 'native', what: 'waits', code: 'app_open', version: null },
+        { id: 'tasks', part: 'native', what: 'made_up', code: null, version: null },
+        { id: 7, part: 'native', what: 'waits' },
+        'no line',
+      ],
+      updated: { tasks: 'abc1234', rules: 5 },
+    });
+    expect(read).toEqual({
+      all: true,
+      apps: { tasks: true },
+      hint_shown: true,
+      off: null,
+      no_programs: 'workstation',
+      round: 'ran',
+      lines: [{ id: 'tasks', part: 'native', what: 'waits', code: 'app_open', version: null }],
+      updated: { tasks: 'abc1234' },
+    });
+    // A hub that says nothing about its round has not looked; one without `updated` installed nothing.
+    expect(autoViewOf({ all: false, apps: {}, hint_shown: false, lines: [] })).toMatchObject({ round: 'waiting', updated: {} });
+    for (const bad of [null, 'x', {}, { all: 'yes', apps: {}, hint_shown: false, lines: [] }, { all: false, apps: {}, hint_shown: false }]) {
+      expect(autoViewOf(bad)).toBeNull();
+    }
+  });
+
+  it('sends only the boxes that differ from what the hub holds', () => {
+    const held = view({ all: false, apps: { tasks: true } });
+    expect(changesOf(held, false, { tasks: true, rules: false })).toEqual([]);
+    expect(changesOf(held, true, { tasks: false, rules: true })).toEqual([
+      { all: true },
+      { id: 'tasks', on: false },
+      { id: 'rules', on: true },
+    ]);
+  });
+
+  it('names what the rounds installed, per app, until a person saw it', () => {
+    const names = [
+      { id: 'tasks', name: 'Tasks' },
+      { id: 'rules', name: 'Rules' },
+    ];
+    expect(installedOf(view({ updated: { rules: 'def5678' } }), names)).toEqual(['Rules was updated automatically to def5678.']);
+    expect(installedOf(view(), names)).toEqual([]);
+    expect(installedOf(null, names)).toEqual([]);
+  });
+
+  it('says where the rounds stand', () => {
+    expect(roundNote(view({ all: true }), false)).toContain('has not looked');
+    expect(roundNote(view({ round: 'ran' }), false)).toContain('No box is ticked');
+    expect(roundNote(view({ round: 'ran', all: true }), false)).toContain('nothing to do');
+    expect(roundNote(view({ round: 'ran', apps: { tasks: true } }), true)).toContain('last round came to');
   });
 });

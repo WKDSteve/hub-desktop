@@ -492,4 +492,22 @@ export const DE: Record<string, string> = {
     'Automatisches Update nicht erledigt ({why}); der Hub versucht es wieder',
   'Automatic update to {version} failed: {why}. The installed version stays; it is not tried again.':
     'Automatisches Update auf {version} gescheitert: {why}. Die installierte Version bleibt; es wird nicht erneut versucht.',
+  'its attestation could not be checked; the hub asks again in a day':
+    'ihre Attestierung ließ sich nicht prüfen; der Hub fragt in einem Tag wieder',
+  'another update of it is queued or running': 'ein anderes Update von ihr wartet oder läuft',
+  'Automatic updates': 'Automatische Updates',
+  'Only these apps': 'Nur diese Apps',
+  'Every app is updated through the box above.': 'Jede App wird über das Kästchen oben aktualisiert.',
+  'The choice about automatic updates is saved.': 'Die Wahl zu automatischen Updates ist gespeichert.',
+  'The choice about automatic updates could not be saved.':
+    'Die Wahl zu automatischen Updates ließ sich nicht speichern.',
+  '{name} was updated automatically to {version}.': '{name} wurde automatisch auf {version} aktualisiert.',
+  'The hub has not looked since its start; its first round comes about two minutes after it.':
+    'Der Hub hat seit seinem Start noch nicht nachgesehen; seine erste Runde kommt etwa zwei Minuten danach.',
+  'No box is ticked: the hub looks for nothing.': 'Kein Kästchen ist gesetzt: der Hub sucht nach nichts.',
+  'What the last round came to:': 'Was die letzte Runde ergab:',
+  'The last round found nothing to do.': 'Die letzte Runde fand nichts zu tun.',
+  'Got it': 'Verstanden',
+  'Open the options': 'Optionen öffnen',
+  'Do not show again': 'Nicht mehr zeigen',
 };

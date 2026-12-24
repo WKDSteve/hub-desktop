@@ -1,6 +1,7 @@
 // The hub's routes, as typed calls. The transport (the bearer token, the refusal, the pairing code, hello) is the
 // kit's; this file is the routes of the hub.
 
+import { type AutoChoice, type AutoUpdateView, autoViewOf } from './autoupdate';
 import { ApiError, HubClient, type Hello } from 'appkit-ui/client';
 import { type CiView, isCiView } from './ci';
 import type { CasesReading, MonitorReading } from './monitor';
@@ -167,6 +168,10 @@ export interface HubApi {
   updateSelf(): Promise<UpdateResult>;
   /** Ask the hub which releases of itself GitHub names (the hub asks, the page fetches nothing). */
   checkSelf(): Promise<HubReleases>;
+  /** The choice about updates without a click and what the last round came to; null: this hub has none (the web hub). */
+  autoUpdate(): Promise<AutoUpdateView | null>;
+  /** Change one thing of that choice; the hub writes it at once. */
+  chooseAuto(choice: AutoChoice): Promise<void>;
 }
 
 export class Hub extends HubClient implements HubApi {
@@ -288,6 +293,16 @@ export class Hub extends HubClient implements HubApi {
     const release = typeof doc.release === 'string' && /^v\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(doc.release) ? doc.release : null;
     const build = typeof doc.build === 'string' && /^[0-9a-f]{7,40}$/i.test(doc.build) ? doc.build : null;
     return { release, build };
+  }
+
+  async autoUpdate(): Promise<AutoUpdateView | null> {
+    const view = autoViewOf(await this.json<unknown>(this.route('auto-update')));
+    if (view) return view;
+    throw new ApiError(502, 'bad_reply', 'unexpected answer');
+  }
+
+  chooseAuto(choice: AutoChoice): Promise<void> {
+    return this.post(this.route('auto-update/settings'), choice);
   }
 
   /** Forget what the hub found: the next `apps()` looks at the machine again. */

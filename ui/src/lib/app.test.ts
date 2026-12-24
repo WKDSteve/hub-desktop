@@ -10,6 +10,9 @@ function fakeHub(
     monitor?: () => Response;
     ci?: () => Response;
     saveCi?: (body: unknown) => Response;
+    /** `GET /api/hub/auto-update`, and what `POST …/settings` answers to a body. */
+    auto?: () => Response;
+    chooseAuto?: (body: unknown) => Response;
     cases?: (path: string) => Response | Promise<Response>;
     /** The start with the login of tasks, as the machine holds it; the switch writes it. */
     login?: { on: boolean; refuse?: boolean };
@@ -59,6 +62,10 @@ function fakeHub(
     if (path.startsWith('/api/hub/monitor/cases?') && options.cases) return options.cases(path);
     if (path === '/api/hub/ci' && options.ci) return options.ci();
     if (path === '/api/hub/ci/settings' && options.saveCi) return options.saveCi(JSON.parse(String(init?.body)));
+    if (path === '/api/hub/auto-update' && options.auto) return options.auto();
+    if (path === '/api/hub/auto-update/settings' && options.chooseAuto) {
+      return options.chooseAuto(JSON.parse(String(init?.body)));
+    }
     return json(404, { error: { code: 'not_found', message: path } });
   }) as typeof fetch;
   return { hub: new Hub(fetchFn), asked, token };
@@ -214,6 +221,48 @@ describe('App', () => {
     status = 400;
     await app.saveCi(true, 5);
     expect(app.toast).toEqual({ kind: 'error', text: 'The options of the CI watcher could not be saved.' });
+  });
+
+  it('sends the boxes of the automatic updates one by one, and shows what the hub holds afterwards', async () => {
+    const held = { all: false, apps: {} as Record<string, boolean>, hint_shown: false, off: null, no_programs: null, round: 'waiting', lines: [], updated: { tasks: 'abc1234' } as Record<string, string> };
+    const sent: unknown[] = [];
+    let refuse = false;
+    const app = new App(
+      fakeHub({
+        acceptCode: 'c',
+        auto: () => reply(held)(),
+        chooseAuto: (body) => {
+          sent.push(body);
+          if (refuse) return reply({ error: { code: 'broken', message: 'no' } }, 409)();
+          const b = body as { all?: boolean; id?: string; on?: boolean; hint_shown?: boolean; seen?: boolean };
+          if (typeof b.all === 'boolean') held.all = b.all;
+          if (b.id !== undefined) held.apps[b.id] = b.on === true;
+          if (b.hint_shown) held.hint_shown = true;
+          if (b.seen) held.updated = {};
+          return reply({ result: 'saved' })();
+        },
+      }).hub,
+      memory(),
+    );
+    await app.start('c');
+    expect(app.auto).toMatchObject({ all: false, hint_shown: false, updated: { tasks: 'abc1234' } });
+
+    await app.saveAuto(false, { tasks: true, rules: false });
+    expect(sent).toEqual([{ id: 'tasks', on: true }]);
+    expect(app.auto?.apps).toEqual({ tasks: true });
+    expect(app.toast).toEqual({ kind: 'ok', text: 'The choice about automatic updates is saved.' });
+
+    await app.autoHintSeen();
+    await app.autoSeen();
+    expect(sent.slice(1)).toEqual([{ hint_shown: true }, { seen: true }]);
+    expect(app.auto).toMatchObject({ hint_shown: true, updated: {} });
+
+    // A hub that refuses (its file is broken): the boxes show what it holds, and the page says so.
+    refuse = true;
+    await app.saveAuto(true, { tasks: true });
+    expect(app.auto?.all).toBe(false);
+    expect(app.toast).toEqual({ kind: 'error', text: 'The choice about automatic updates could not be saved.' });
+    expect(app.savingAuto).toBe(false);
   });
 
   it('keeps the rows it has when a later look fails, and takes a new answer', async () => {
