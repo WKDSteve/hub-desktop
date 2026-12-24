@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use appkit_testkit::wire::{request, send, Reply};
+use appkit_testkit::wire::{request, Reply};
 use hub_desktop::detect::Detector;
 use hub_desktop::overlay::Overlay;
 use hub_desktop::webserve::{self, WebServer, CSP_STRICT, MAX_PAGE};

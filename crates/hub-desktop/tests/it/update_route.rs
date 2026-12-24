@@ -11,7 +11,7 @@ use std::time::Duration;
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use appkit_core::child::Leftovers;
 use appkit_hub::{Limits, RunningServer};
-use appkit_testkit::wire::{request, send, Reply};
+use appkit_testkit::wire::{request, Reply};
 use hub_desktop::channel::Channel;
 use hub_desktop::detect::Detector;
 use hub_desktop::launch::{Browser, LaunchConfig, Launcher};

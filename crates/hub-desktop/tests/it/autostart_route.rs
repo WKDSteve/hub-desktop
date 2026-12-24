@@ -13,7 +13,7 @@ use appkit_core::identity::AppIdentity;
 use appkit_hub::env::Env;
 use appkit_hub::loginstate::{self, LoginEntries, HUB_DESKTOP};
 use appkit_hub::{Limits, RunningServer};
-use appkit_testkit::wire::{request, send, Reply};
+use appkit_testkit::wire::{request, Reply};
 use hub_desktop::catalog;
 use hub_desktop::detect::Detector;
 use hub_desktop::launch::{Browser, LaunchConfig, Launcher};

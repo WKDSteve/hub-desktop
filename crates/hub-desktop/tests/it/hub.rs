@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use appkit_hub::Limits;
-use appkit_testkit::wire::{request, send};
+use appkit_testkit::wire::request;
 use hub_desktop::config::Env;
 use hub_desktop::detect::Detector;
 use hub_desktop::launch::{Browser, LaunchConfig, Launcher};
@@ -15,6 +15,8 @@ use hub_desktop::prefs::Prefs;
 use hub_desktop::server::{self, ServerConfig, DATA_ROUTES};
 use hub_desktop::ui::UiFiles;
 use hub_desktop::update::Updater;
+
+use crate::common::send;
 
 /// The control secret of the hub that `start_with_secret` makes, as the bearer credential of a program.
 async fn start_with_monitor(monitor: Monitor) -> (appkit_hub::RunningServer, String) {
@@ -483,4 +485,24 @@ async fn the_page_may_reach_github_and_nobody_else() {
     );
     assert_eq!(policy.matches("https://").count(), 1, "{policy}");
     server.shutdown().await;
+}
+
+/// The helper of these tests reads an answer that takes longer than the five seconds the kit's `send` waits: it is late,
+/// not empty.
+#[tokio::test]
+async fn an_answer_that_takes_longer_than_five_seconds_is_read_whole() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut buf = [0u8; 1024];
+        let _ = stream.read(&mut buf).await;
+        tokio::time::sleep(Duration::from_millis(5500)).await;
+        let _ = stream
+            .write_all(b"HTTP/1.1 409 X\r\nContent-Length: 4\r\n\r\nlate")
+            .await;
+    });
+    let reply = send(addr, request("GET", "/", &[], b"")).await;
+    assert_eq!((reply.status, reply.body.as_str()), (409, "late"));
 }

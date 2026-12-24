@@ -845,3 +845,13 @@ test('Help: the menu by keyboard, the shortcuts, the question mark, in both lang
   await page.getByRole('menuitem', { name: 'Tastenkürzel' }).click();
   await expect(page.getByRole('dialog', { name: 'Dokumentation' }).getByRole('article')).toContainText('das Menü der Kachel');
 });
+
+test('opening the page waits for the hub, however long its first answers take', async ({ page, hub }) => {
+  // Longer than the five seconds an `expect` waits, as on a loaded machine.
+  await page.route('**/api/hub/apps', async (route) => {
+    await new Promise((done) => setTimeout(done, 6_000));
+    await route.continue();
+  }, { times: 1 });
+  await hub.open(page);
+  await expect(page.locator('[data-tile="tasks"]')).toBeVisible();
+});

@@ -266,9 +266,32 @@ pub fn link(target: &Path, at: &Path) {
     std::os::unix::fs::symlink(target, at).unwrap();
 }
 
+/// Send the bytes and read the answer until the hub closes the connection (`request` asks it to). The `send` of the kit
+/// stops reading after five seconds and hands back what came so far: on a loaded machine that is an empty answer with
+/// the status 0, which looks like a wrong one. The hub ends every request by itself (`Limits::request_timeout`, 30 s),
+/// so its end is the thing to wait for; a hub that does not is named instead of hanging the test.
+pub async fn send(addr: std::net::SocketAddr, bytes: Vec<u8>) -> appkit_testkit::wire::Reply {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
+    // A hub that refuses early may close before all is sent; its answer is read all the same.
+    let _ = stream.write_all(&bytes).await;
+    let mut buf = Vec::new();
+    let read = stream.read_to_end(&mut buf);
+    if tokio::time::timeout(std::time::Duration::from_secs(60), read)
+        .await
+        .is_err()
+    {
+        panic!(
+            "the hub did not end the request; so far: {:?}",
+            String::from_utf8_lossy(&buf)
+        );
+    }
+    appkit_testkit::wire::parse(&buf)
+}
+
 /// The pairing of a page: a code from the control secret, traded for a session token.
 pub async fn session(server: &appkit_hub::RunningServer, control: &str) -> String {
-    use appkit_testkit::wire::{request, send};
+    use appkit_testkit::wire::request;
     let host = format!("127.0.0.1:{}", server.addr().port());
     let origin = format!("http://{host}");
     let auth = format!("Bearer {control}");

@@ -50,6 +50,17 @@ fn wait_for_starts(program: &Path, count: usize) {
     );
 }
 
+/// Wait until no start of the app is on its way: the next click counts again. The launcher says so itself (`reserve`);
+/// how long it takes is not the test's to guess: after `ready_timeout` comes one more look at the app, and on a loaded
+/// machine every look is slow.
+async fn until_start_is_over(launcher: &Launcher, id: &'static str) {
+    let end = Instant::now() + Duration::from_secs(60);
+    while launcher.reserve(id).is_none() {
+        assert!(Instant::now() < end, "the start of {id} never ended");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 fn argv(start: &serde_json::Value) -> Vec<String> {
     start["argv"]
         .as_array()
@@ -180,7 +191,7 @@ async fn many_clicks_at_once_start_one_program_and_the_rest_are_told_it_is_start
     );
 
     // Once the start is over (the app never came up: the time ran out), the next click starts again.
-    tokio::time::sleep(Duration::from_millis(1000)).await;
+    until_start_is_over(&launcher, "tasks").await;
     assert_eq!(
         launcher.launch("tasks", Request::Default).await,
         Ok(Outcome::Started)
@@ -574,6 +585,10 @@ async fn a_web_variant_is_opened_from_the_listener_of_the_hub_and_never_as_a_fil
 #[tokio::test]
 async fn the_other_mode_is_one_click_away_and_both_modes_start_the_right_thing() {
     let machine = Machine::new("hub-launch-both");
+    // Every look at the app takes as long as a look may, as on a loaded machine: the start is over later than the
+    // `ready_timeout` says, and the test has to see that it is.
+    let silent = hanging_server().await;
+    write_hub_json(&machine.path("cfg-tasks"), silent, "abc123");
     let program = machine.tasks_program();
     machine.touch("Web/tasks-web/tasks.html");
     let (launcher, browser) = launcher(
@@ -588,7 +603,7 @@ async fn the_other_mode_is_one_click_away_and_both_modes_start_the_right_thing()
         Ok(Outcome::Started)
     );
     wait_for_starts(&program, 1);
-    tokio::time::sleep(Duration::from_millis(1000)).await;
+    until_start_is_over(&launcher, "tasks").await;
     // The other one, as asked.
     assert_eq!(
         launcher.launch("tasks", Request::Web).await,
@@ -645,6 +660,7 @@ async fn a_program_only_ever_gets_one_of_the_argument_lists_of_the_code() {
         machine.env(&[("TASKS_VAULT", vault.display().to_string())])
     };
     let (launcher, _) = launcher(&machine, env, None, Some(17611));
+    let mut started = 0;
     for id in ["tasks", "docmap", "ai"] {
         // The start in the background first: after any other the hub of the app counts as running or starting.
         for ask in [
@@ -654,9 +670,23 @@ async fn a_program_only_ever_gets_one_of_the_argument_lists_of_the_code() {
             Request::Web,
             Request::Setup,
         ] {
-            let _ = launcher.launch(id, ask).await;
-            tokio::time::sleep(Duration::from_millis(700)).await;
+            if launcher.launch(id, ask).await == Ok(Outcome::Started) {
+                started += 1;
+            }
+            until_start_is_over(&launcher, id).await;
         }
+    }
+    // Every program that was started has said so (`ai` and its tray program share one log).
+    let end = Instant::now() + Duration::from_secs(60);
+    let logged = || -> usize {
+        [&tasks, &docmap, &ai]
+            .map(|p| starts_of(p).len())
+            .iter()
+            .sum()
+    };
+    while logged() < started {
+        assert!(Instant::now() < end, "{} of {started} starts", logged());
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let mut seen = std::collections::BTreeSet::new();
     for program in [&tasks, &docmap, &ai, &ai_tray] {

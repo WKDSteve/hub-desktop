@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use appkit_hub::{Limits, RunningServer};
-use appkit_testkit::wire::{request, send, Reply};
+use appkit_testkit::wire::{request, Reply};
 use hub_desktop::detect::Detector;
 use hub_desktop::launch::{Browser, LaunchConfig, Launcher};
 use hub_desktop::monitor::Monitor;
@@ -336,57 +336,89 @@ async fn the_mode_of_a_tile_is_kept_in_the_settings_and_the_rest_of_the_file_sta
 /// Saving a mode waits for the lock of `config.json`, which an app may hold for a while: the wait runs off the
 /// threads that answer requests, so the hub answers others meanwhile. One thread, so a wait on it would hold all.
 ///
-/// The app holds the lock until the test lets it go, after `hello` came back: `hello` must be answered while the
-/// lock is still held. No wall clock decides it; the holder lets go by itself only after a guard of 8 s (below the
-/// 10 s a writer waits), so a hub that does wait on its thread ends the test red instead of hanging it.
-#[tokio::test(flavor = "current_thread")]
-async fn saving_a_mode_while_an_app_holds_the_settings_lock_does_not_hold_up_other_requests() {
-    use std::sync::atomic::{AtomicBool, Ordering};
+/// No wall clock decides the order. `hello` is asked once the save runs on a thread of its own: the runtime says when it
+/// starts one (`on_thread_start`), and it has to, because every thread it has is kept busy first. The app holds the lock
+/// until the test lets it go, after `hello` came back; it lets go by itself only after a guard of 8 s (below the 10 s a
+/// writer waits), so a hub that saves on the thread that answers starts no thread and ends the test red instead of
+/// hanging it.
+#[test]
+fn saving_a_mode_while_an_app_holds_the_settings_lock_does_not_hold_up_other_requests() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    let hub = Arc::new(Hub::new("hub-route-mode-lock", &[]).await);
-    let dir = hub.machine.path("cfg-hub");
-    let (held_tx, held_rx) = std::sync::mpsc::channel();
-    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
-    let let_go_by_itself = Arc::new(AtomicBool::new(false));
-    let guard_fired = Arc::clone(&let_go_by_itself);
-    let holder = std::thread::spawn(move || {
-        appkit_hub::config::locked(&dir, || {
-            held_tx.send(()).unwrap();
-            if release_rx.recv_timeout(Duration::from_secs(8)).is_err() {
-                guard_fired.store(true, Ordering::SeqCst);
-            }
-            Ok(())
+    let threads = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&threads);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .on_thread_start(move || {
+            count.fetch_add(1, Ordering::SeqCst);
         })
+        .build()
         .unwrap();
-    });
-    held_rx.recv().unwrap();
+    runtime.block_on(async {
+        let hub = Arc::new(Hub::new("hub-route-mode-lock", &[]).await);
+        let dir = hub.machine.path("cfg-hub");
+        let (held_tx, held_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let let_go_by_itself = Arc::new(AtomicBool::new(false));
+        let guard_fired = Arc::clone(&let_go_by_itself);
+        let holder = std::thread::spawn(move || {
+            appkit_hub::config::locked(&dir, || {
+                held_tx.send(()).unwrap();
+                if release_rx.recv_timeout(Duration::from_secs(8)).is_err() {
+                    guard_fired.store(true, Ordering::SeqCst);
+                }
+                Ok(())
+            })
+            .unwrap();
+        });
+        held_rx.recv().unwrap();
 
-    let saving = {
-        let hub = Arc::clone(&hub);
-        tokio::spawn(async move {
-            hub.post("/api/hub/apps/tasks/mode", r#"{"mode":"web"}"#)
-                .await
-        })
-    };
-    // Let the save reach the lock first: give the one thread to the save's request until it waits (off the
-    // thread, or, with the fault this test is for, on it).
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    let host = format!("127.0.0.1:{}", hub.server.addr().port());
-    let hello = send(
-        hub.server.addr(),
-        request("GET", "/api/hub/hello", &[("Host", host.as_str())], b""),
-    )
-    .await;
-    let still_held = !let_go_by_itself.load(Ordering::SeqCst);
-    let _ = release_tx.send(());
-    assert_eq!(hello.status, 200, "{hello:?}");
-    assert!(
-        still_held,
-        "hello was answered only after the app let go of the lock"
-    );
-    let saved = saving.await.unwrap();
-    assert_eq!(saved.status, 200, "{saved:?}");
-    holder.join().unwrap();
+        // One job for every thread there is, and one more: none is idle, so the save needs a new one.
+        let mut busy = Vec::new();
+        let jobs = threads.load(Ordering::SeqCst) + 1;
+        let (at_work_tx, mut at_work) = tokio::sync::mpsc::unbounded_channel();
+        for _ in 0..jobs {
+            let (end, ended) = std::sync::mpsc::channel::<()>();
+            let at_work = at_work_tx.clone();
+            tokio::task::spawn_blocking(move || {
+                let _ = at_work.send(());
+                let _ = ended.recv();
+            });
+            busy.push(end);
+        }
+        for _ in 0..jobs {
+            at_work.recv().await.unwrap();
+        }
+        let before = threads.load(Ordering::SeqCst);
+
+        let saving = {
+            let hub = Arc::clone(&hub);
+            tokio::spawn(async move {
+                hub.post("/api/hub/apps/tasks/mode", r#"{"mode":"web"}"#)
+                    .await
+            })
+        };
+        while threads.load(Ordering::SeqCst) == before && !let_go_by_itself.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let host = format!("127.0.0.1:{}", hub.server.addr().port());
+        let hello = send(
+            hub.server.addr(),
+            request("GET", "/api/hub/hello", &[("Host", host.as_str())], b""),
+        )
+        .await;
+        let still_held = !let_go_by_itself.load(Ordering::SeqCst);
+        let _ = release_tx.send(());
+        drop(busy);
+        assert_eq!(hello.status, 200, "{hello:?}");
+        assert!(
+            still_held,
+            "hello was answered only after the app let go of the lock"
+        );
+        let saved = saving.await.unwrap();
+        assert_eq!(saved.status, 200, "{saved:?}");
+        holder.join().unwrap();
+    });
 }
 
 #[tokio::test]

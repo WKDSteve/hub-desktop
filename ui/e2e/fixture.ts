@@ -52,6 +52,9 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
         ...hub,
         open: async (page: Page) => {
           await page.goto(hub.link());
+          // Until the page itself says it is connected: it asks the hub several things in a row first, and on a loaded
+          // machine that takes longer than the five seconds an `expect` waits. The time of the test bounds it.
+          await page.getByText('Connecting to the hub…').waitFor({ state: 'hidden' });
           await expect(page.getByRole('heading', { name: 'Installed' })).toBeVisible();
         },
       };
