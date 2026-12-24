@@ -16,6 +16,7 @@ A session ends
 
 - with the **Sign out** button, which is in the header of every view: it posts to `/api/session/logout`, after which the
   token is dead at the hub, and the page shows the pairing state, also when the hub does not answer;
+- when 16 sessions are open and another one opens: the oldest one ends;
 - when the hub ends or starts again, an update of the hub included.
 
 **There is no idle limit and no maximum age.** That is decided, not forgotten: the server listens on loopback only, has
