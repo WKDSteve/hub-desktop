@@ -5,6 +5,7 @@
 //! program of its own with its own hub, port, pairing and release.
 
 pub mod app;
+pub mod auto_update;
 pub mod background;
 pub mod catalog;
 pub mod channel;

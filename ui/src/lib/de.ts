@@ -459,4 +459,35 @@ export const DE: Record<string, string> = {
   'Checking …': 'Prüfe …',
   'Check the hub for updates': 'Hub auf Updates prüfen',
   'This hub does not ask GitHub.': 'Dieser Hub fragt GitHub nicht.',
+  // Updates without a click (`autoupdate.ts`)
+  'Update all apps automatically': 'Alle Apps automatisch aktualisieren',
+  'Update automatically': 'Automatisch aktualisieren',
+  'Automatic updates are off: {why} Nothing is changed until the file is repaired.':
+    'Automatische Updates sind aus: {why} Bis die Datei repariert ist, wird nichts geändert.',
+  'On this machine the hub installs no program ({why}). Only the clone of a web variant is pulled, about every six hours.':
+    'Auf diesem Rechner installiert der Hub kein Programm ({why}). Nur der Klon einer Web-Variante wird geholt, etwa alle sechs Stunden.',
+  'About every six hours the hub looks for a newer build. It installs one only while the app is closed and the hub has been left alone for five minutes, with the same checks as the button, and never a build whose attestation could not be checked.':
+    'Etwa alle sechs Stunden sucht der Hub nach einem neueren Build. Er installiert ihn nur, solange die App geschlossen ist und der Hub seit fünf Minuten nicht bedient wurde, mit denselben Prüfungen wie der Knopf, und nie einen Build, dessen Attestierung sich nicht prüfen ließ.',
+  'Updates are installed only when you click. The hub can do it by itself: see Options.':
+    'Updates werden nur auf Klick installiert. Der Hub kann das selbst tun: siehe Optionen.',
+  'waits until the app is closed': 'wartet, bis die App geschlossen ist',
+  'waits until the hub has been left alone for five minutes': 'wartet, bis der Hub fünf Minuten nicht bedient wurde',
+  'the app does not say whether it runs: update it with the button':
+    'die App sagt nicht, ob sie läuft: mit dem Knopf aktualisieren',
+  'its setup has a window of its own: update it with the button':
+    'ihr Setup hat ein eigenes Fenster: mit dem Knopf aktualisieren',
+  'this build failed before and is not tried again: update it with the button, or wait for a newer one':
+    'dieser Build ist schon einmal gescheitert und wird nicht erneut versucht: mit dem Knopf aktualisieren oder auf einen neueren warten',
+  'it cannot be told whether the build is newer: update it with the button':
+    'es lässt sich nicht sagen, ob der Build neuer ist: mit dem Knopf aktualisieren',
+  'the hub updates itself only on a click': 'der Hub aktualisiert sich nur auf Klick',
+  'Updated automatically to {version}': 'Automatisch aktualisiert auf {version}',
+  'The web variant was updated automatically: reload its page':
+    'Die Web-Variante wurde automatisch aktualisiert: ihre Seite neu laden',
+  'Automatic update: {why}': 'Automatisches Update: {why}',
+  'Not updated automatically: {why}': 'Nicht automatisch aktualisiert: {why}',
+  'Automatic update not done ({why}); the hub tries again':
+    'Automatisches Update nicht erledigt ({why}); der Hub versucht es wieder',
+  'Automatic update to {version} failed: {why}. The installed version stays; it is not tried again.':
+    'Automatisches Update auf {version} gescheitert: {why}. Die installierte Version bleibt; es wird nicht erneut versucht.',
 };
