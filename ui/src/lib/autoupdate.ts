@@ -89,6 +89,7 @@ const CODES: Record<string, string> = {
   failed_before: msg('this build failed before and is not tried again: update it with the button, or wait for a newer one'),
   not_known: msg('it cannot be told whether the build is newer: update it with the button'),
   hub_by_hand: msg('the hub updates itself only on a click'),
+  changed: msg('the app or its release changed while the build was downloaded'),
 };
 
 function codeText(code: string | null): string {

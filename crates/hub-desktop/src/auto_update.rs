@@ -18,14 +18,17 @@
 //!   that is older than [`BUSY_FRESH`] is an app that is gone, no file at all is an app that never said
 //!   anything, and that one is never touched without a click. No process id is compared (the system hands
 //!   them out again): only the age of the beat counts. The hub's own page must have been left alone for
-//!   [`QUIET`].
+//!   [`QUIET`]. An old beat is looked at twice ([`presence_settled`]): after a sleep of the machine the beat of
+//!   an app that runs is old too, until the app renews it. And all of it is asked again directly before the
+//!   program is replaced ([`Host::install`]): the download before it takes minutes, in which an app can start.
 //! - **The same checks, and one more**: a build whose attestation could not be checked is installed by the
 //!   button with a note; without a click it is not installed, the tile says so. A build that is not known to
 //!   be newer than what is installed is not installed either. A setup with a window of its own waits for a
 //!   person and is never started without one.
 //! - **No loop**: when the sums, the install or an attestation that does not verify stop a version, it is remembered
 //!   ([`State::failed`]) and not tried again without a click; a newer one is. The network, a time limit and a
-//!   lock that is held are not a failed version: the next round tries again.
+//!   lock that is held are not a failed version: the next round tries again. An attestation that could not
+//!   be asked for is not one either, but the same version is downloaded for it once in [`ATTEST_AGAIN`] only.
 //! - **The machine**: where the hub installs no program (the workstation, an unclear machine) a round never
 //!   asks for a native build; the clone of a web variant is still pulled.
 //! - **The hub itself** is not updated by a round: its install is handed over and nobody watches whether the
@@ -67,6 +70,11 @@ pub const QUIET: Duration = Duration::from_secs(5 * 60);
 pub const BUSY_FRESH: Duration = Duration::from_secs(2 * 60);
 /// How often an app renews its beat.
 pub const BUSY_BEAT: Duration = Duration::from_secs(30);
+
+/// Between two looks at an old beat: longer than an app takes to renew it.
+pub const SECOND_LOOK: Duration = Duration::from_secs(35);
+/// How long a version whose attestation could not be asked for is left alone.
+pub const ATTEST_AGAIN: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Why the hub is not updated by a round.
 pub const HUB_BY_HAND: &str = "hub_by_hand";
@@ -117,6 +125,17 @@ pub struct State {
     /// The version a round installed, until a person has seen it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub updated: BTreeMap<String, String>,
+    /// The version of an app whose attestation could not be asked for, and when: it is not downloaded again
+    /// for [`ATTEST_AGAIN`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unchecked: BTreeMap<String, Tried>,
+}
+
+/// A version and when a round tried it, in seconds since 1970.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Tried {
+    pub version: String,
+    pub at: u64,
 }
 
 /// A file of this module as it was found.
@@ -309,6 +328,28 @@ pub fn presence(dir: &Path, id: &str, now: u64) -> Presence {
     }
 }
 
+/// The time, and a way to let some of it pass: the system in the program, a hand in a test.
+pub trait Clock {
+    /// Seconds since 1970.
+    fn now(&self) -> u64;
+    fn wait(&self, time: Duration);
+}
+
+/// What the app `id` says in `dir`, with a second look at a beat that is old.
+///
+/// A machine that slept wakes with the beats of its running apps as old as the sleep was, and a round can be
+/// due at that very moment. So an old beat alone is not an app that is gone: the hub waits [`SECOND_LOOK`]
+/// (an app renews its beat every [`BUSY_BEAT`]) and looks again. Only a beat that is still old then is one.
+#[must_use]
+pub fn presence_settled(dir: &Path, id: &str, clock: &dyn Clock) -> Presence {
+    let first = presence(dir, id, clock.now());
+    if first != Presence::Gone {
+        return first;
+    }
+    clock.wait(SECOND_LOOK);
+    presence(dir, id, clock.now())
+}
+
 /// Whether there is something newer than what is installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Available {
@@ -436,9 +477,18 @@ pub trait Host {
     fn candidates(&self, wanted: &dyn Fn(&str) -> bool) -> Vec<Candidate>;
     /// Whether the page of the hub was left alone for [`QUIET`] and no update is queued or running.
     fn quiet(&self) -> bool;
+    /// Seconds since 1970.
+    fn now(&self) -> u64;
+    /// The native build of `id` as it is now: a new look, never what `candidates` answered ([`presence_settled`]
+    /// for an app the detection cannot look at). None: it is no longer installed or listed.
+    fn look(&self, id: &'static str) -> Option<Facts>;
     /// The native build of `id`, through the queue of the button, with the attestation required. Returns when
     /// the job has ended.
-    fn install(&self, id: &'static str) -> Part;
+    ///
+    /// `go` is asked once, after the download and its checks and directly before anything of the installed
+    /// app is replaced or its install is started. On `false` nothing is replaced and the job ends; what it
+    /// answers then is not read.
+    fn install(&self, id: &'static str, go: &dyn Fn() -> bool) -> Part;
     /// The clone of the web variant of `id` (`git pull --ff-only`), through the same queue.
     fn pull(&self, id: &'static str) -> Part;
 }
@@ -501,17 +551,11 @@ pub fn round(dir: &Path, host: &dyn Host) -> Report {
                 Verdict::Nothing => ("up_to_date", None, None),
                 Verdict::Wait(code) => ("waits", Some(code), None),
                 Verdict::Hint(code) => ("hint", Some(code), None),
-                Verdict::Install(version) => match ended(host.install(app.id)) {
-                    Ended::Done => {
-                        off = off.or(note(dir, app.id, &version, true));
-                        ("installed", None, Some(version))
-                    }
-                    Ended::FailedForGood(code) => {
-                        off = off.or(note(dir, app.id, &version, false));
-                        ("failed", Some(code), Some(version))
-                    }
-                    Ended::NotNow(code) => ("later", Some(code), None),
-                },
+                Verdict::Install(version) => {
+                    let (line, wrote) = install_one(dir, host, app.id, version, &memory);
+                    off = off.or(wrote);
+                    line
+                }
             };
             lines.push(Line {
                 id: app.id,
@@ -550,17 +594,96 @@ pub fn round(dir: &Path, host: &dyn Host) -> Report {
     Report { off, lines }
 }
 
+/// What a line says besides the app and the part: `what`, the code, the version.
+type Said = (&'static str, Option<&'static str>, Option<String>);
+
+/// Ask the updater for `version` of `id`, and say what came of it. The second value is the sentence of a
+/// memory that could not be written.
+fn install_one(
+    dir: &Path,
+    host: &dyn Host,
+    id: &'static str,
+    version: String,
+    memory: &State,
+) -> (Said, Option<&'static str>) {
+    let now = host.now();
+    if let Some(tried) = memory.unchecked.get(id) {
+        // a clock that was set back counts as "just tried"
+        if tried.version == version && now.saturating_sub(tried.at) < ATTEST_AGAIN.as_secs() {
+            return (("later", Some("attestation_required"), None), None);
+        }
+    }
+    let failed = memory.failed.get(id).map(String::as_str);
+    // The download took its time: is everything still as it was when the round decided?
+    let stopped = std::cell::RefCell::new(None);
+    let go = || {
+        let again = match host.look(id) {
+            Some(facts) => decide(&facts, failed, host.quiet()),
+            None => Verdict::Nothing,
+        };
+        if again == Verdict::Install(version.clone()) {
+            return true;
+        }
+        *stopped.borrow_mut() = Some(again);
+        false
+    };
+    let part = host.install(id, &go);
+    if let Some(again) = stopped.take() {
+        let said = match again {
+            Verdict::Wait(code) => ("waits", Some(code), None),
+            Verdict::Hint(code) => ("hint", Some(code), None),
+            // not installed any more, or another build than the one that was decided on
+            Verdict::Nothing | Verdict::Install(_) => ("later", Some("changed"), None),
+        };
+        return (said, None);
+    }
+    match ended(part) {
+        Ended::Done => {
+            let wrote = note(dir, id, &version, Noted::Done);
+            (("installed", None, Some(version)), wrote)
+        }
+        Ended::FailedForGood(code) => {
+            let wrote = note(dir, id, &version, Noted::Failed);
+            (("failed", Some(code), Some(version)), wrote)
+        }
+        Ended::NotNow(code) => {
+            let wrote = if code == "attestation_required" {
+                note(dir, id, &version, Noted::Unchecked(now))
+            } else {
+                None
+            };
+            (("later", Some(code), None), wrote)
+        }
+    }
+}
+
+/// What a round writes down about a version.
+#[derive(Debug, Clone, Copy)]
+enum Noted {
+    Done,
+    Failed,
+    /// Its attestation could not be asked for, at this time.
+    Unchecked(u64),
+}
+
 /// Write one outcome into the memory of the rounds, at once (an install takes minutes, and what a page or a
 /// later round wrote meanwhile stays). A memory that cannot be written is a sentence for the report: the next
 /// round would not know what failed.
-fn note(dir: &Path, id: &str, version: &str, done: bool) -> Option<&'static str> {
+fn note(dir: &Path, id: &str, version: &str, noted: Noted) -> Option<&'static str> {
     for _ in 0..NOTE_TRIES {
-        let written = remember(dir, |state| {
-            if done {
+        let written = remember(dir, |state| match noted {
+            Noted::Done => {
                 state.failed.remove(id);
+                state.unchecked.remove(id);
                 state.updated.insert(id.to_owned(), version.to_owned());
-            } else {
+            }
+            Noted::Failed => {
+                state.unchecked.remove(id);
                 state.failed.insert(id.to_owned(), version.to_owned());
+            }
+            Noted::Unchecked(at) => {
+                let version = version.to_owned();
+                state.unchecked.insert(id.to_owned(), Tried { version, at });
             }
         });
         match written {
@@ -579,7 +702,7 @@ const NOTE_PAUSE: Duration = Duration::from_millis(50);
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
 
     use appkit_scratch::Scratch;
 
@@ -887,7 +1010,12 @@ mod tests {
     /// A host that answers from a list and writes down what it was asked.
     struct Fake {
         apps: Vec<Candidate>,
-        quiet: bool,
+        quiet: Cell<bool>,
+        now: Cell<u64>,
+        /// What a new look at an app says; none: what the list said.
+        later: RefCell<Option<Facts>>,
+        /// How often the updater got as far as replacing a program.
+        replaced: Cell<u32>,
         install: Part,
         pull: Part,
         asked: RefCell<Vec<String>>,
@@ -899,7 +1027,10 @@ mod tests {
         fn new(apps: Vec<Candidate>) -> Self {
             Self {
                 apps,
-                quiet: true,
+                quiet: Cell::new(true),
+                now: Cell::new(1_000_000),
+                later: RefCell::new(None),
+                replaced: Cell::new(0),
                 install: Part {
                     outcome: "ok",
                     result: "installed",
@@ -929,13 +1060,36 @@ mod tests {
         }
 
         fn quiet(&self) -> bool {
-            self.quiet
+            self.quiet.get()
         }
 
-        fn install(&self, id: &'static str) -> Part {
+        fn now(&self) -> u64 {
+            self.now.get()
+        }
+
+        fn look(&self, id: &'static str) -> Option<Facts> {
+            if let Some(later) = self.later.borrow().clone() {
+                return Some(later);
+            }
+            let app = self.apps.iter().find(|app| app.id == id)?;
+            app.native.clone()
+        }
+
+        fn install(&self, id: &'static str, go: &dyn Fn() -> bool) -> Part {
             self.asked.borrow_mut().push(format!("install {id}"));
+            // the download
             if let Some(meanwhile) = &self.meanwhile {
                 meanwhile();
+            }
+            if self.install.outcome == "ok" || self.install.result == "install_failed" {
+                // only a job that gets as far as the install asks
+                if !go() {
+                    return Part {
+                        outcome: "skipped",
+                        result: "stopped",
+                    };
+                }
+                self.replaced.set(self.replaced.get() + 1);
             }
             self.install
         }
@@ -1090,6 +1244,204 @@ mod tests {
     }
 
     #[test]
+    fn an_app_that_starts_during_the_download_is_not_replaced() {
+        let dir = Scratch::new("auto-update-round-starts");
+        change(dir.path(), |s| s.all = true).unwrap();
+        let host = Fake::new(vec![native("tasks")]);
+        let mut running = facts();
+        running.run = Some(Run::Running);
+        *host.later.borrow_mut() = Some(running);
+        let report = round(dir.path(), &host);
+        assert_eq!(
+            whats(&report),
+            [("tasks", "native", "waits", Some("app_open"))]
+        );
+        assert_eq!(host.asked(), ["look tasks", "install tasks"]);
+        assert_eq!(host.replaced.get(), 0, "nothing was replaced");
+        let memory = state(dir.path()).or_off();
+        assert!(memory.failed.is_empty() && memory.updated.is_empty());
+
+        *host.later.borrow_mut() = None;
+
+        // closed again: the next round installs
+        let report = round(dir.path(), &host);
+        assert_eq!(whats(&report), [("tasks", "native", "installed", None)]);
+        assert_eq!(host.replaced.get(), 1);
+    }
+
+    #[test]
+    fn a_hub_that_is_used_during_the_download_installs_nothing() {
+        let dir = Scratch::new("auto-update-round-loud");
+        change(dir.path(), |s| s.all = true).unwrap();
+        let quiet = std::rc::Rc::new(Cell::new(true));
+        struct Loud {
+            inner: Fake,
+            quiet: std::rc::Rc<Cell<bool>>,
+        }
+        impl Host for Loud {
+            fn candidates(&self, wanted: &dyn Fn(&str) -> bool) -> Vec<Candidate> {
+                self.inner.candidates(wanted)
+            }
+            fn quiet(&self) -> bool {
+                self.quiet.get()
+            }
+            fn now(&self) -> u64 {
+                self.inner.now()
+            }
+            fn look(&self, id: &'static str) -> Option<Facts> {
+                self.inner.look(id)
+            }
+            fn install(&self, id: &'static str, go: &dyn Fn() -> bool) -> Part {
+                self.inner.install(id, go)
+            }
+            fn pull(&self, id: &'static str) -> Part {
+                self.inner.pull(id)
+            }
+        }
+        let mut inner = Fake::new(vec![native("tasks")]);
+        let during = quiet.clone();
+        inner.meanwhile = Some(Box::new(move || during.set(false)));
+        let host = Loud { inner, quiet };
+        let report = round(dir.path(), &host);
+        assert_eq!(
+            whats(&report),
+            [("tasks", "native", "waits", Some("hub_in_use"))]
+        );
+        assert_eq!(host.inner.replaced.get(), 0);
+    }
+
+    #[test]
+    fn a_version_without_an_answer_about_its_attestation_is_downloaded_once_a_day() {
+        let dir = Scratch::new("auto-update-round-unchecked");
+        change(dir.path(), |s| s.all = true).unwrap();
+        let mut host = Fake::new(vec![native("tasks")]);
+        host.install = Part {
+            outcome: "failed",
+            result: "attestation_required",
+        };
+        let installs = |host: &Fake| {
+            host.asked()
+                .iter()
+                .filter(|a| *a == "install tasks")
+                .count()
+        };
+        let later = [("tasks", "native", "later", Some("attestation_required"))];
+
+        assert_eq!(whats(&round(dir.path(), &host)), later);
+        assert_eq!(installs(&host), 1);
+        assert!(
+            state(dir.path()).or_off().failed.is_empty(),
+            "it is not a failed version"
+        );
+
+        // six hours later, and just before the day is over: not downloaded again
+        for hours in [6, 23] {
+            host.now.set(1_000_000 + hours * 3600);
+            assert_eq!(whats(&round(dir.path(), &host)), later, "{hours} h");
+            assert_eq!(installs(&host), 1, "{hours} h");
+        }
+        // a clock that was set back is no reason either
+        host.now.set(500_000);
+        assert_eq!(whats(&round(dir.path(), &host)), later);
+        assert_eq!(installs(&host), 1);
+
+        // a day later it is tried again
+        host.now.set(1_000_000 + 24 * 3600);
+        assert_eq!(whats(&round(dir.path(), &host)), later);
+        assert_eq!(installs(&host), 2);
+
+        // a newer version is tried at once, and a success forgets the wait
+        let mut newer = facts();
+        newer.available = Available::Newer("def5678".into());
+        let next = Fake::new(vec![Candidate {
+            id: "tasks",
+            native: Some(newer),
+            web: None,
+        }]);
+        next.now.set(1_000_000 + 25 * 3600);
+        assert_eq!(
+            whats(&round(dir.path(), &next)),
+            [("tasks", "native", "installed", None)]
+        );
+        assert!(state(dir.path()).or_off().unchecked.is_empty());
+    }
+
+    /// A clock a test moves; `woke` runs while the hub waits for its second look.
+    struct Hand {
+        now: Cell<u64>,
+        waits: Cell<u32>,
+        woke: Option<Box<dyn Fn(u64)>>,
+    }
+
+    impl Clock for Hand {
+        fn now(&self) -> u64 {
+            self.now.get()
+        }
+
+        fn wait(&self, time: Duration) {
+            self.waits.set(self.waits.get() + 1);
+            self.now.set(self.now.get() + time.as_secs());
+            if let Some(woke) = &self.woke {
+                woke(self.now.get());
+            }
+        }
+    }
+
+    #[test]
+    fn an_old_beat_after_a_sleep_is_looked_at_twice() {
+        let dir = Scratch::new("auto-update-sleep");
+        let slept = 1_000_000;
+        let hand = |woke| Hand {
+            now: Cell::new(slept + 8 * 3600),
+            waits: Cell::new(0),
+            woke,
+        };
+        let old = format!("{{\"at\":{slept},\"reason\":\"unsaved\"}}");
+
+        // the app runs: it renews its beat once the machine is awake
+        beat(dir.path(), "takt", &old);
+        let path = dir.path().to_path_buf();
+        let clock = hand(Some(Box::new(move |now| {
+            beat(
+                &path,
+                "takt",
+                &format!("{{\"at\":{now},\"reason\":\"unsaved\"}}"),
+            );
+        })));
+        assert_eq!(
+            presence(dir.path(), "takt", clock.now()),
+            Presence::Gone,
+            "one look alone calls it gone"
+        );
+        assert_eq!(presence_settled(dir.path(), "takt", &clock), Presence::Busy);
+        assert_eq!(clock.waits.get(), 1);
+
+        // the app is gone: the beat is as old at the second look
+        beat(dir.path(), "takt", &old);
+        let clock = hand(None);
+        assert_eq!(presence_settled(dir.path(), "takt", &clock), Presence::Gone);
+        assert_eq!(clock.waits.get(), 1);
+        assert!(
+            SECOND_LOOK > BUSY_BEAT,
+            "an app has renewed its beat by the second look"
+        );
+
+        // a fresh beat, or none, needs no second look
+        let clock = hand(None);
+        beat(
+            dir.path(),
+            "takt",
+            &format!("{{\"at\":{},\"reason\":\"idle\"}}", clock.now()),
+        );
+        assert_eq!(presence_settled(dir.path(), "takt", &clock), Presence::Idle);
+        assert_eq!(
+            presence_settled(dir.path(), "rules", &clock),
+            Presence::Unknown
+        );
+        assert_eq!(clock.waits.get(), 0);
+    }
+
+    #[test]
     fn what_is_written_during_an_install_stays() {
         let dir = Scratch::new("auto-update-round-meanwhile");
         change(dir.path(), |s| s.all = true).unwrap();
@@ -1139,8 +1491,8 @@ mod tests {
         );
         assert_eq!(host.asked(), ["look tasks"]);
 
-        let mut host = Fake::new(vec![native("tasks")]);
-        host.quiet = false;
+        let host = Fake::new(vec![native("tasks")]);
+        host.quiet.set(false);
         assert_eq!(
             whats(&round(dir.path(), &host)),
             [("tasks", "native", "waits", Some("hub_in_use"))]

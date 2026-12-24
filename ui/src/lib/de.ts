@@ -481,6 +481,8 @@ export const DE: Record<string, string> = {
   'it cannot be told whether the build is newer: update it with the button':
     'es lässt sich nicht sagen, ob der Build neuer ist: mit dem Knopf aktualisieren',
   'the hub updates itself only on a click': 'der Hub aktualisiert sich nur auf Klick',
+  'the app or its release changed while the build was downloaded':
+    'die App oder ihr Release hat sich geändert, während der Build geladen wurde',
   'Updated automatically to {version}': 'Automatisch aktualisiert auf {version}',
   'The web variant was updated automatically: reload its page':
     'Die Web-Variante wurde automatisch aktualisiert: ihre Seite neu laden',

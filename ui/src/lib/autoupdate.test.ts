@@ -109,6 +109,7 @@ describe('the words of a round', () => {
       'failed_before',
       'not_known',
       'hub_by_hand',
+      'changed',
       'workstation',
       'dirty',
     ]) {
