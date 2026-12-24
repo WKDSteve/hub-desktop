@@ -37,12 +37,14 @@
   let shown: string | null = null;
   $effect(() => {
     // Only what the hub says is tracked: the boxes of the person are not.
-    const key = JSON.stringify([view.all, view.apps, apps.map((a) => a.id)]);
+    // A choice that cannot be used is off, whatever its file says: no box is shown ticked.
+    const on = view.off === null;
+    const key = JSON.stringify([on, view.all, view.apps, apps.map((a) => a.id)]);
     untrack(() => {
       if (key === shown) return;
       shown = key;
-      all = view.all;
-      own = Object.fromEntries(apps.map((a) => [a.id, view.apps[a.id] === true]));
+      all = on && view.all;
+      own = Object.fromEntries(apps.map((a) => [a.id, on && view.apps[a.id] === true]));
     });
   });
 
