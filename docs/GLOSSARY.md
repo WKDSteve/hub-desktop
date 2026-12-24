@@ -56,13 +56,6 @@ more. How to install and use the hub is in the [README](../README.md).
 
 | Term | Meaning here | More |
 | --- | --- | --- |
-| **axum, Tokio** | The Rust web framework of the local server and the async runtime below it. | [axum](https://docs.rs/axum), [Tokio](https://tokio.rs) |
-| **Svelte 5** | UI framework of the page. `$effect` runs code when the state it reads changes. | [svelte.dev](https://svelte.dev/docs/svelte/$effect) |
-| **Vite** | Build tool of the page. | [vite.dev](https://vite.dev) |
-| **pnpm** | Package manager of `ui/`. | [pnpm.io](https://pnpm.io) |
-| **Vitest, Playwright, axe** | Unit tests, browser tests and accessibility checks. | [Vitest](https://vitest.dev), [Playwright](https://playwright.dev), [axe-core](https://github.com/dequelabs/axe-core) |
-| **Biome** | Linter; its `useBaseline` rule checks the CSS against the browser target. | [biomejs.dev](https://biomejs.dev/linter/rules/use-baseline/) |
-| **tray-icon, winit** | Rust crates for the icon in the notification area and the message loop it needs. | [tray-icon](https://docs.rs/tray-icon), [winit](https://docs.rs/winit) |
 | **git, gh** | Used by the updates: `git pull --ff-only` for web variants, the GitHub CLI for release files. | [git](https://git-scm.com/docs), [gh](https://cli.github.com/manual/) |
 | **NSIS, Inno Setup** | Two kinds of Windows installer the update can run. | [NSIS](https://nsis.sourceforge.io/), [Inno Setup](https://jrsoftware.org/isinfo.php) |
 
@@ -72,5 +65,3 @@ more. How to install and use the hub is in the [README](../README.md).
 | --- | --- | --- |
 | **`hub-catalog/1`** | Schema name of the overlay file; a higher major version is refused. | [README](../README.md#hide-order-and-stop) |
 | **`testing-export/1`** | The export format of testing.nvim that the monitor reads. | [testing.nvim](https://github.com/WKDSteve/testing.nvim) |
-| **Baseline** (web platform) | The browser target of the page: features that are widely available. | [web.dev](https://web.dev/baseline) |
-| **Semantic versioning** | The `X.Y.Z` numbering behind the tag releases `vX.Y.Z`. | [semver.org](https://semver.org) |
