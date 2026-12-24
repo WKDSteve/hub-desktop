@@ -12,6 +12,8 @@ use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use appkit_core::child::Leftovers;
 use appkit_hub::{Limits, RunningServer};
 use appkit_testkit::wire::{request, Reply};
+use hub_desktop::auto_host::{Choice, Desk, SystemHost};
+use hub_desktop::auto_update::{self, Report};
 use hub_desktop::channel::Channel;
 use hub_desktop::detect::Detector;
 use hub_desktop::launch::{Browser, LaunchConfig, Launcher};
@@ -163,6 +165,10 @@ struct Hub {
     token: String,
     machine: Machine,
     runner: Arc<FakeRunner>,
+    /// The choice about updates without a click, in a folder of the test.
+    desk: Arc<Desk>,
+    /// What the rounds of this hub look and act through (it keeps what GitHub said from round to round).
+    host: Arc<SystemHost>,
 }
 
 struct Setup {
@@ -243,19 +249,23 @@ impl Hub {
             seen: Mutex::new(Vec::new()),
             steps: Mutex::new(Vec::new()),
         });
-        let updater = Arc::new(Updater::new(
-            Arc::clone(&detector),
-            Arc::clone(&launcher),
-            UpdateConfig::new(setup.role, tools, Some(machine.path("cfg-hub/updates")))
-                .requiring_attestation(setup.require_attestation)
-                .asking_releases(setup.ask_releases)
-                .for_hub(SelfBuild {
-                    channel: setup.channel,
-                    version: setup.version.to_owned(),
-                    build: setup.build.map(str::to_owned),
-                }),
-            Arc::clone(&runner) as Arc<dyn Runner>,
-        ));
+        let desk = Arc::new(Desk::new(Some(machine.path("state/appkit-family"))));
+        let updater = Arc::new(
+            Updater::new(
+                Arc::clone(&detector),
+                Arc::clone(&launcher),
+                UpdateConfig::new(setup.role, tools, Some(machine.path("cfg-hub/updates")))
+                    .requiring_attestation(setup.require_attestation)
+                    .asking_releases(setup.ask_releases)
+                    .for_hub(SelfBuild {
+                        channel: setup.channel,
+                        version: setup.version.to_owned(),
+                        build: setup.build.map(str::to_owned),
+                    }),
+                Arc::clone(&runner) as Arc<dyn Runner>,
+            )
+            .with_desk(Arc::clone(&desk)),
+        );
         let control = Secret::generate(TOKEN_BYTES).unwrap();
         let server = server::start(ServerConfig {
             addr: "127.0.0.1:0".parse().unwrap(),
@@ -267,9 +277,12 @@ impl Hub {
             ui: Arc::new(UiFiles::none()),
             detector: Arc::clone(&detector),
             launcher,
-            prefs: Arc::new(Prefs::new(Some(machine.path("cfg-hub")), detector)),
+            prefs: Arc::new(Prefs::new(
+                Some(machine.path("cfg-hub")),
+                Arc::clone(&detector),
+            )),
             monitor: Arc::new(Monitor::new(None)),
-            updater,
+            updater: Arc::clone(&updater),
             ci: Arc::new(hub_desktop::ciwatch::Watcher::off("a test")),
             releases: hub_desktop::releases::Releases::Github,
         })
@@ -281,7 +294,43 @@ impl Hub {
             token,
             machine,
             runner,
+            host: Arc::new(SystemHost::new(
+                updater,
+                detector,
+                Arc::clone(&desk),
+                tokio::runtime::Handle::current(),
+            )),
+            desk,
         }
+    }
+
+    /// One round of the updates without a click, as the loop of the hub runs it: on a thread that may block,
+    /// with the detection and the updater of this hub.
+    async fn round(&self) -> Report {
+        let host = Arc::clone(&self.host);
+        let dir = self.desk.dir().unwrap().to_path_buf();
+        tokio::task::spawn_blocking(move || auto_update::round(&dir, host.as_ref()))
+            .await
+            .unwrap()
+    }
+
+    async fn get(&self, path: &str) -> Reply {
+        let (host, _, auth) = self.headers();
+        send(
+            self.server.addr(),
+            request(
+                "GET",
+                path,
+                &[("Host", host.as_str()), ("Authorization", auth.as_str())],
+                b"",
+            ),
+        )
+        .await
+    }
+
+    /// How often a step that starts with `what` ran.
+    fn count(&self, what: &str) -> usize {
+        self.seen().iter().filter(|s| s.starts_with(what)).count()
     }
 
     fn headers(&self) -> (String, String, String) {
@@ -2045,4 +2094,343 @@ async fn a_hub_of_a_test_asks_no_releases_and_a_gh_that_does_not_answer_is_said(
     let reply = offline.post("/api/hub/check-self", "{}").await;
     assert_eq!(reply.status, 409, "{reply:?}");
     assert_eq!(reply.json()["error"]["code"], "no_answer", "{reply:?}");
+}
+
+/// The lines of a round as tuples.
+fn lines_of(report: &Report) -> Vec<(&str, &str, &str, Option<&str>)> {
+    report
+        .lines
+        .iter()
+        .map(|l| (l.id, l.part, l.what, l.code))
+        .collect()
+}
+
+/// The answers a round gets about tasks: the installed program names the commit `aaaaaaa`, the rolling build is
+/// `bbbbbbb` and ahead of it, and its release is the one of [`release`] with `attested`. `downloading` runs in the
+/// middle of the download.
+#[cfg(windows)]
+fn newer_build(attested: Ran, downloading: impl Fn() + Send + Sync + 'static) -> Box<Answer> {
+    Box::new(move |name, step| {
+        let installed = !step.program.display().to_string().contains("updates");
+        match (name, arg(step, 0).as_str(), arg(step, 1).as_str()) {
+            ("build", "--version", _) if installed => ok(&["tasks-hub 1.0 (build aaaaaaa)"]),
+            ("gh", "release", "view") => ok(&["Rolling build (bbbbbbb)"]),
+            ("gh", "api", _) => ok(&["ahead"]),
+            ("gh", "attestation", _) => attested.clone(),
+            ("gh", "release", _) => {
+                downloading();
+                release(name, step, false).unwrap_or_else(|| fail(&[]))
+            }
+            _ => release(name, step, false).unwrap_or_else(|| fail(&[])),
+        }
+    })
+}
+
+#[cfg(windows)]
+fn native_only() -> Setup {
+    Setup {
+        tasks_native: true,
+        tasks_web: false,
+        ..Setup::default()
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_round_installs_the_newer_attested_build_of_a_closed_app_and_nothing_while_no_box_is_ticked(
+) {
+    let hub = Hub::new(
+        "hub-auto-install",
+        native_only(),
+        newer_build(ok(&["Verification succeeded!"]), || {}),
+    )
+    .await;
+    // Nothing is ticked: nobody is asked, not even the installed program.
+    let report = hub.round().await;
+    assert!(report.lines.is_empty(), "{report:?}");
+    assert!(hub.seen().is_empty(), "{:?}", hub.seen());
+
+    hub.desk.choose(Choice::App("tasks", true)).unwrap();
+    let report = hub.round().await;
+    assert_eq!(
+        lines_of(&report),
+        [("tasks", "native", "installed", None)],
+        "{:?}",
+        hub.seen()
+    );
+    assert_eq!(report.lines[0].version.as_deref(), Some("bbbbbbb"));
+    let seen = hub.seen();
+    assert_eq!(seen[0], "build --version", "{seen:?}");
+    assert!(
+        seen[1].starts_with("gh release view latest -R WKDSteve/tasks-desktop "),
+        "{seen:?}"
+    );
+    assert_eq!(
+        seen[2], "gh api repos/WKDSteve/tasks-desktop/compare/aaaaaaa...bbbbbbb --jq .status",
+        "{seen:?}"
+    );
+    assert_eq!(hub.count("gh release download "), 1, "{seen:?}");
+    assert_eq!(hub.count("gh attestation verify "), 1, "{seen:?}");
+    assert_eq!(seen.last().unwrap(), "build install", "{seen:?}");
+    let dir = hub.desk.dir().unwrap();
+    let memory = auto_update::state(dir).or_off();
+    assert_eq!(
+        memory.updated.get("tasks").map(String::as_str),
+        Some("bbbbbbb")
+    );
+    // The page reads what was installed until a person has seen it.
+    let view = hub.get("/api/hub/auto-update").await.json();
+    assert_eq!(view["updated"]["tasks"], "bbbbbbb", "{view}");
+    let reply = hub
+        .post("/api/hub/auto-update/settings", r#"{"seen":true}"#)
+        .await;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    let view = hub.get("/api/hub/auto-update").await.json();
+    assert_eq!(view["updated"], serde_json::json!({}), "{view}");
+    hub.server.shutdown().await;
+}
+
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_app_that_starts_while_its_build_is_downloaded_is_not_replaced() {
+    // Where the app says what it is doing; known once the machine of the test is there.
+    let busy: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+    let starts = Arc::clone(&busy);
+    let hub = Hub::new(
+        "hub-auto-starts",
+        native_only(),
+        newer_build(ok(&["Verification succeeded!"]), move || {
+            if let Some(file) = starts.lock().unwrap().as_ref() {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs();
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, format!(r#"{{"at":{now},"reason":"idle"}}"#)).unwrap();
+            }
+        }),
+    )
+    .await;
+    let dir = hub.desk.dir().unwrap().to_path_buf();
+    let beat = dir.join(auto_update::BUSY_DIR).join("tasks.json");
+    *busy.lock().unwrap() = Some(beat.clone());
+    hub.desk.choose(Choice::All(true)).unwrap();
+
+    let report = hub.round().await;
+    assert_eq!(
+        lines_of(&report),
+        [("tasks", "native", "waits", Some("app_open"))],
+        "{:?}",
+        hub.seen()
+    );
+    // Downloaded and checked, and then left alone: the installed program was not touched.
+    assert_eq!(hub.count("gh release download "), 1, "{:?}", hub.seen());
+    assert_eq!(hub.count("build install"), 0, "{:?}", hub.seen());
+    let job = hub.finished("tasks").await;
+    assert_eq!(job["state"], "skipped", "{job}");
+    assert_eq!(part(&job, "native")["result"], "stopped", "{job}");
+    let memory = auto_update::state(&dir).or_off();
+    assert!(
+        memory.failed.is_empty() && memory.updated.is_empty(),
+        "{memory:?}"
+    );
+
+    // The app is closed again: the next round installs.
+    *busy.lock().unwrap() = None;
+    std::fs::remove_file(&beat).unwrap();
+    let report = hub.round().await;
+    assert_eq!(lines_of(&report), [("tasks", "native", "installed", None)]);
+    assert_eq!(hub.count("build install"), 1, "{:?}", hub.seen());
+    // GitHub was asked once: what it said is kept for the time of a round.
+    assert_eq!(hub.count("gh release view "), 1, "{:?}", hub.seen());
+    hub.server.shutdown().await;
+}
+
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_a_click_a_build_is_never_installed_on_its_sums_alone() {
+    // update.require_attestation is not set: a click would install this build with a note.
+    let hub = Hub::new(
+        "hub-auto-unattested",
+        native_only(),
+        newer_build(
+            fail(&["HTTP 404: Not Found (no attestations found for subject)"]),
+            || {},
+        ),
+    )
+    .await;
+    hub.desk.choose(Choice::All(true)).unwrap();
+    let later = [("tasks", "native", "later", Some("attestation_required"))];
+    let report = hub.round().await;
+    assert_eq!(lines_of(&report), later, "{:?}", hub.seen());
+    assert_eq!(hub.count("build install"), 0, "{:?}", hub.seen());
+    let job = hub.finished("tasks").await;
+    assert_eq!(job["attestation"], "not_checked", "{job}");
+    assert!(job["lines"].to_string().contains("nobody clicked"), "{job}");
+    let dir = hub.desk.dir().unwrap();
+    let memory = auto_update::state(dir).or_off();
+    assert!(memory.failed.is_empty(), "{memory:?}");
+    assert_eq!(memory.unchecked["tasks"].version, "bbbbbbb");
+    // The next round does not download it again.
+    let report = hub.round().await;
+    assert_eq!(lines_of(&report), later);
+    assert_eq!(hub.count("gh release download "), 1, "{:?}", hub.seen());
+    hub.server.shutdown().await;
+}
+
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_round_does_each_part_in_a_job_of_its_own() {
+    let heads = Mutex::new(0);
+    let answers = newer_build(ok(&["Verification succeeded!"]), || {});
+    let hub = Hub::new(
+        "hub-auto-both",
+        Setup {
+            tasks_native: true,
+            tasks_web: true,
+            ..Setup::default()
+        },
+        Box::new(move |name, step| {
+            clean_git(name, step, true, &heads).unwrap_or_else(|| answers(name, step))
+        }),
+    )
+    .await;
+    hub.desk.choose(Choice::All(true)).unwrap();
+    let report = hub.round().await;
+    assert_eq!(
+        lines_of(&report),
+        [
+            ("tasks", "native", "installed", None),
+            ("tasks", "web", "updated", None)
+        ],
+        "{:?}",
+        hub.seen()
+    );
+    assert_eq!(hub.count("git pull "), 1, "{:?}", hub.seen());
+    assert_eq!(hub.count("gh release download "), 1, "{:?}", hub.seen());
+    assert_eq!(hub.count("build install"), 1, "{:?}", hub.seen());
+    hub.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn on_the_workstation_a_round_installs_no_program_and_still_pulls_the_clone() {
+    let heads = Mutex::new(0);
+    let hub = Hub::new(
+        "hub-auto-workstation",
+        Setup {
+            role: Role::Workstation,
+            tasks_native: true,
+            tasks_web: true,
+            ..Setup::default()
+        },
+        Box::new(move |name, step| {
+            clean_git(name, step, true, &heads).unwrap_or_else(|| fail(&[]))
+        }),
+    )
+    .await;
+    hub.desk.choose(Choice::All(true)).unwrap();
+    let report = hub.round().await;
+    let lines = lines_of(&report);
+    assert!(
+        lines.contains(&("tasks", "web", "updated", None)),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|l| l.1 == "web" || l == &("tasks", "native", "hint", Some("workstation"))),
+        "{lines:?}"
+    );
+    // Nobody was asked about a program: not the installed one, not GitHub.
+    assert!(
+        hub.seen().iter().all(|s| s.starts_with("git ")),
+        "{:?}",
+        hub.seen()
+    );
+    let view = hub.get("/api/hub/auto-update").await.json();
+    assert_eq!(view["no_programs"], "workstation", "{view}");
+    hub.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_boxes_are_clear_until_a_person_ticks_them_and_a_broken_choice_is_never_written_over() {
+    let hub = Hub::new(
+        "hub-auto-route",
+        Setup::default(),
+        Box::new(|_, _| fail(&[])),
+    )
+    .await;
+    let path = "/api/hub/auto-update";
+    let view = hub.get(path).await.json();
+    assert_eq!(view["all"], false, "{view}");
+    assert_eq!(view["apps"], serde_json::json!({}), "{view}");
+    assert_eq!(view["hint_shown"], false, "{view}");
+    assert_eq!(view["off"], Value::Null, "{view}");
+    assert_eq!(view["no_programs"], Value::Null, "{view}");
+    assert_eq!(view["round"], "waiting", "{view}");
+    assert_eq!(view["lines"], serde_json::json!([]), "{view}");
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    };
+    // What the page asks by itself is nobody at the page.
+    assert!(hub.desk.left_alone(now()));
+
+    let settings = "/api/hub/auto-update/settings";
+    for body in [
+        r#"{"id":"tasks","on":true}"#,
+        r#"{"all":true}"#,
+        r#"{"id":"tasks","on":false}"#,
+        r#"{"hint_shown":true}"#,
+    ] {
+        let reply = hub.post(settings, body).await;
+        assert_eq!(reply.status, 200, "{body}: {reply:?}");
+        assert_eq!(reply.json()["result"], "saved", "{body}");
+    }
+    // A person changed something: no round installs for a while.
+    assert!(!hub.desk.left_alone(now()));
+    let view = hub.get(path).await.json();
+    assert_eq!(view["all"], true, "{view}");
+    assert_eq!(view["apps"]["tasks"], false, "{view}");
+    assert_eq!(view["hint_shown"], true, "{view}");
+
+    for (body, status, code) in [
+        ("{}", 400, "bad_request"),
+        (r#"{"all":true,"id":"tasks","on":true}"#, 400, "bad_request"),
+        (r#"{"id":"tasks"}"#, 400, "bad_request"),
+        (r#"{"on":true}"#, 400, "bad_request"),
+        (r#"{"hint_shown":false}"#, 400, "bad_request"),
+        (r#"{"all":"yes"}"#, 400, "bad_request"),
+        (r#"{"all":true,"dir":"C:/"}"#, 400, "bad_request"),
+        (r#"{"id":"nope","on":true}"#, 404, "not_found"),
+        (r#"{"id":"../tasks","on":true}"#, 404, "not_found"),
+    ] {
+        let reply = hub.post(settings, body).await;
+        assert_eq!(reply.status, status, "{body}: {reply:?}");
+        assert_eq!(reply.json()["error"]["code"], code, "{body}");
+    }
+    let file = hub.desk.dir().unwrap().join(auto_update::FILE);
+    let written: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(
+        written["apps"],
+        serde_json::json!({ "tasks": false }),
+        "only an app of the catalog is ever written: {written}"
+    );
+
+    // A file a person may want to repair: everything is off, and no box writes over it.
+    std::fs::write(&file, "{ \"all\": tru").unwrap();
+    let view = hub.get(path).await.json();
+    assert_eq!(view["off"], auto_update::NOT_THIS_SHAPE, "{view}");
+    assert_eq!(view["all"], false, "{view}");
+    let reply = hub.post(settings, r#"{"all":true}"#).await;
+    assert_eq!(reply.status, 409, "{reply:?}");
+    assert_eq!(reply.json()["error"]["code"], "broken", "{reply:?}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ \"all\": tru");
+    // And a round looks at nothing.
+    let report = hub.round().await;
+    assert_eq!(report.off, Some(auto_update::NOT_THIS_SHAPE));
+    assert!(hub.seen().is_empty(), "{:?}", hub.seen());
+    hub.server.shutdown().await;
 }

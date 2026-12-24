@@ -847,6 +847,8 @@ pub enum UpdateError {
 struct Release<'a> {
     tag: &'a str,
     workflow: &'static str,
+    /// Its build is installed only with an attestation that verifies; off: with a note on its sums alone.
+    strict: bool,
 }
 
 #[derive(Default)]
@@ -854,7 +856,39 @@ struct Inner {
     jobs: BTreeMap<&'static str, JobView>,
     queue: VecDeque<&'static str>,
     working: bool,
+    /// The queued jobs nobody clicked for ([`Updater::request_part`]).
+    wants: BTreeMap<&'static str, Want>,
 }
+
+/// The part of an app a job without a click updates: never both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Only {
+    Native,
+    Web,
+}
+
+/// The question a job asks directly before it replaces a program: answer `true` to go on.
+pub type Question = tokio::sync::oneshot::Sender<bool>;
+
+/// A job nobody clicked for, as its asker sees it ([`Updater::request_part`]).
+pub struct Asked {
+    /// The job asks here once, after the download and its checks and before anything of the installed app is
+    /// replaced. It waits for the answer as long as it takes, and no step of it runs meanwhile, so no time
+    /// limit of a step runs out. An asker that is gone is a "no".
+    pub question: tokio::sync::mpsc::UnboundedReceiver<Question>,
+    /// The parts of the job when it has ended.
+    pub done: tokio::sync::oneshot::Receiver<Vec<PartView>>,
+}
+
+/// The other end of [`Asked`], kept with the job.
+struct Want {
+    only: Only,
+    question: tokio::sync::mpsc::UnboundedSender<Question>,
+    done: tokio::sync::oneshot::Sender<Vec<PartView>>,
+}
+
+/// Why a job that asked was not allowed to replace the program.
+pub const STOPPED: &str = "stopped";
 
 impl Inner {
     /// The install of the hub itself was handed over ([`Updater::replaced`]).
@@ -892,6 +926,9 @@ pub struct Updater {
     inner: Mutex<Inner>,
     /// Who else hears every line of an update (the terminal); the page reads the lines of a job.
     voice: Option<Voice>,
+    /// Updates without a click: the choice of the person and what the rounds came to (`auto_host.rs`). None:
+    /// this hub has none (most hubs of a test).
+    desk: Option<Arc<crate::auto_host::Desk>>,
 }
 
 /// Takes the lines of an update as they come.
@@ -930,7 +967,20 @@ impl Updater {
             runner,
             inner: Mutex::new(Inner::default()),
             voice: None,
+            desk: None,
         }
+    }
+
+    /// With the choice of the person about updates without a click.
+    #[must_use]
+    pub fn with_desk(mut self, desk: Arc<crate::auto_host::Desk>) -> Self {
+        self.desk = Some(desk);
+        self
+    }
+
+    #[must_use]
+    pub fn desk(&self) -> Option<&Arc<crate::auto_host::Desk>> {
+        self.desk.as_ref()
     }
 
     /// Every line of an update goes to `voice` as well, as soon as it is there.
@@ -1033,6 +1083,55 @@ impl Updater {
             .map(|state| state.entry.id)
             .collect();
         self.enqueue(&ids)
+    }
+
+    /// Queue an update of one part of `id` that nobody clicked for. Its native part is installed only with an
+    /// attestation that verifies, whatever `update.require_attestation` says, and only after a "yes" to its
+    /// question ([`Asked::question`]). `None`: an update of the app is queued or running already, or the hub
+    /// is on its way out.
+    #[must_use]
+    pub fn request_part(self: &Arc<Self>, id: &'static str, only: Only) -> Option<Asked> {
+        let mut inner = self.inner.lock().ok()?;
+        if inner.replaced()
+            || inner
+                .jobs
+                .get(id)
+                .is_some_and(|job| job.active() || job.handed_over())
+        {
+            return None;
+        }
+        let (question, asked) = tokio::sync::mpsc::unbounded_channel();
+        let (done, ended) = tokio::sync::oneshot::channel();
+        inner.wants.insert(
+            id,
+            Want {
+                only,
+                question,
+                done,
+            },
+        );
+        inner.jobs.insert(id, JobView::queued());
+        inner.queue.push_back(id);
+        if !inner.working {
+            inner.working = true;
+            let this = Arc::clone(self);
+            tokio::spawn(async move { this.work().await });
+        }
+        Some(Asked {
+            question: asked,
+            done: ended,
+        })
+    }
+
+    /// Whether an update is queued or running, the one of `besides` not counted.
+    #[must_use]
+    pub fn active_besides(&self, besides: Option<&str>) -> bool {
+        self.inner.lock().is_ok_and(|inner| {
+            inner
+                .jobs
+                .iter()
+                .any(|(id, job)| Some(*id) != besides && job.active())
+        })
     }
 
     /// The install of a new build of this hub was handed over: it stops this hub soon. An update of an app started
@@ -1235,6 +1334,8 @@ impl Updater {
             return;
         };
         let left: Vec<&'static str> = inner.queue.drain(..).collect();
+        // Whoever waits for one of them hears that it ended (its end of the line goes).
+        inner.wants.clear();
         for id in left {
             if let Some(job) = inner.jobs.get_mut(id) {
                 job.state = JobState::Skipped;
@@ -1258,6 +1359,11 @@ impl Updater {
             job.state = JobState::Running;
             job.step = Some("looking");
         });
+        let want = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|mut inner| inner.wants.remove(id));
         let parts = match self.lock() {
             Err(code) => vec![PartView::of("native", Outcome::Skipped(code))],
             Ok(held) if id == SELF_ID => {
@@ -1268,10 +1374,14 @@ impl Updater {
                 vec![PartView::of("native", outcome)]
             }
             Ok(_held) => match catalog::find(id).filter(|e| !self.detector.hides(e.id)) {
-                Some(entry) => self.parts_of(entry).await,
+                Some(entry) => self.parts_of(entry, want.as_ref()).await,
                 None => vec![PartView::of("native", Outcome::Failed("not_found"))],
             },
         };
+        if let Some(want) = want {
+            // nobody waits any more: the job is in the list all the same
+            let _ = want.done.send(parts.clone());
+        }
         let state = if parts.iter().any(|p| p.outcome == "failed") {
             JobState::Failed
         } else if parts.iter().all(|p| p.outcome == "skipped") {
@@ -1292,13 +1402,18 @@ impl Updater {
         self.detector.invalidate();
     }
 
-    async fn parts_of(&self, entry: &'static Entry) -> Vec<PartView> {
+    async fn parts_of(&self, entry: &'static Entry, want: Option<&Want>) -> Vec<PartView> {
         let state = self.detector.look_one(entry).await;
-        let plan = Plan::of(&state, &self.cfg);
+        let mut plan = Plan::of(&state, &self.cfg);
+        match want.map(|want| want.only) {
+            Some(Only::Native) => plan.web = None,
+            Some(Only::Web) => plan.native = None,
+            None => {}
+        }
         let mut parts = Vec::new();
         if let Some(can) = plan.native {
             let outcome = match can {
-                Ok(()) => self.native(entry, &state).await,
+                Ok(()) => self.native(entry, &state, want).await,
                 Err(code) => Outcome::Skipped(code),
             };
             parts.push(PartView::of("native", outcome));
@@ -1505,7 +1620,12 @@ impl Updater {
     }
 
     /// The rolling build of the release: download, check, install.
-    async fn native(&self, entry: &'static Entry, state: &AppState) -> Outcome {
+    async fn native(
+        &self,
+        entry: &'static Entry,
+        state: &AppState,
+        want: Option<&Want>,
+    ) -> Outcome {
         let (Some(gh), Some(work), Some(file), Some(setup)) = (
             self.cfg.tools.gh.clone(),
             self.cfg.work.clone(),
@@ -1531,11 +1651,34 @@ impl Updater {
         let release = Release {
             tag: ROLLING_TAG,
             workflow: ROLLING_WORKFLOW,
+            // Without a click nothing is installed on its sums alone.
+            strict: want.is_some() || self.cfg.require_attestation,
         };
         match self.fetch(id, &gh, &repo, &release, file, &dir).await {
-            Ok(build) => self.install(id, setup, &build, &dir).await,
+            Ok(build) => self.install(id, setup, &build, &dir, want).await,
             Err(code) => Outcome::Failed(code),
         }
+    }
+
+    /// Ask whoever queued a job without a click whether the program may be replaced now. A job of a click asks
+    /// nobody. The job waits here, in no step: the answer may take its time.
+    async fn may_replace(&self, id: &'static str, want: Option<&Want>) -> bool {
+        let Some(want) = want else {
+            return true;
+        };
+        self.change(id, |job| job.step = Some("looking"));
+        let (answer, said) = tokio::sync::oneshot::channel();
+        if want.question.send(answer).is_err() {
+            return false;
+        }
+        let yes = said.await.unwrap_or(false);
+        if !yes {
+            self.say(
+                id,
+                "The app or the hub is in use now: nothing is replaced.".to_owned(),
+            );
+        }
+        yes
     }
 
     /// The hub itself: made ready as for a program of the kit, then its `install` started apart from this hub (it stops
@@ -1594,6 +1737,7 @@ impl Updater {
         let release = Release {
             tag: &tag,
             workflow,
+            strict: self.cfg.require_attestation,
         };
         let program = self
             .fetch(id, &gh, SELF_REPO, &release, SELF_FILE, &dir)
@@ -1760,6 +1904,78 @@ impl Updater {
         })
     }
 
+    /// Where the rolling build of `repo` stands to an installed build of the commit `own`: [`Stand::Newer`] with the
+    /// commit of the rolling build, and only when GitHub says that commit is ahead of `own` (a build of a clone may be
+    /// ahead of the rolling build, which would then take the app back). Nothing of it is shown in a job: a round
+    /// asks, not a person.
+    ///
+    /// # Errors
+    ///
+    /// The code of why nothing could be asked: `no_gh`, `no_answer`.
+    pub(crate) async fn stand_of(
+        &self,
+        repo: &str,
+        own: &str,
+        dir: &Path,
+    ) -> Result<Stand, &'static str> {
+        let gh = self.cfg.tools.gh.clone().ok_or("no_gh")?;
+        let view = Step::new(
+            &gh,
+            &[
+                "release".as_ref(),
+                "view".as_ref(),
+                ROLLING_TAG.as_ref(),
+                "-R".as_ref(),
+                repo.as_ref(),
+                "--json".as_ref(),
+                "name".as_ref(),
+                "--jq".as_ref(),
+                ".name".as_ref(),
+            ],
+            dir,
+        );
+        let named = match self.ask(view).await {
+            Some(ran) if ran.ok() => ran
+                .lines
+                .iter()
+                .find_map(|l| rolling_commit(l).map(str::to_owned)),
+            _ => return Err("no_answer"),
+        };
+        let Some(newest) = named else {
+            return Ok(Stand::Unknown(
+                "The rolling build names no commit.".to_owned(),
+            ));
+        };
+        if !is_commit(own) {
+            return Ok(Stand::Unknown(
+                "The installed build names no commit.".to_owned(),
+            ));
+        }
+        if same_commit(own, &newest) {
+            return Ok(Stand::Current(newest));
+        }
+        let path = format!("repos/{repo}/compare/{own}...{newest}");
+        let compare = Step::new(
+            &gh,
+            &[
+                "api".as_ref(),
+                path.as_ref(),
+                "--jq".as_ref(),
+                ".status".as_ref(),
+            ],
+            dir,
+        );
+        let said = match self.ask(compare).await {
+            Some(ran) if ran.ok() => ran.lines.last().cloned().unwrap_or_default(),
+            _ => return Err("no_answer"),
+        };
+        Ok(match said.trim() {
+            "ahead" => Stand::Newer(newest),
+            "behind" | "identical" => Stand::Current(newest),
+            _ => Stand::Unknown("GitHub cannot compare the two builds.".to_owned()),
+        })
+    }
+
     /// The tag release of the hub to update to: the newest published one (no draft, no pre-release) whose version is
     /// above the hub's own. `Ok(None)`: there is none.
     async fn newest_tag(
@@ -1842,13 +2058,23 @@ impl Updater {
         }
         self.say(id, format!("{file}: matches {SUMS_FILE}."));
         let build = dir.join(file);
-        self.attest(id, gh, repo, release.workflow, &build, dir)
-            .await?;
+        self.attest(id, gh, repo, release, &build, dir).await?;
         Ok(build)
     }
 
     /// Run the checked file of a release, as its [`Setup`] says.
-    async fn install(&self, id: &'static str, setup: Setup, build: &Path, dir: &Path) -> Outcome {
+    async fn install(
+        &self,
+        id: &'static str,
+        setup: Setup,
+        build: &Path,
+        dir: &Path,
+        want: Option<&Want>,
+    ) -> Outcome {
+        // A setup replaces the program as soon as it runs.
+        if setup != Setup::Program && !self.may_replace(id, want).await {
+            return Outcome::Skipped(STOPPED);
+        }
         let ran = match setup {
             Setup::Program => {
                 // A file that does not run as a program is not asked to install itself.
@@ -1862,6 +2088,10 @@ impl Updater {
                 {
                     Ok(ran) if ran.ok() => {}
                     _ => return Outcome::Failed("install_failed"),
+                }
+                // The last moment before the installed program is touched.
+                if !self.may_replace(id, want).await {
+                    return Outcome::Skipped(STOPPED);
                 }
                 // `install` puts the program in its place and brings the hub of the app back: that hub stays.
                 let install = Step::new(build, &["install".as_ref()], dir).keeping();
@@ -1897,11 +2127,12 @@ impl Updater {
         id: &'static str,
         gh: &Path,
         repo: &str,
-        workflow: &str,
+        release: &Release<'_>,
         build: &Path,
         dir: &Path,
     ) -> Result<(), &'static str> {
-        let workflow = format!("{repo}/.github/workflows/{workflow}");
+        let strict = release.strict;
+        let workflow = format!("{repo}/.github/workflows/{}", release.workflow);
         let verify = Step::new(
             gh,
             &[
@@ -1938,11 +2169,16 @@ impl Updater {
                 );
                 ("failed", Err("attestation_failed"))
             }
-            Verdict::NotChecked(_) if self.cfg.require_attestation => {
+            Verdict::NotChecked(_) if strict => {
+                let why = if self.cfg.require_attestation {
+                    "update.require_attestation is set"
+                } else {
+                    "nobody clicked for this update"
+                };
                 self.say(
                     id,
                     format!(
-                        "{name}: its attestation could not be checked, and update.require_attestation is set: nothing is run."
+                        "{name}: its attestation could not be checked, and {why}: nothing is run."
                     ),
                 );
                 ("not_checked", Err("attestation_required"))

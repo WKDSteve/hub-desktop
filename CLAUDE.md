@@ -306,6 +306,30 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   `HUB_DESKTOP_CHANNEL` (nur Debug-Build) setzt den Kanal für Demo-Maschine und e2e (`TAG_HUB` in `machine.ts`).
   v0.1.0 hat die Marke nicht und bekommt nie ein Angebot.
 
+## Updates ohne Klick (`auto_update.rs`, `auto_host.rs`)
+
+- Vorgabe ist **aus** (Stefans Entscheidung): nichts wird ohne Klick installiert, bis eine Person ein Kästchen setzt.
+  Die Wahl (`auto-update.json`) und das Gedächtnis der Runden (`auto-update-state.json`) liegen im State-Ordner der
+  Familie (`$XDG_STATE_HOME/appkit-family`, sonst `<home>/.local/state/appkit-family`), nie unter `%LOCALAPPDATA%`;
+  ein Hub eines Tests (`ciwatch::allowed`) nimmt `<config>/appkit-family` und liest nie die Wahl der Person. Eine
+  kaputte Datei heißt „alles aus“ plus Satz und wird nie überschrieben.
+- `auto_update.rs` hält nur die Regeln (`decide`, `round`, `presence_settled`, hinter dem Trait `Host`, Tests mit
+  einem Fake). `auto_host.rs` ist die Programmseite: `SystemHost` (Erkennung + Updater), `Desk` (was die Seite liest
+  und schreibt), `watch` (erste Runde nach 2 min, dann alle 6 h; nach 10 min erneut, wenn etwas wartete oder eine Wahl
+  sich änderte; fällig nach der Uhr der Maschine, alle 60 s geprüft). **Nie in einem Hub eines Tests** (`app.rs`).
+- Ersetzt wird eine App nur, wenn sie nachweislich nicht läuft, der Build nachweislich neuer ist (installiertes
+  Programm `--version` → `(build <sha>)`, Titel des Rolling-Release, `gh api …/compare` sagt `ahead`; alles andere ist
+  „nicht bekannt“) und die Seite des Hubs 5 min keine ändernde Anfrage sah (`person_at_the_page` in `server.rs`
+  zählt jedes `POST`, kein `GET`). Setups mit eigenem Fenster und der Hub selbst nie ohne Klick.
+- Ein Job ohne Klick (`Updater::request_part`, `Only::Native` oder `Only::Web`, nie beides) verlangt die Attestierung
+  immer, unabhängig von `update.require_attestation`, und fragt direkt vor dem Austausch zurück (`Asked::question`,
+  nach `--version` des neuen Builds, vor dessen `install`). Der Job wartet dabei in keinem Schritt, also läuft kein
+  Zeitlimit; die Antwort kommt vom Thread der Runde (Blocking-Pool), der dafür die App neu ansieht (bis 35 s). „Nein“
+  ist `skipped`/`stopped`, nichts wird ersetzt.
+- Routen: `GET /api/hub/auto-update` (in `DATA_ROUTES`), `POST /api/hub/auto-update/settings` (in `MUTATION_ROUTES`;
+  genau eines von `{"all": bool}`, `{"id": "<app>", "on": bool}`, `{"hint_shown": true}`, `{"seen": true}`; eine App
+  nur aus dem Katalog). Tests: `tests/it/update_route.rs` (Fake-Runner, `Hub::round`), nie ein echtes `gh`.
+
 ## Monitor (M3, Teil 1)
 
 - `monitor.rs`: liest den Export-Ordner von testing.nvim (`testing-export/1`, `testing export --out`), den

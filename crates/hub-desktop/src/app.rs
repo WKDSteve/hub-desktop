@@ -205,17 +205,23 @@ pub async fn serve_until(
     let monitor = Arc::new(Monitor::new(file.app.testing_export.clone()));
     let (ci, ci_programs) = ci_watcher(&env);
     let runner_watch = runner_watch(&env, ci_programs.clone());
+    // The choice about updates without a click is one of the family, in the state folder of the person; a hub of
+    // a test keeps its own in its config folder and never reads the one of the person.
+    let auto_desk = Arc::new(crate::auto_host::Desk::new(auto_dir(&env, &dir)));
     // What an update may do here: the role of the machine and the programs are read once, now.
-    let updater = Arc::new(Updater::new(
-        Arc::clone(&detector),
-        Arc::clone(&launcher),
-        UpdateConfig::new(Role::of(&env), Tools::find(&env), Some(dir.join("updates")))
-            .requiring_attestation(file.app.update.require_attestation)
-            .for_hub(SelfBuild::this(hub_channel(&env)))
-            // Never in a hub of a test: a test must not ask GitHub (like the CI watcher).
-            .asking_releases(crate::ciwatch::allowed(&env).is_ok()),
-        Arc::new(SystemRunner),
-    ));
+    let updater = Arc::new(
+        Updater::new(
+            Arc::clone(&detector),
+            Arc::clone(&launcher),
+            UpdateConfig::new(Role::of(&env), Tools::find(&env), Some(dir.join("updates")))
+                .requiring_attestation(file.app.update.require_attestation)
+                .for_hub(SelfBuild::this(hub_channel(&env)))
+                // Never in a hub of a test: a test must not ask GitHub (like the CI watcher).
+                .asking_releases(crate::ciwatch::allowed(&env).is_ok()),
+            Arc::new(SystemRunner),
+        )
+        .with_desk(Arc::clone(&auto_desk)),
+    );
     // An update of the hub itself left the folder its install ran from: that install is over now.
     updater.sweep_self();
     // Where the page asks for rolling releases: GitHub; a debug build told so asks the fake of a demo machine. The
@@ -343,6 +349,23 @@ pub async fn serve_until(
             crate::ciwatch::MINUTE,
         ))
     });
+    // Updates without a click: never in a hub of a test (it would ask GitHub and the programs of the person).
+    let updating = crate::ciwatch::allowed(&env).is_ok().then(|| {
+        let host = Arc::new(crate::auto_host::SystemHost::new(
+            Arc::clone(&updater),
+            Arc::clone(&detector),
+            Arc::clone(&auto_desk),
+            tokio::runtime::Handle::current(),
+        ));
+        tokio::spawn(crate::auto_host::watch(
+            host,
+            Arc::clone(&auto_desk),
+            crate::auto_update::FIRST_ROUND,
+            crate::auto_update::ROUND,
+            crate::auto_host::RETRY,
+            crate::auto_host::TICK,
+        ))
+    });
     let following_links = link_icons(&env, &dir).map(|icons| {
         let detector = Arc::clone(&detector);
         tokio::spawn(crate::linkicon::watch(
@@ -360,7 +383,7 @@ pub async fn serve_until(
         () = stop => {}
         () = until_over(&running, &presence, &dir, &env, opts.alone) => {}
     }
-    for watching in [watching, watching_runners, following_links]
+    for watching in [watching, watching_runners, following_links, updating]
         .into_iter()
         .flatten()
     {
@@ -398,6 +421,15 @@ fn hub_channel(env: &Env) -> Channel {
         );
     }
     channel
+}
+
+/// Where the choice about updates without a click is kept: the state folder of the family, and for a hub of a
+/// test (`ciwatch::allowed`) a folder of its own below its config folder, whatever the environment names.
+fn auto_dir(env: &Env, config_dir: &Path) -> Option<PathBuf> {
+    if crate::ciwatch::allowed(env).is_err() {
+        return Some(config_dir.join(crate::auto_update::FAMILY_DIR));
+    }
+    crate::auto_update::state_dir(env)
 }
 
 /// The CI watcher (`ciwatch.rs`) and, when it may run, its programs: never for a test (`ciwatch::allowed`). Whether

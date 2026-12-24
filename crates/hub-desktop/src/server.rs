@@ -155,7 +155,14 @@ pub const RELEASES_ORIGIN: &str = crate::releases::GITHUB;
 /// The names (below `/api/hub/`) of the routes that need a session. The security matrix reads them
 /// from here: a route added to [`routes`] and left out of this list would be a route the matrix
 /// never tries (`tests/it/hub.rs` asks every name with a session).
-pub const DATA_ROUTES: [&str; 5] = ["apps", "monitor", "monitor/cases", "updates", "ci"];
+pub const DATA_ROUTES: [&str; 6] = [
+    "apps",
+    "monitor",
+    "monitor/cases",
+    "updates",
+    "ci",
+    "auto-update",
+];
 
 /// `GET /api/hub/apps`: the apps of the catalog and what the machine says about each. No path of the
 /// machine is in it.
@@ -359,7 +366,7 @@ async fn monitor_run(State(core): State<Arc<Core<HubRuntime>>>, body: Bytes) -> 
 
 /// The routes that change something (a `POST`, a session and a JSON body): `{id}` stands for an app. The
 /// tests ask each of them without a session, with a wrong content type and with a body that is not one.
-pub const MUTATION_ROUTES: [&str; 11] = [
+pub const MUTATION_ROUTES: [&str; 12] = [
     "apps/{id}/launch",
     "apps/{id}/mode",
     "rescan",
@@ -371,6 +378,7 @@ pub const MUTATION_ROUTES: [&str; 11] = [
     "update-self",
     "monitor/run",
     "check-self",
+    "auto-update/settings",
 ];
 
 /// What a click sends: a mode, or nothing (the default of the app). Nothing else is read.
@@ -616,6 +624,132 @@ async fn updates(State(core): State<Arc<Core<HubRuntime>>>) -> Json<Value> {
     }))
 }
 
+/// `GET /api/hub/auto-update`: the choice of the person about updates without a click (`all`, `apps`,
+/// `hint_shown`; nothing is ticked until a person ticks it), why it cannot be used (`off`, a sentence), why this
+/// machine installs no program (`no_programs`), what the last round came to (`lines`, fixed words) and what the
+/// rounds installed since a person last looked (`updated`). No path of the machine is in it.
+async fn auto_update(State(core): State<Arc<Core<HubRuntime>>>) -> Json<Value> {
+    let updater = Arc::clone(core.rt().updater());
+    let role = updater.config().role;
+    let Some(desk) = updater.desk().cloned() else {
+        return Json(crate::auto_host::Desk::new(None).view(role));
+    };
+    // The choice is a file: read on a thread of its own, as the monitor's.
+    let view = tokio::task::spawn_blocking(move || desk.view(role))
+        .await
+        .unwrap_or(Value::Null);
+    Json(view)
+}
+
+/// What the boxes send, one thing at a time: `{"all": bool}`, `{"id": "<app>", "on": bool}`,
+/// `{"hint_shown": true}` or `{"seen": true}`. Nothing else is read.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AutoUpdateBody {
+    all: Option<bool>,
+    id: Option<String>,
+    on: Option<bool>,
+    hint_shown: Option<bool>,
+    seen: Option<bool>,
+}
+
+/// The one choice of a body, or why it is none. An app is one of the catalog that is shown: its id is never
+/// written as it came.
+fn auto_choice(
+    body: &[u8],
+    shown: impl Fn(&str) -> Option<&'static str>,
+) -> Result<crate::auto_host::Choice, (StatusCode, &'static str, &'static str)> {
+    use crate::auto_host::Choice;
+    const SHAPE: &str = "the body is one of {\"all\": ...}, {\"id\": ..., \"on\": ...}, {\"hint_shown\": true}, {\"seen\": true}";
+    let bad = (StatusCode::BAD_REQUEST, "bad_request", SHAPE);
+    let Ok(parsed) = serde_json::from_slice::<AutoUpdateBody>(body) else {
+        return Err(bad);
+    };
+    match parsed {
+        AutoUpdateBody {
+            all: Some(on),
+            id: None,
+            on: None,
+            hint_shown: None,
+            seen: None,
+        } => Ok(Choice::All(on)),
+        AutoUpdateBody {
+            all: None,
+            id: Some(id),
+            on: Some(on),
+            hint_shown: None,
+            seen: None,
+        } => shown(&id).map(|id| Choice::App(id, on)).ok_or((
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "no such app",
+        )),
+        AutoUpdateBody {
+            all: None,
+            id: None,
+            on: None,
+            hint_shown: Some(true),
+            seen: None,
+        } => Ok(Choice::HintShown),
+        AutoUpdateBody {
+            all: None,
+            id: None,
+            on: None,
+            hint_shown: None,
+            seen: Some(true),
+        } => Ok(Choice::Seen),
+        _ => Err(bad),
+    }
+}
+
+/// `POST /api/hub/auto-update/settings`: tick or clear the box of the hub or of one app, or say that the note of
+/// the first start or what the rounds installed was seen. A choice whose file cannot be used is not written over.
+async fn auto_update_settings(State(core): State<Arc<Core<HubRuntime>>>, body: Bytes) -> Response {
+    use crate::auto_host::Refused;
+    let detector = Arc::clone(core.rt().detector());
+    let shown = |id: &str| {
+        crate::catalog::find(id)
+            .filter(|e| !detector.hides(e.id))
+            .map(|e| e.id)
+    };
+    let choice = match auto_choice(&body, shown) {
+        Ok(choice) => choice,
+        Err((status, code, why)) => return appkit_hub::error_body(status, code, why),
+    };
+    let Some(desk) = core.rt().updater().desk().cloned() else {
+        return appkit_hub::error_body(
+            StatusCode::CONFLICT,
+            "not_available",
+            crate::auto_host::NO_FOLDER,
+        );
+    };
+    let done = tokio::task::spawn_blocking(move || desk.choose(choice))
+        .await
+        .unwrap_or(Err(Refused::Failed(crate::auto_host::NOT_SAVED)));
+    match done {
+        Ok(()) => Json(json!({ "result": "saved" })).into_response(),
+        Err(Refused::Broken(why)) => appkit_hub::error_body(StatusCode::CONFLICT, "broken", why),
+        Err(Refused::Failed(why)) => {
+            appkit_hub::error_body(StatusCode::INTERNAL_SERVER_ERROR, "not_saved", why)
+        }
+    }
+}
+
+/// A request that changes something is a person at the page of the hub: no update without a click starts while
+/// one is (`auto_update::QUIET`). What the page asks by itself (every `GET`) does not count.
+async fn person_at_the_page(
+    State(core): State<Arc<Core<HubRuntime>>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    if request.method() == axum::http::Method::POST
+        && let Some(desk) = core.rt().updater().desk()
+    {
+        desk.touch();
+    }
+    next.run(request).await
+}
+
 /// `POST /api/hub/check-self`: which releases of the hub GitHub names (`release`, the newest `vX.Y.Z`; `build`, the
 /// commit of the rolling build). The hub asks with `gh`; the page fetches nothing for it. The body is `{}`; nothing
 /// in it is read.
@@ -690,6 +824,7 @@ fn routes(core: &Arc<Core<HubRuntime>>) -> Router<Arc<Core<HubRuntime>>> {
         .route(&IDENTITY.route("monitor/cases"), get(monitor_cases))
         .route(&IDENTITY.route("updates"), get(updates))
         .route(&IDENTITY.route("ci"), get(ci))
+        .route(&IDENTITY.route("auto-update"), get(auto_update))
         .route(
             &IDENTITY.route(MUTATION_ROUTES[0]),
             post(launch).layer(DefaultBodyLimit::max(small)),
@@ -734,6 +869,14 @@ fn routes(core: &Arc<Core<HubRuntime>>) -> Router<Arc<Core<HubRuntime>>> {
             &IDENTITY.route(MUTATION_ROUTES[10]),
             post(check_self).layer(DefaultBodyLimit::max(small)),
         )
+        .route(
+            &IDENTITY.route(MUTATION_ROUTES[11]),
+            post(auto_update_settings).layer(DefaultBodyLimit::max(small)),
+        )
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::clone(core),
+            person_at_the_page,
+        ))
 }
 
 /// Start the server.
