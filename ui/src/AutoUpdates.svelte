@@ -111,7 +111,7 @@
             <li>
               <span class="name" translate="no">{app.name}</span>
               <ul>
-                {#each lines as line (line.text)}
+                {#each lines as line, i (i)}
                   <li class={line.kind} data-auto-line={line.kind}>{line.text}</li>
                 {/each}
               </ul>

@@ -102,6 +102,9 @@ test('the page says what waited and why, and what was installed until a person c
         lines: [
           { id: 'tasks', part: 'native', what: 'waits', code: 'app_open', version: null },
           { id: 'rules', part: 'native', what: 'installed', code: null, version: 'abc1234' },
+          // Both parts of one app came to the same: two lines of the same words.
+          { id: 'rules', part: 'native', what: 'later', code: 'no_answer', version: null },
+          { id: 'rules', part: 'web', what: 'later', code: 'no_answer', version: null },
           { id: 'docmap', part: 'native', what: 'failed', code: 'install_failed', version: 'def5678' },
           { id: 'ai', part: 'native', what: 'up_to_date', code: null, version: null },
         ],
@@ -130,9 +133,10 @@ test('the page says what waited and why, and what was installed until a person c
   // Options: per app what the last round came to; an app with nothing new has no line.
   await openTab(page, 'Options');
   const round = page.locator('[data-auto-round]');
-  await expect(round.locator('[data-auto-line="waits"]')).toHaveText('Automatic update: waits until the app is closed');
+  await expect(round.locator('[data-auto-line="waits"]').first()).toHaveText('Automatic update: waits until the app is closed');
   await expect(round.locator('[data-auto-line="ok"]')).toHaveText('Updated automatically to abc1234');
   await expect(round.locator('[data-auto-line="failed"]')).toContainText('The installed version stays; it is not tried again.');
+  await expect(round.locator('[data-auto-line="waits"]', { hasText: 'the hub tries again' })).toHaveCount(2);
   await expect(round).not.toContainText('AI Desktop');
   await expect(page.locator('[data-auto-note]')).toContainText('About every six hours');
   await picture(page, info, 'options-last-round');
