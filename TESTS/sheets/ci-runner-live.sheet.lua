@@ -38,6 +38,14 @@ return {
       ask = 'With "runners": { "start_when_waiting": true } in config.json the same case starts the runner'
         .. " without a click?",
     },
+    {
+      ask = "A task with ci: pending whose commit on main has a green run of its own while the newest commit of main"
+        .. " is red: after the next round it has ci: green?",
+    },
+    {
+      ask = "A run the runner guard turned away (JOB REFUSED ... not reviewed): the tab Testing says 'the runner guard"
+        .. " turned the run away, it waits for your release', and the task stays ci: pending, not red?",
+    },
     { ask = "No PowerShell or console window opened during all of this?" },
   },
 }
