@@ -90,6 +90,8 @@ only); its `install.sh` installs exactly that release.
   (the hub draws that icon into its config folder and changes the links within a minute of an install or an
   uninstall; no app shows five spokes); the program itself in Explorer keeps the one with five.
 
+The words used here (hub, catalog, pairing, attestation, ...) are explained in the [glossary](docs/GLOSSARY.md).
+
 ## Build and run from source
 
 ```
