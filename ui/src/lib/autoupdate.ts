@@ -168,7 +168,9 @@ const CODES: Record<string, string> = {
   hub_by_hand: msg('the hub updates itself only on a click'),
   changed: msg('the app or its release changed while the build was downloaded'),
   // Without a click the attestation is always asked for, whatever the setting of the button says.
-  attestation_required: msg('its attestation could not be checked; the hub asks again in a day'),
+  attestation_required: msg(
+    'its attestation could not be checked (GitHub did not answer, or gh is not signed in), so nothing was installed; the hub asks again in a day, and the Update button still installs it',
+  ),
   busy: msg('another update of it is queued or running'),
 };
 

@@ -136,6 +136,9 @@ describe('the words of a round', () => {
     // Without a click the attestation is always required: the sentence does not point at the setting of the button.
     const unchecked = lineText(line({ what: 'later', code: 'attestation_required' }));
     expect(unchecked?.text).toContain('asks again in a day');
+    // It says why nothing was installed, and that a click still does it.
+    expect(unchecked?.text).toContain('GitHub did not answer, or gh is not signed in');
+    expect(unchecked?.text).toContain('the Update button still installs it');
     expect(unchecked?.text).not.toContain('require_attestation');
 
     const later = lineText(line({ what: 'later', code: 'download_failed' }));

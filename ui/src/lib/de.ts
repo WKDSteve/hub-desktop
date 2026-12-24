@@ -492,8 +492,8 @@ export const DE: Record<string, string> = {
     'Automatisches Update nicht erledigt ({why}); der Hub versucht es wieder',
   'Automatic update to {version} failed: {why}. The installed version stays; it is not tried again.':
     'Automatisches Update auf {version} gescheitert: {why}. Die installierte Version bleibt; es wird nicht erneut versucht.',
-  'its attestation could not be checked; the hub asks again in a day':
-    'ihre Attestierung ließ sich nicht prüfen; der Hub fragt in einem Tag wieder',
+  'its attestation could not be checked (GitHub did not answer, or gh is not signed in), so nothing was installed; the hub asks again in a day, and the Update button still installs it':
+    'ihre Attestierung ließ sich nicht prüfen (GitHub hat nicht geantwortet, oder gh ist nicht angemeldet), darum wurde nichts installiert; der Hub fragt in einem Tag wieder, und der Knopf „Aktualisieren“ installiert sie weiterhin',
   'another update of it is queued or running': 'ein anderes Update von ihr wartet oder läuft',
   'Automatic updates': 'Automatische Updates',
   'Only these apps': 'Nur diese Apps',
