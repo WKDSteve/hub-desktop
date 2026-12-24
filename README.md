@@ -332,6 +332,8 @@ Every program the hub starts (the apps, `git`, `gh`, the checked file of a relea
 long it lives and how it is started, is listed in [docs/PROCESSES.md](docs/PROCESSES.md). When an update call runs
 out of time, it ends together with everything it started; nothing of an update is left running.
 
+What protects the hub, how a session ends and what is not covered is in [docs/SECURITY.md](docs/SECURITY.md).
+
 ## Testing monitor
 
 Name the export folder of [testing.nvim](https://github.com/WKDSteve/testing.nvim) in `config.json`
