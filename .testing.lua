@@ -61,6 +61,7 @@ return {
         "color-literals",
         "ui-install",
         "ui-check",
+        "ui-lint-legacy",
         "ui-test",
         "web-test",
       },
@@ -84,6 +85,8 @@ return {
         timeout = "10m",
       },
       ["ui-check"] = { run = { pnpm, "--dir", "ui", "check" }, timeout = "10m" },
+      -- no new legacy web pattern in the page (modern-web-guidance, ui/lint/legacy-scan.baseline.json)
+      ["ui-lint-legacy"] = { run = { pnpm, "--dir", "ui", "lint:legacy" }, timeout = "5m" },
       ["ui-test"] = { run = { pnpm, "--dir", "ui", "test" }, timeout = "15m" },
       ["web-test"] = { run = { pnpm, "--dir", "ui", "web:test" }, timeout = "10m" },
       ["ui-build"] = { run = { pnpm, "--dir", "ui", "build" }, timeout = "10m" },

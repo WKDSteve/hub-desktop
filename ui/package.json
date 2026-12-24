@@ -10,6 +10,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "lint:css": "biome lint && node --test lint/baseline.test.mjs",
+    "lint:legacy": "node lint/legacy-gate.mjs && node --test lint/legacy-gate.check.mjs",
     "web:test": "node --test \"web/*.test.mjs\"",
     "web:build": "vite build --mode web && node web/pack.mjs",
     "web:e2e": "playwright test -c playwright.web.config.ts"
