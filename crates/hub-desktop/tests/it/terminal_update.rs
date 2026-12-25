@@ -392,13 +392,13 @@ async fn where_nothing_may_be_installed_nothing_is_started_and_the_reason_is_sai
     }
 }
 
-#[cfg(windows)]
 mod on_windows {
     use super::*;
     use hub_desktop::update_lock;
 
     /// The command replaces the file it runs from: it hands the install over and ends, and says where the end is seen.
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn from_the_installed_file_the_install_is_handed_over_after_the_checks_of_the_page() {
         let world = world("over", SETUP);
         assert_eq!(world.update(What::Release).await, Ok(0));
@@ -438,6 +438,7 @@ mod on_windows {
     }
 
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn an_install_that_cannot_be_started_apart_leaves_no_lock_and_no_download() {
         let world = world(
             "over-fails",
@@ -463,6 +464,7 @@ mod on_windows {
 
     /// From another file it waits for the install, and believes only the installed program.
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn from_another_file_it_waits_and_asks_the_installed_program() {
         for (name, installed, fails, says) in [
             ("wait", NEW, "nothing", Ok(0)),
@@ -506,6 +508,7 @@ mod on_windows {
 
     /// A file that is not what the release says is never started, not even for its version.
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn a_file_that_does_not_check_is_never_started() {
         let bad = Release {
             tampered: true,
@@ -549,6 +552,7 @@ mod on_windows {
     }
 
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn nothing_newer_changes_nothing() {
         for (name, build, status) in [("same", "bbbbbbb", ""), ("ahead", "aaaaaaa", "behind")] {
             let release = Release { status, ..NEWER };
@@ -568,6 +572,7 @@ mod on_windows {
     }
 
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn a_local_build_names_the_build_from_the_clone_instead() {
         let world = world(
             "local",
@@ -583,6 +588,7 @@ mod on_windows {
     }
 
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn while_another_update_runs_nothing_is_started() {
         let world = world("busy", SETUP);
         let held = update_lock::take(&world.dir.path().join("cfg/updates")).unwrap();
@@ -597,6 +603,7 @@ mod on_windows {
 
     /// A Windows that is asked (`whoami`) and says high integrity: nothing is installed.
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn the_integrity_level_decides_when_nothing_else_says_it() {
         for (name, level, installs) in [("medium", "8192", true), ("high", "12288", false)] {
             let mut world = world(name, SETUP);
@@ -632,6 +639,7 @@ mod on_windows {
 
     /// The steps of `scripts/build-install.ps1`, by argv: the pull, the interface, the program that names the commit.
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn build_pulls_the_clone_and_builds_what_it_installs() {
         let mut world = world("build", SETUP);
         let clone = world.place.clone.clone().unwrap();
@@ -688,6 +696,7 @@ mod on_windows {
     }
 
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn a_step_of_the_build_that_fails_installs_nothing_and_ends_the_steps() {
         for (i, (fails, says, steps)) in [
             ("git symbolic-ref", "not on main", 1),
@@ -713,6 +722,7 @@ mod on_windows {
     }
 
     #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
     async fn a_build_that_is_not_the_commit_or_not_newer_is_not_installed() {
         let release = Release {
             installed: "hub-desktop 0.1.0 (build ccccccc)",
@@ -822,6 +832,7 @@ mod on_windows {
         }
 
         #[test]
+        #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
         fn replaces_the_file_it_runs_from() {
             let machine = machine("hub-terminal-e2e-self");
             let out = machine.run(&machine.installed, &["update"], &[]);
@@ -841,6 +852,7 @@ mod on_windows {
         }
 
         #[test]
+        #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
         fn run_from_another_file_it_waits_until_it_is_installed() {
             let machine = machine("hub-terminal-e2e-other");
             let other = Path::new(env!("CARGO_BIN_EXE_hub-desktop"));
@@ -854,6 +866,7 @@ mod on_windows {
         }
 
         #[test]
+        #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
         fn refuses_with_a_word_and_an_exit_code() {
             let machine = machine("hub-terminal-e2e-refuses");
             for (name, value, says) in [

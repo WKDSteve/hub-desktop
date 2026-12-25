@@ -838,8 +838,11 @@ async fn an_app_the_overlay_hides_cannot_be_started_or_stopped() {
 
 /// The fake program is a GUI-subsystem program on Windows: a start with a console of its own (an ai-desktop
 /// without its tray program, a server in a console) opens no console window during the tests. On a self-hosted runner such a window took the focus.
-#[cfg(windows)]
 #[test]
+#[cfg_attr(
+    not(windows),
+    ignore = "n/a: only Windows tells window and console programs apart"
+)]
 fn the_fake_program_opens_no_console_window() {
     let bytes = std::fs::read(fake_app_exe()).unwrap();
     // DOS header: the PE header's offset at 0x3c; then "PE\0\0" (4), the COFF header (20), and the subsystem at

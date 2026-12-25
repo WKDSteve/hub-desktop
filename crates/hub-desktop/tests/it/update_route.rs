@@ -694,7 +694,6 @@ async fn an_app_with_nothing_to_update_here_is_refused_in_words_and_an_unknown_o
 }
 
 /// The answers of a release whose files match their sums (or, with `tamper`, a file that does not).
-#[cfg(windows)]
 fn release(name: &str, step: &Step, tamper: bool) -> Option<Ran> {
     if name == "gh" && arg(step, 0) == "attestation" {
         return Some(ok(&["Verification succeeded!"]));
@@ -715,8 +714,8 @@ fn release(name: &str, step: &Step, tamper: bool) -> Option<Ran> {
     })
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn the_native_build_is_downloaded_checked_and_installs_itself_without_powershell() {
     let hub = Hub::new(
         "hub-update-native",
@@ -806,8 +805,8 @@ async fn the_native_build_is_downloaded_checked_and_installs_itself_without_powe
     hub.server.shutdown().await;
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_build_that_does_not_match_its_sums_is_never_installed() {
     let hub = Hub::new(
         "hub-update-tampered",
@@ -831,7 +830,6 @@ async fn a_build_that_does_not_match_its_sums_is_never_installed() {
 }
 
 /// A release whose files match their sums, and what `gh attestation verify` says of the build.
-#[cfg(windows)]
 fn attested_as(said: Ran) -> Box<Answer> {
     Box::new(move |name, step| {
         if name == "gh" && arg(step, 0) == "attestation" {
@@ -841,8 +839,8 @@ fn attested_as(said: Ran) -> Box<Answer> {
     })
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_build_whose_attestation_does_not_verify_is_never_installed() {
     let hub = Hub::new(
         "hub-update-attest-wrong",
@@ -880,8 +878,8 @@ async fn a_build_whose_attestation_does_not_verify_is_never_installed() {
     hub.server.shutdown().await;
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_build_without_an_attestation_is_installed_with_a_note_unless_one_is_required() {
     // An old build, no network, not signed in: gh could not check, which is not a "no".
     let unchecked = || fail(&["HTTP 404: Not Found (no attestations found for subject)"]);
@@ -940,8 +938,8 @@ async fn a_build_without_an_attestation_is_installed_with_a_note_unless_one_is_r
     hub.server.shutdown().await;
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_failed_download_or_install_is_a_failure_of_the_native_part() {
     for (name, failing, code) in [
         ("hub-update-no-download", "gh", "download_failed"),
@@ -970,8 +968,8 @@ async fn a_failed_download_or_install_is_a_failure_of_the_native_part() {
     }
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_program_that_serves_a_page_and_runs_must_be_closed_first() {
     let health = fake_server(
         200,
@@ -997,8 +995,8 @@ async fn a_program_that_serves_a_page_and_runs_must_be_closed_first() {
     hub.server.shutdown().await;
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn update_all_runs_one_app_after_the_other_and_goes_on_after_a_failure() {
     let hub = Hub::new(
         "hub-update-all",
@@ -1114,8 +1112,11 @@ fn the_system_runner_gives_a_line_before_the_step_ends() {
 /// Windows PowerShell 5.1 that gets the `PSModulePath` of PowerShell 7 (the hub started from a pwsh terminal)
 /// loads the modules of 7 and has no `Get-FileHash`. The update starts no PowerShell, but a setup may; git and gh
 /// do not read it.
-#[cfg(windows)]
 #[test]
+#[cfg_attr(
+    not(windows),
+    ignore = "n/a: only Windows sets PSModulePath for every process"
+)]
 fn the_system_runner_hands_no_module_path_of_powershell_on() {
     let machine = Machine::new("hub-runner-psmodulepath");
     let program = machine.program(&format!("tools/fake{}", std::env::consts::EXE_SUFFIX));
@@ -1209,13 +1210,11 @@ fn the_system_runner_starts_only_an_absolute_program_in_an_absolute_folder() {
 }
 
 /// The answers of a release of a setup: the file of the catalog, matching its sums; the setup itself says it ran.
-#[cfg(windows)]
 fn setup_release(file: &'static str) -> Box<Answer> {
     setup_release_ending(file, ok(&["set up"]))
 }
 
 /// As [`setup_release`], the setup ending as `setup` says.
-#[cfg(windows)]
 fn setup_release_ending(file: &'static str, setup: Ran) -> Box<Answer> {
     setup_release_gated(
         file,
@@ -1225,7 +1224,6 @@ fn setup_release_ending(file: &'static str, setup: Ran) -> Box<Answer> {
 }
 
 /// As [`setup_release_ending`], the setup waiting until `open` is true (its window is open while it waits).
-#[cfg(windows)]
 fn setup_release_gated(
     file: &'static str,
     setup: Ran,
@@ -1255,8 +1253,8 @@ fn setup_release_gated(
 }
 
 /// A setup runs as it is, with its window (not silently), and is never asked for `--version` or `install`.
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_setup_is_run_directly_with_its_window() {
     for (id, file, program, args) in [
         (
@@ -1302,8 +1300,8 @@ async fn a_setup_is_run_directly_with_its_window() {
 
 /// A setup waits for the person in its window: the job says so while it runs (`setup`, not `installing`), and a
 /// setup nobody finished in time is `setup_timeout`, not a broken install.
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_setup_says_it_waits_for_its_window_and_names_its_time_running_out() {
     for (id, file, program) in [
         (
@@ -1355,10 +1353,8 @@ async fn a_setup_says_it_waits_for_its_window_and_names_its_time_running_out() {
 }
 
 /// Opens the gate of a setup when it goes, also when a check of the test failed.
-#[cfg(windows)]
 struct OpenOnDrop(Arc<std::sync::atomic::AtomicBool>);
 
-#[cfg(windows)]
 impl Drop for OpenOnDrop {
     fn drop(&mut self) {
         self.0.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -1437,7 +1433,6 @@ fn the_system_runner_keeps_what_a_step_started_only_when_the_step_says_so() {
 
 /// The answers of the rolling build of the hub itself whose file matches its sums (or, with `tamper`, does not),
 /// attested; the build answers `--version` with `version` (`fail` for a file that does not run).
-#[cfg(windows)]
 fn hub_release(name: &str, step: &Step, tamper: bool, version: &Ran) -> Ran {
     if name == "gh" && arg(step, 0) == "attestation" {
         return ok(&["Verification succeeded!"]);
@@ -1457,8 +1452,8 @@ fn hub_release(name: &str, step: &Step, tamper: bool, version: &Ran) -> Ran {
     fail(&["unexpected"])
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn the_hub_updates_itself_through_the_same_checks_and_hands_its_install_to_a_process_apart() {
     let hub = Hub::new(
         "hub-update-self",
@@ -1552,8 +1547,8 @@ async fn the_hub_updates_itself_through_the_same_checks_and_hands_its_install_to
     hub.server.shutdown().await;
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn an_update_of_the_hub_that_fails_before_the_hand_over_starts_nothing_and_keeps_no_download()
 {
     let cases: [(&str, bool, Ran, &str); 3] = [
@@ -1602,8 +1597,8 @@ async fn an_update_of_the_hub_that_fails_before_the_hand_over_starts_nothing_and
 }
 
 /// A build of the clone may be ahead of the rolling build, which would take the hub back: the history decides.
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn the_hub_is_not_taken_back_to_an_older_rolling_build() {
     let cases = [
         ("Rolling build (aaaaaaa)", "", "up_to_date"),
@@ -1643,8 +1638,8 @@ async fn the_hub_is_not_taken_back_to_an_older_rolling_build() {
 
 /// `hub-desktop update` in a terminal holds the lock: the page starts neither an update of the hub nor of an app, and a
 /// hub that starts meanwhile leaves the download alone (it may be what the install runs from).
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn while_a_terminal_updates_the_page_updates_nothing() {
     let hub = Hub::new(
         "hub-update-elsewhere",
@@ -1695,8 +1690,8 @@ async fn while_a_terminal_updates_the_page_updates_nothing() {
     hub.server.shutdown().await;
 }
 
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn an_update_of_the_hub_whose_attestation_does_not_verify_starts_nothing() {
     let hub = Hub::new(
         "hub-update-self-attest",
@@ -1726,8 +1721,8 @@ async fn an_update_of_the_hub_whose_attestation_does_not_verify_starts_nothing()
 
 /// After the hand-over the hub is on its way out: an update of an app that waited behind it is not started (its
 /// install would end with the hub), and no new one is taken.
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn after_the_hand_over_the_hub_starts_no_update_of_an_app() {
     let heads = Mutex::new(0);
     let hub = Hub::new(
@@ -1884,7 +1879,6 @@ fn the_fake_program_refuses_a_wait_without_its_file() {
 
 /// The answers of the releases of a hub of a tag release: `gh release list` names `tags`, the download (any tag) brings
 /// a file that matches its sums, the attestation verifies, and the build answers `--version`.
-#[cfg(windows)]
 fn tag_releases(tags: &'static [&'static str]) -> Box<Answer> {
     Box::new(move |name, step| {
         if name == "gh" && arg(step, 0) == "release" && arg(step, 1) == "list" {
@@ -1896,8 +1890,8 @@ fn tag_releases(tags: &'static [&'static str]) -> Box<Answer> {
 
 /// A hub of a tag release goes to the newest published tag release above its own version (by number, never back),
 /// checked as the release workflow attested it; what the request says has no part in it.
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_hub_of_a_tag_release_updates_itself_to_the_newest_higher_tag_release() {
     let hub = Hub::new(
         "hub-update-self-tag",
@@ -1953,8 +1947,8 @@ async fn a_hub_of_a_tag_release_updates_itself_to_the_newest_higher_tag_release(
 
 /// A hub of the newest tag release is up to date (nothing downloaded, nothing started, no jump to `latest`); a list
 /// that cannot be read is a failure before anything is downloaded.
-#[cfg(windows)]
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_hub_of_the_newest_tag_release_downloads_nothing() {
     let cases: [(&str, Box<Answer>, &str); 3] = [
         (
@@ -2108,7 +2102,6 @@ fn lines_of(report: &Report) -> Vec<(&str, &str, &str, Option<&str>)> {
 /// The answers a round gets about tasks: the installed program names the commit `aaaaaaa`, the rolling build is
 /// `bbbbbbb` and ahead of it, and its release is the one of [`release`] with `attested`. `downloading` runs in the
 /// middle of the download.
-#[cfg(windows)]
 fn newer_build(attested: Ran, downloading: impl Fn() + Send + Sync + 'static) -> Box<Answer> {
     Box::new(move |name, step| {
         let installed = !step.program.display().to_string().contains("updates");
@@ -2126,7 +2119,6 @@ fn newer_build(attested: Ran, downloading: impl Fn() + Send + Sync + 'static) ->
     })
 }
 
-#[cfg(windows)]
 fn native_only() -> Setup {
     Setup {
         tasks_native: true,
@@ -2135,8 +2127,8 @@ fn native_only() -> Setup {
     }
 }
 
-#[cfg(windows)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_round_installs_the_newer_attested_build_of_a_closed_app_and_nothing_while_no_box_is_ticked(
 ) {
     let hub = Hub::new(
@@ -2190,8 +2182,8 @@ async fn a_round_installs_the_newer_attested_build_of_a_closed_app_and_nothing_w
     hub.server.shutdown().await;
 }
 
-#[cfg(windows)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn an_app_that_starts_while_its_build_is_downloaded_is_not_replaced() {
     // Where the app says what it is doing; known once the machine of the test is there.
     let busy: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
@@ -2246,8 +2238,8 @@ async fn an_app_that_starts_while_its_build_is_downloaded_is_not_replaced() {
     hub.server.shutdown().await;
 }
 
-#[cfg(windows)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn without_a_click_a_build_is_never_installed_on_its_sums_alone() {
     // update.require_attestation is not set: a click would install this build with a note.
     let hub = Hub::new(
@@ -2278,8 +2270,8 @@ async fn without_a_click_a_build_is_never_installed_on_its_sums_alone() {
     hub.server.shutdown().await;
 }
 
-#[cfg(windows)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
 async fn a_round_does_each_part_in_a_job_of_its_own() {
     let heads = Mutex::new(0);
     let answers = newer_build(ok(&["Verification succeeded!"]), || {});

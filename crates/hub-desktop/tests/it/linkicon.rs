@@ -245,8 +245,11 @@ fn a_link_that_is_not_there_is_not_made_and_a_file_that_is_no_link_stays() {
 /// A link that cannot be written is a failure of that link, not of the hub: the other one is
 /// written, the apps are not tried again until they change, and the file the link still names
 /// stays.
-#[cfg(windows)]
 #[test]
+#[cfg_attr(
+    not(windows),
+    ignore = "n/a: the links the hub writes are files of Windows"
+)]
 fn a_link_that_cannot_be_written_is_a_note_and_the_others_follow() {
     let m = machine("linkicon-readonly");
     let icons = m.icons();
