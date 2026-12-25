@@ -496,6 +496,7 @@ export const DE: Record<string, string> = {
     'ihre Attestierung ließ sich nicht prüfen (GitHub hat nicht geantwortet, oder gh ist nicht angemeldet), darum wurde nichts installiert; der Hub fragt in einem Tag wieder, und der Knopf „Aktualisieren“ installiert sie weiterhin',
   'another update of it is queued or running': 'ein anderes Update von ihr wartet oder läuft',
   'Automatic updates': 'Automatische Updates',
+  'Notes of the hub': 'Hinweise des Hubs',
   'Only these apps': 'Nur diese Apps',
   'Every app is updated through the box above.': 'Jede App wird über das Kästchen oben aktualisiert.',
   'The choice about automatic updates is saved.': 'Die Wahl zu automatischen Updates ist gespeichert.',

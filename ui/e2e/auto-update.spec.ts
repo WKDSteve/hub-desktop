@@ -165,3 +165,10 @@ test('a choice that cannot be read is off: the boxes are locked and the page say
   await picture(page, info, 'options-choice-broken');
   await noViolation(page);
 });
+
+test('the note above the tiles is no region of the updates: that name belongs to the list under the tiles', async ({ page, hub }) => {
+  await hub.open(page);
+  await expect(page.locator('[data-auto-notice]')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Notes of the hub' })).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Updates' })).toHaveCount(0);
+});

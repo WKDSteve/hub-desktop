@@ -27,7 +27,8 @@
 
 {#if hint || installed.length > 0}
   <section class="notice" aria-labelledby="auto-notice-heading" data-auto-notice>
-    <h2 id="auto-notice-heading" class="visually-hidden">{t('Automatic updates')}</h2>
+    <!-- Not "Updates" in its name: the list under the tiles is the region of that name. -->
+    <h2 id="auto-notice-heading" class="visually-hidden">{t('Notes of the hub')}</h2>
     {#if installed.length > 0}
       <div class="row" data-auto-installed>
         <ul>
