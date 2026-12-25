@@ -174,14 +174,15 @@ mod tests {
 
     #[test]
     fn hides_orders_and_names_a_folder() {
-        let o = parse(
-            r#"{"schema":"hub-catalog/1","hidden":["streamtap","ai"],"order":["rules","tasks"],"web_root":"C:/repos"}"#,
-        )
+        let root = if cfg!(windows) { "C:/repos" } else { "/repos" };
+        let o = parse(&format!(
+            r#"{{"schema":"hub-catalog/1","hidden":["streamtap","ai"],"order":["rules","tasks"],"web_root":"{root}"}}"#
+        ))
         .unwrap();
         assert!(o.hides("streamtap") && o.hides("ai") && !o.hides("tasks"));
         assert!(o.rank("rules") < o.rank("tasks"));
         assert_eq!(o.rank("docmap"), usize::MAX);
-        assert_eq!(o.web_root, Some(PathBuf::from("C:/repos")));
+        assert_eq!(o.web_root, Some(PathBuf::from(root)));
     }
 
     #[test]

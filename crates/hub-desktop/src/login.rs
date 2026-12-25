@@ -289,9 +289,10 @@ mod tests {
     #[test]
     fn on_a_second_time_names_each_hub_once_and_keeps_what_the_person_wrote() {
         let dir = Scratch::new("hub-login-again");
+        let root = if cfg!(windows) { "C:/w" } else { "/w" };
         std::fs::write(
             dir.path().join("config.json"),
-            r#"{"web_root":"C:/w","start_with_hub":["testing"]}"#,
+            format!(r#"{{"web_root":"{root}","start_with_hub":["testing"]}}"#),
         )
         .unwrap();
         let login = FakeLogin::with(&["testing-desktop", "tasks-desktop"]);
@@ -299,7 +300,7 @@ mod tests {
         autostart(dir.path(), Autostart::On, &login).unwrap();
         let file = config::load_file(dir.path()).unwrap();
         assert_eq!(file.app.start_with_hub, ["testing", "tasks"]);
-        assert_eq!(file.app.web_root.as_deref(), Some(Path::new("C:/w")));
+        assert_eq!(file.app.web_root.as_deref(), Some(Path::new(root)));
     }
 
     #[test]

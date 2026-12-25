@@ -307,10 +307,11 @@ fn settings(hub: &Hub) -> serde_json::Value {
 #[tokio::test]
 async fn the_mode_of_a_tile_is_kept_in_the_settings_and_the_rest_of_the_file_stays() {
     let hub = Hub::new("hub-route-mode", &[]).await;
+    let root = if cfg!(windows) { "C:/web" } else { "/web" };
     std::fs::create_dir_all(hub.machine.path("cfg-hub")).unwrap();
     std::fs::write(
         hub.machine.path("cfg-hub/config.json"),
-        r#"{"port":20000,"web_root":"C:/web"}"#,
+        format!(r#"{{"port":20000,"web_root":"{root}"}}"#),
     )
     .unwrap();
 
@@ -321,7 +322,7 @@ async fn the_mode_of_a_tile_is_kept_in_the_settings_and_the_rest_of_the_file_sta
     let file = settings(&hub);
     assert_eq!(file["tiles"]["tasks"]["mode"], "web");
     assert_eq!(file["port"], 20000, "what was there stays");
-    assert_eq!(file["web_root"], "C:/web");
+    assert_eq!(file["web_root"], root);
 
     // Back to the default of the app: the tile entry goes.
     let reset = hub

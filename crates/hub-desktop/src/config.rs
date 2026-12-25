@@ -270,8 +270,9 @@ mod tests {
             }
             .validate()
         };
-        assert!(ok("C:/repos").is_ok());
-        for bad in ["repos", r"\\server\share\w", "C:/a/../b"] {
+        let at = if cfg!(windows) { "C:" } else { "" };
+        assert!(ok(&format!("{at}/repos")).is_ok());
+        for bad in ["repos", r"\\server\share\w", &format!("{at}/a/../b")] {
             assert!(ok(bad).is_err(), "{bad}");
         }
         assert!(HubSettings::default().validate().is_ok());
@@ -286,8 +287,9 @@ mod tests {
             }
             .validate()
         };
-        assert!(ok("C:/results/export").is_ok());
-        for bad in ["export", r"\\server\share\e", "C:/a/../b"] {
+        let at = if cfg!(windows) { "C:" } else { "" };
+        assert!(ok(&format!("{at}/results/export")).is_ok());
+        for bad in ["export", r"\\server\share\e", &format!("{at}/a/../b")] {
             assert!(ok(bad).is_err(), "{bad}");
         }
     }
