@@ -185,7 +185,8 @@ jobs:
       # is read when the help opens; the menu bar and texts of the kit and the pages of the help are the rest.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ../tools/check-dist-size.py dist --budget 390
-      # The script every start reads, without the documentation window: measured 205 kB on 2026-12-21.
+      # The script every start reads, without the documentation window and the areas behind the first one (src/areas.ts,
+      # read when one of them opens): measured 207 kB on 2026-12-25.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ../tools/check-dist-size.py dist/assets/index-*.js --budget 225
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}

@@ -9,12 +9,9 @@
   import type { App } from './lib/app.svelte';
   import { areas, hasMenu, hasMode, missingReason, moveFocus, otherMode, stopReason } from './lib/tiles';
   import { active, updatable, whyNot } from './lib/updating';
-  import Monitor from './Monitor.svelte';
-  import Options from './Options.svelte';
-  import About from './About.svelte';
   import MenuBar, { type Menu } from 'appkit-ui/MenuBar.svelte';
   import { helpItems } from 'appkit-ui/docs';
-  import { kitTexts, type KitKey, lookup } from 'appkit-ui/i18n';
+  import { coreTexts, type KitKey, lookup } from 'appkit-ui/i18n';
   import { helpDocs } from './help';
   import { hubStatus } from './lib/about';
   import { LICENSE, REPO_URL } from './lib/project';
@@ -25,7 +22,6 @@
   import Tile from './Tile.svelte';
   import Updates from './Updates.svelte';
   import AutoNotice from './AutoNotice.svelte';
-  import AutoUpdates from './AutoUpdates.svelte';
 
   let { app, code }: { app: App; code: string | null } = $props();
 
@@ -46,6 +42,22 @@
   $effect(() => {
     // The focus on an update is for one visit of the list: leaving Apps drops it.
     if (tab !== 'apps' && app.updateFocus !== null) app.updateFocus = null;
+  });
+
+  // The other areas come with the first opening of one of them, not with the start of the page. A failed load is tried
+  // again when the next area is opened.
+  let Areas = $state.raw<typeof import('./areas') | null>(null);
+  let areasFailed = $state(false);
+  async function loadAreas(): Promise<void> {
+    areasFailed = false;
+    try {
+      Areas = await import('./areas');
+    } catch {
+      areasFailed = true;
+    }
+  }
+  $effect(() => {
+    if (app.phase === 'ready' && tab !== 'apps' && Areas === null) void loadAreas();
   });
 
   // The areas stand in one row with the Help menu between Options and About: the arrow keys walk the areas only.
@@ -161,7 +173,8 @@
 
   // The Help menu and the documentation window of the kit, as in the other apps.
   const docs = $derived(helpDocs(lang()));
-  const kit = (key: KitKey, params?: Record<string, string | number>): string => lookup(kitTexts[lang()], key, params);
+  // Only `coreTexts`: the words of the kit's repository panel are for an app that shows it.
+  const kit = (key: KitKey, params?: Record<string, string | number>): string => lookup(coreTexts[lang()], key, params);
   let docsOpen = $state(false);
   let docsAt = $state<string | null>(null);
   // The window reads Markdown: it comes with the first opening of Help, not with the start of the page.
@@ -458,9 +471,15 @@
         onfocused={() => (app.updateFocus = null)}
       />
       </div>
+    {:else if Areas === null}
+      {#if areasFailed}
+        <p role="alert" class="problem">{t('This area could not be loaded. Load the page again.')}</p>
+      {:else}
+        <p role="status">{t('Loading …')}</p>
+      {/if}
     {:else if tab === 'testing'}
       <div id="panel-testing">
-        <Monitor
+        <Areas.Monitor
           monitor={app.monitor}
           ci={app.ci}
           open={app.openCases}
@@ -472,7 +491,7 @@
       </div>
     {:else if tab === 'options'}
       <div id="panel-options">
-        <Options
+        <Areas.Options
           settings={settingsOf(app.ci)}
           onsave={(on, minutes) => void app.saveCi(on, minutes)}
           saving={app.savingCi}
@@ -482,7 +501,7 @@
           onLang={pickLang}
         />
         {#if app.auto}
-          <AutoUpdates
+          <Areas.AutoUpdates
             view={app.auto}
             apps={installedApps}
             saving={app.savingAuto}
@@ -492,7 +511,7 @@
       </div>
     {:else}
       <div id="panel-about">
-        <About
+        <Areas.About
           version={app.version}
           build={app.build}
           self={app.hubSelf}

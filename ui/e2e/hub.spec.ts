@@ -846,6 +846,31 @@ test('Help: the menu by keyboard, the shortcuts, the question mark, in both lang
   await expect(page.getByRole('dialog', { name: 'Dokumentation' }).getByRole('article')).toContainText('das Menü der Kachel');
 });
 
+test('the areas behind Apps are loaded with the first one that is opened, not with the start', async ({ page, hub }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (/\/assets\/areas-[^/]+\.js$/.test(r.url())) asked.push(r.url());
+  });
+  await hub.open(page);
+  await expect(page.locator('[data-tile="tasks"]')).toBeVisible();
+  expect(asked).toEqual([]);
+  await openTab(page, 'Options');
+  await expect(page.getByRole('region', { name: 'Options' })).toBeVisible();
+  await openTab(page, 'About');
+  await expect(page.getByRole('region', { name: 'About' })).toBeVisible();
+  expect(asked).toHaveLength(1);
+});
+
+test('an area that could not be loaded says so, and the page stays usable', async ({ page, hub }) => {
+  await page.route(/\/assets\/areas-[^/]+\.js$/, (route) => route.abort());
+  await hub.open(page);
+  await openTab(page, 'Options');
+  // in main: the toast of the kit keeps an empty alert region of its own
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('This area could not be loaded. Load the page again.');
+  await openTab(page, 'Apps');
+  await expect(page.locator('[data-tile="tasks"]')).toBeVisible();
+});
+
 test('opening the page waits for the hub, however long its first answers take', async ({ page, hub }) => {
   // Longer than the five seconds an `expect` waits, as on a loaded machine.
   await page.route('**/api/hub/apps', async (route) => {

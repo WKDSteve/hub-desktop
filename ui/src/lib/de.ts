@@ -447,6 +447,8 @@ export const DE: Record<string, string> = {
   'About the hub': 'Über den Hub',
   'Keyboard shortcuts': 'Tastenkürzel',
   'The help could not be loaded. Load the page again.': 'Die Hilfe ließ sich nicht laden. Lade die Seite neu.',
+  'This area could not be loaded. Load the page again.': 'Dieser Bereich ließ sich nicht laden. Lade die Seite neu.',
+  'Loading …': 'Lädt …',
   'GitHub repository': 'GitHub-Repository',
   'License: {name}': 'Lizenz: {name}',
   'This page is one file and updates nothing. A new version comes from the repository of the web hub.': 'Diese Seite ist eine Datei und aktualisiert nichts. Eine neue Version kommt aus dem Repository des Web-Hubs.',

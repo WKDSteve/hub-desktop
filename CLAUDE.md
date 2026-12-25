@@ -292,6 +292,8 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   warum hier nichts installiert wird. "Check the hub for updates" ist `POST /api/hub/check-self` (in `MUTATION_ROUTES`,
   `Updater::hub_releases`): nur auf Knopfdruck `gh release list` auf `SELF_REPO`, lädt nichts. Ein Test-Hub fragt nie
   (`app.rs`: `asking_releases(ciwatch::allowed)`, sonst `not_available`). Die Seite fragt GitHub dafür nie selbst.
+- Testing, Options und About liegen in einem eigenen Chunk (`ui/src/areas.ts`), den die Seite beim ersten Öffnen eines
+  davon lädt; das Start-Skript trägt nur Apps (Budget in `ci.yml`). Ein neuer Bereich kommt dort hinein.
 - Hilfe: Menü "Help" (`MenuBar`, `DocsDialog` aus appkit-ui, erst beim Öffnen geladen), Taste `?`; Texte je Sprache in
   `ui/src/help/{en,de}/*.md` (`help.test.ts` hält beide Sprachen gleich). Wer Reiter, Kachel-Aktionen, Update oder
   Tasten ändert, zieht diese Seiten nach.
