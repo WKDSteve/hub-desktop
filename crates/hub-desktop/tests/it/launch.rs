@@ -361,6 +361,15 @@ fn ai_files(dir: &Path, port: u16, instance: &str, secret: &str) {
     appkit_core::registry::write_secret(dir, secret).unwrap();
 }
 
+/// The address a browser gets with `ticket`. Outside Windows it holds none: other accounts read a command line there.
+fn signed_in(port: u16, ticket: &str) -> String {
+    if cfg!(windows) {
+        format!("http://127.0.0.1:{port}/#ticket={ticket}")
+    } else {
+        format!("http://127.0.0.1:{port}/")
+    }
+}
+
 /// The tile opened the dashboard without a ticket, and it stayed "not signed in" (2026-11-18): it asks
 /// ai-desktop for a one-time ticket with its control secret, as a program of the family does.
 #[tokio::test]
@@ -379,13 +388,12 @@ async fn ai_that_runs_is_opened_signed_in_with_a_ticket() {
         launcher.launch("ai", Request::Default).await,
         Ok(Outcome::Opened)
     );
-    assert_eq!(
-        opened(&browser),
-        [format!("http://127.0.0.1:{port}/#ticket=0a1b2c")]
-    );
+    assert_eq!(opened(&browser), [signed_in(port, "0a1b2c")]);
     let seen = seen.lock().unwrap().clone();
-    assert!(
+    // A ticket no address may hold is not asked for.
+    assert_eq!(
         seen.contains(&"POST /session/ticket HTTP/1.1 secret=true".to_owned()),
+        cfg!(windows),
         "{seen:?}"
     );
     // The secret goes only to the ticket route.
@@ -428,10 +436,7 @@ async fn ai_finds_its_files_below_appdata_and_never_in_the_folder_of_its_earlier
         second.launch("ai", Request::Default).await,
         Ok(Outcome::Opened)
     );
-    assert_eq!(
-        opened(&browser),
-        [format!("http://127.0.0.1:{port}/#ticket=ff00")]
-    );
+    assert_eq!(opened(&browser), [signed_in(port, "ff00")]);
 }
 
 /// A hub.json of another start (a server that was killed, or another program on the port) gets no secret:
