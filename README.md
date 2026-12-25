@@ -34,7 +34,7 @@ that too: `gh attestation verify <file> -R WKDSteve/hub-desktop --signer-workflo
 (`release.yml` for a release).
 
 This puts a link **hub-desktop** in the Start menu (one click starts the hub and opens its page) and, with
-`--shortcut`, on the desktop too; the desktop link can be added later with `hub-desktop install --shortcut`. `install --no-path` leaves the `PATH` of your user alone (also for the commands of the other apps it makes). `hub-desktop install` ends with the whole call that starts the hub (`start it: "...\bin\hub-desktop.exe" start --open`) and says whether that folder is on `PATH` (install does not add it there). `hub-desktop uninstall` and `uninstall.ps1` take the links away again. The hub
+`--shortcut`, on the desktop too; the desktop link can be added later with `hub-desktop install --shortcut`. `install --no-path` leaves the `PATH` of your user alone (also for the commands of the other apps it makes). `hub-desktop install` ends with how to start the hub: the command `hub-desktop`, or the whole call (`"...\bin\hub-desktop.exe" start --open`). `hub-desktop uninstall` and `uninstall.ps1` take the links away again. The hub
 needs none of the other apps to run.
 
 ## Install (Linux, macOS)
@@ -111,7 +111,7 @@ Debug and test builds carry line tables only (`[profile.dev] debug = "line-table
 
 On Windows the hub in the background (`start`, the link, a double click) is `hub-desktop tray`: the hub with an
 icon in the notification area, not a process without a window. A click on the icon opens the page; its menu has
-**Open hub**, one entry per installed app of the kit (Tasks, Rules, Testing, pult) with its state in words and
+**Open hub**, one entry per installed app of the kit (Tasks, Rules, Testing, Telemetry, pult) with its state in words and
 **Open** / **Stop**, and **Quit hub** (the other hubs keep running). There is one icon for all of them: the other hubs
 show none.
 
@@ -123,7 +123,7 @@ their own entry had started them. `autostart off` removes the entry of hub-deskt
 own entry back, so that each still starts with your login; `autostart status` shows both.
 
 Whether an app starts with your login is one state, shown and switched in two places that always agree: the menu of
-its tile here ("Start at login", tasks, rules, testing and pult) and the app itself (its `autostart on|off` and the
+its tile here ("Start at login", tasks, rules, testing, telemetry and pult) and the app itself (its `autostart on|off` and the
 switch of its page). Switched on while hub-desktop starts with your login, an app goes into `start_with_hub`; otherwise
 it gets its own entry. Switched off, it leaves both.
 
@@ -132,7 +132,7 @@ it gets its own entry. Switched off, it leaves both.
 `install` (every way: the downloaded program, `scripts\build-install.ps1`, a double click) makes `hub-desktop` a command
 in every new terminal (PowerShell, cmd, Git Bash): a starter in `%LOCALAPPDATA%\appkit-family\bin`, which goes on the
 PATH of your user once; `uninstall` takes it away. It makes the commands of the **other apps that are installed
-here** too (`tasks-desktop`, `rules-desktop`, `testing-desktop`, `docmap-desktop`, `ai-desktop`; the last never on the
+here** too (`tasks-desktop`, `rules-desktop`, `testing-desktop`, `telemetry-desktop`, `pult`, `docmap-desktop`, `ai-desktop`; the last never on the
 workstation), so whoever installs hub-desktop has them all, also an app that was installed before it had a command.
 The apps make their own command when they are installed; a starter that is there with the same text is left as it
 is.
@@ -142,10 +142,10 @@ hub-desktop                 start the hub when it does not run, and open the pag
 hub-desktop open            the same: open the page, starting the hub first when needed
 hub-desktop start [--open]  run the hub in the background (on Windows with its icon)
 hub-desktop stop | quit     end it
-hub-desktop restart         stop, then start
+hub-desktop restart [--open] stop, then start
 hub-desktop status [--json] does it run (process, port, version)? exit code 0 yes, 1 no
 hub-desktop link            print a one-time pairing link (for a phone or a script)
-hub-desktop logs [-f]       the end of the log of the hub in the background
+hub-desktop logs [-f] [-n N] the end of the log of the hub in the background
 hub-desktop paths           where the program, the settings and the log are
 hub-desktop help [<cmd>]    all commands, or one
 hub-desktop completions <shell>  tab completion script for powershell or bash
@@ -155,7 +155,7 @@ Tab completion: put `hub-desktop completions powershell | Out-String | Invoke-Ex
 or `source <(hub-desktop completions bash)` in `~/.bashrc`.
 
 These commands are those of every hub app of the family (`tasks-desktop`, `rules-desktop`, `testing-desktop`);
-`serve`, `tray`, `autostart`, `install` and `uninstall` are hub-desktop's own, and so is what looks after the whole
+`serve [--port <1024-65535>]`, `tray`, `autostart`, `install`, `update` and `uninstall [--purge-settings]` are hub-desktop's own, and so is what looks after the whole
 family:
 
 ```
@@ -248,7 +248,7 @@ when one fails. The section **Updates** shows where each one is, what came of it
   branch than `main` is not touched (no stash, no reset, no rebase): the tile says why. An open page needs a reload.
 - **The program** (an app with a release): `gh` downloads `SHA256SUMS` and the file of the rolling build `latest`,
   the hub checks the file against `SHA256SUMS` and its attestation (below), and only then runs it itself; no
-  PowerShell and no script of the release is involved. Tasks, Rules and Testing are asked `--version` and then
+  PowerShell and no script of the release is involved. Tasks, Rules, Testing and Telemetry are asked `--version` and then
   `install`, which stops, replaces and restarts them (a failure leaves the old program and your autostart entry).
   Docmap and AI Desktop are setups: they run with their own window, so you see what is installed. AI Desktop must be
   closed first. Needs the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`; it also reaches the private
