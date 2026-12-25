@@ -15,6 +15,8 @@
 # - hygiene (Linux): the quick checks, formatting and the supply chain; red within two minutes.
 # - ui (Linux): the page's own checks, unit tests, build and budget.
 # - rust (Windows): clippy, the Rust tests, the release build as a window program, the install scripts.
+# - rust-linux (Linux): clippy and the Rust tests again: Linux is a target of the builds, and the rolling build only
+#   compiles for it.
 # - browser (Windows): the browser tests of the hub and the test sheets against the built binary.
 # - web (Windows): the web variant (hub.html) from disk in Chrome; reads ui/ only.
 #
@@ -262,6 +264,49 @@ jobs:
       # strict: the child PowerShells may leave files of their own there.
       - name: The install scripts left nothing in the temp dir
         run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP" --prefix hub-desktop-test-install
+
+  # The same Rust checks under Linux, which the rolling build and the release build for (their legs only compile): the
+  # branches for Unix, the paths and the rights. The release build as a window program, the install scripts and the
+  # rebuild check stay with rust.
+  rust-linux:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).rust-linux != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo --version && node --version && pnpm --version
+      # The binary embeds the page (crates/hub-desktop/build.rs).
+      - name: Build the interface
+        id: page
+        working-directory: ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # A temp dir of this job, empty at the start, as in the job rust. `mkdir` fails when the folder is there already.
+      - name: Temp dir of this job
+        id: job_temp
+        if: ${{ !cancelled() && steps.page.outcome == 'success' }}
+        run: |
+          dir="$RUNNER_TEMP/job-temp-$GITHUB_JOB-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir "$dir"
+          printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\nJOB_TEMP=%s\n' "$dir" "$dir" "$dir" "$dir" >> "$GITHUB_ENV"
+      # A red test program does not hide the ones after it. A test for Windows only shows as ignored, with its reason.
+      - id: test
+        if: ${{ !cancelled() && steps.job_temp.outcome == 'success' }}
+        run: cargo test --workspace --locked --no-fail-fast
+      - name: The tests left nothing in the temp dir
+        if: ${{ !cancelled() && steps.test.outcome == 'success' }}
+        run: python3 tools/check-temp-leftovers.py --dir "$JOB_TEMP" --strict
 
   # The browser tests: the binary and the fake program (`cargo build --workspace`), the system's Chrome, a hub of its own
   # for every test against a machine that exists only for it (ui/e2e/fixture.ts), axe in light and dark. Then the test

@@ -12,6 +12,7 @@ ui = @common,ui,assets/icons
 web = @common,ui,assets/icons
 # The binary embeds ui/dist, so the Rust tests read the page too.
 rust = @common,crates,scripts,assets,ui
+rust-linux = @common,crates,scripts,assets,ui
 # The browser tests and the test sheets run the built binary.
 browser = @common,crates,scripts,assets,ui,TESTS,.testing.lua
 # No paths: hygiene runs for every new tree (it is the cheap one, and it reads the whole tree).
