@@ -75,7 +75,7 @@ jobs:
       short: ${{ steps.prepare.outputs.short }}
     steps:
       - id: prepare
-        uses: WKDSteve/appkit/release-kit/prepare@8a667c824bd8a902b90a517d14bbb4283e870bff # v0.119.0
+        uses: WKDSteve/appkit/release-kit/prepare@ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1 # v0.122.0
         with:
           sha: ${{ github.event.inputs.sha }}
           channels: latest
@@ -216,7 +216,7 @@ jobs:
           set -eu
           mkdir notices
           tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
-      - uses: WKDSteve/appkit/release-kit/publish@8a667c824bd8a902b90a517d14bbb4283e870bff # v0.119.0
+      - uses: WKDSteve/appkit/release-kit/publish@ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1 # v0.122.0
         with:
           token: ${{ github.token }}
           tag: latest
