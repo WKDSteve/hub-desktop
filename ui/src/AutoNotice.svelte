@@ -26,9 +26,9 @@
 </script>
 
 {#if hint || installed.length > 0}
-  <section class="notice" aria-labelledby="auto-notice-heading" data-auto-notice>
-    <!-- Not "Updates" in its name: the list under the tiles is the region of that name. -->
-    <h2 id="auto-notice-heading" class="visually-hidden">{t('Notes of the hub')}</h2>
+  <!-- Named without a heading of its own: a hidden one would be the first heading of the page. Not "Updates" in
+       the name: the list under the tiles is the region of that name. -->
+  <section class="notice" aria-label={t('Notes of the hub')} data-auto-notice>
     {#if installed.length > 0}
       <div class="row" data-auto-installed>
         <ul>
@@ -86,14 +86,6 @@
   button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
-  }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
   @media (pointer: coarse) {
     button {

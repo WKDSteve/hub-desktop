@@ -172,3 +172,9 @@ test('the note above the tiles is no region of the updates: that name belongs to
   await expect(page.getByRole('region', { name: 'Notes of the hub' })).toHaveCount(1);
   await expect(page.getByRole('region', { name: 'Updates' })).toHaveCount(0);
 });
+
+test('the note brings no heading of its own: the first heading of the page stays the one of the tiles', async ({ page, hub }) => {
+  await hub.open(page);
+  await expect(page.locator('[data-auto-notice]')).toBeVisible();
+  await expect(page.locator('main h2').first()).toHaveText('Installed');
+});
