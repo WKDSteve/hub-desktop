@@ -1,7 +1,13 @@
 """Tests of tools/check-rolling-workflow.py: each guard, taken out of a good workflow, is reported."""
 
 import importlib.util
+import os
 import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import textwrap
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -247,6 +253,50 @@ class CheckRollingRequiredLegs(unittest.TestCase):
     def test_a_rolling_build_with_the_mark_of_a_tag_release(self):
         text = GOOD.replace("expect: 3", 'expect: 3\n        env:\n          HUB_DESKTOP_RELEASE: "1"')
         self.assertIn("the rolling build sets HUB_DESKTOP_RELEASE (the mark of a tag release)", check.problems(text))
+
+
+def git_bash() -> str | None:
+    """The bash that runs the step: on Windows the one of Git, never the WSL launcher of the PATH."""
+    if os.name != "nt":
+        return shutil.which("bash")
+    path = r"C:\Program Files\Git\bin\bash.exe"
+    return path if os.path.isfile(path) else None
+
+
+@unittest.skipUnless(git_bash(), "n/a  no bash here")
+class RunWhichFilesAreThere(unittest.TestCase):
+    """The step of the real rolling.yml, run on a folder: a missing leg stops publish and is named."""
+
+    FILES = {
+        "windows": "hub-desktop-windows-x86_64.exe",
+        "linux": "hub-desktop-x86_64-unknown-linux-gnu.tar.gz",
+        "macos": "hub-desktop-aarch64-apple-darwin.tar.gz",
+    }
+
+    def run_step(self, legs: list[str]) -> tuple[int, str]:
+        text = (HERE.parent / ".github" / "workflows" / "rolling.yml").read_text(encoding="utf-8")
+        found = re.search(r"^      - name: Which files are there\n        run: \|\n((?:          .*\n)+)", text, re.M)
+        assert found, "rolling.yml has no step 'Which files are there'"
+        with tempfile.TemporaryDirectory() as folder:
+            os.mkdir(os.path.join(folder, "dist"))
+            for leg in legs:
+                pathlib.Path(folder, "dist", self.FILES[leg]).write_bytes(b"x")
+            done = subprocess.run([git_bash(), "--noprofile", "--norc", "-e", "-o", "pipefail", "-c",
+                                   textwrap.dedent(found.group(1))],
+                                  cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=60)
+        return done.returncode, done.stdout
+
+    def test_all_three_files_pass(self):
+        code, out = self.run_step(["windows", "linux", "macos"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("::error::", out)
+
+    def test_each_missing_leg_stops_and_is_named(self):
+        for leg in self.FILES:
+            with self.subTest(leg=leg):
+                code, out = self.run_step([other for other in self.FILES if other != leg])
+                self.assertEqual(code, 1, out)
+                self.assertEqual(re.findall(r"::error::no file of the (\w+) leg", out), [leg])
 
 
 class CheckMain(unittest.TestCase):

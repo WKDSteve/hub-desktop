@@ -201,14 +201,21 @@ jobs:
           pattern: rolling-*-${{ needs.prepare.outputs.short }}
           path: dist
           merge-multiple: true
-      # Windows, Linux and macOS are all required.
+      # Windows, Linux and macOS are all required. A leg GitHub finds no runner for ends as cancelled, not as failed, so
+      # this step is what stops then: it names the leg.
       - name: Which files are there
         run: |
           set -eu
           ls -la dist
-          test -f dist/hub-desktop-windows-x86_64.exe
-          test -f dist/hub-desktop-x86_64-unknown-linux-gnu.tar.gz
-          test -f dist/hub-desktop-aarch64-apple-darwin.tar.gz
+          missing=0
+          gone() {
+            echo "::error::no file of the $1 leg: 'build ($1)' was cancelled or got no runner. latest stays as it is; the next green commit of main builds again."
+            missing=1
+          }
+          test -f dist/hub-desktop-windows-x86_64.exe || gone windows
+          test -f dist/hub-desktop-x86_64-unknown-linux-gnu.tar.gz || gone linux
+          test -f dist/hub-desktop-aarch64-apple-darwin.tar.gz || gone macos
+          exit "$missing"
       # The publish job has no ui/node_modules: the notices file is the one the Linux archive got at its build (copied
       # from appkit-ui). publish still opens every archive and stops when one lacks it.
       - name: Notices file of the build
