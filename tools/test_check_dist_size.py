@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import re
 import tempfile
 import unittest
 
@@ -45,6 +46,36 @@ class CheckDistSize(unittest.TestCase):
             self.assertFalse(ok)
             self.assertIn("holds no file", message)
             self.assertFalse(mod.check(os.path.join(root, "missing"), 100)[0])
+
+    def test_a_pattern_fits_exactly_one_file(self):
+        with tempfile.TemporaryDirectory(prefix="dist-size-") as root:
+            pattern = os.path.join(root, "index-*.js")
+            ok, message = mod.check(pattern, 100)
+            self.assertFalse(ok)
+            self.assertIn("fits 0 files", message)
+            self.make(root, "index-a1.js", 3 * 1024)
+            self.make(root, "index-a1.css", 50 * 1024)
+            self.assertTrue(mod.check(pattern, 4)[0])
+            self.assertFalse(mod.check(pattern, 2)[0])
+            self.make(root, "index-b2.js", 1024)
+            self.assertIn("fits 2 files", mod.check(pattern, 100)[1])
+
+
+class TheSameBudgetsLocally(unittest.TestCase):
+    def test_the_profile_full_measures_what_the_ci_measures(self):
+        root = os.path.dirname(HERE)
+        with open(os.path.join(root, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            hosted = re.findall(r"check-dist-size\.py (\S+) --budget (\d+)", f.read())
+        with open(os.path.join(root, ".testing.lua"), encoding="utf-8") as f:
+            lua = f.read()
+        steps = re.findall(r'\["([\w-]+)"\] = \{\s*run = \{ "python", "tools/check-dist-size\.py", "ui/(\S+)", "--budget", "(\d+)" \}', lua)
+        self.assertEqual(len(hosted), 3)
+        self.assertEqual(sorted((path, budget) for _name, path, budget in steps), sorted(hosted))
+        full = re.findall(r'"([\w-]+)"', re.search(r"full = \{(.*?)\}", lua, re.S).group(1))
+        for name, path, _budget in steps:
+            build = "web-build" if path.startswith("dist-web/") else "ui-build"
+            self.assertIn(name, full)
+            self.assertLess(full.index(build), full.index(name), f"{name} measures what {build} built")
 
 
 if __name__ == "__main__":

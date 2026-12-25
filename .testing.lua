@@ -6,7 +6,8 @@
 -- so a commit is checked in a worktree of its own and never in the checkout other sessions work in. hub-desktop has no
 -- Lua spec, so `--quick` has no spec selection to make: `quick` is the cheap part that reaches every diff (format, the
 -- repository's own checks, svelte-check, vitest and the Node tests of the web page), `full` adds the page build (the
--- hub embeds ui/dist), clippy and the Rust tests, as the jobs hygiene, ui, web and rust of the CI. `browser` is the
+-- hub embeds ui/dist) and that of the web page, each with its size budgets (the numbers of ci.yml; a test of tools/
+-- keeps them equal), clippy and the Rust tests, as the jobs hygiene, ui, web and rust of the CI. `browser` is the
 -- e2e tests of the hub and of the web page (Playwright, the Chrome of the machine): not in `full`; run it by name
 -- (`--profile=browser`). A worktree has no `target/` and no `node_modules`: start the run with CARGO_TARGET_DIR set to
 -- the target of the main checkout (cargo locks it), pnpm links from its store. cargo and node live on Windows, not in
@@ -65,7 +66,16 @@ return {
         "ui-test",
         "web-test",
       },
-      full = { "quick", "ui-build", "clippy", "rust-test" },
+      full = {
+        "quick",
+        "ui-build",
+        "ui-size",
+        "ui-start-size",
+        "web-build",
+        "web-size",
+        "clippy",
+        "rust-test",
+      },
       browser = { "ui-install", "ui-build", "build", "stage", "e2e", "web-build", "web-e2e", "sheets" },
     },
     steps = {
@@ -90,6 +100,18 @@ return {
       ["ui-test"] = { run = { pnpm, "--dir", "ui", "test" }, timeout = "15m" },
       ["web-test"] = { run = { pnpm, "--dir", "ui", "web:test" }, timeout = "10m" },
       ["ui-build"] = { run = { pnpm, "--dir", "ui", "build" }, timeout = "10m" },
+      ["ui-size"] = {
+        run = { "python", "tools/check-dist-size.py", "ui/dist", "--budget", "390" },
+        timeout = "2m",
+      },
+      ["ui-start-size"] = {
+        run = { "python", "tools/check-dist-size.py", "ui/dist/assets/index-*.js", "--budget", "225" },
+        timeout = "2m",
+      },
+      ["web-size"] = {
+        run = { "python", "tools/check-dist-size.py", "ui/dist-web/hub.html", "--budget", "398" },
+        timeout = "2m",
+      },
       clippy = {
         run = { "cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings" },
         timeout = "40m",

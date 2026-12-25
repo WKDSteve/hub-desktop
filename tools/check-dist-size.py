@@ -3,6 +3,9 @@
 
     python tools/check-dist-size.py <folder or file> --budget <kB>
 
+A name with `*` is a pattern (`dist/assets/index-*.js`): a caller without a shell, as a step of .testing.lua, has nobody
+else to expand it. It must fit exactly one file.
+
 A folder counts as the sum of its files (source maps left out): a small page that is served from the binary or opened
 from disk is parsed at every start, so its size is a cost of every start, not only of the first load. Without a number
 it only grows. The budget is the measured size plus about a tenth; when it is used up, find what grew (the output
@@ -15,6 +18,7 @@ folder or a missing path is an error, not a small page).
 from __future__ import annotations
 
 import argparse
+import glob
 import os
 import sys
 
@@ -34,6 +38,11 @@ def files_of(path: str) -> list[tuple[str, int]]:
 
 
 def check(path: str, budget_kb: float) -> tuple[bool, str]:
+    if "*" in path:
+        found = sorted(glob.glob(path))
+        if len(found) != 1:
+            return False, f"error: {path} fits {len(found)} files, not one (was the page built?)"
+        path = found[0]
     if not os.path.exists(path):
         return False, f"error: {path} does not exist (was the page built?)"
     files = files_of(path)
