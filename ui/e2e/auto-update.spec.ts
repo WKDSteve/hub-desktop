@@ -128,7 +128,7 @@ test('the page says what waited and why, and what was installed until a person c
   await noViolation(page);
   await installed.getByRole('button', { name: 'Got it' }).click();
   await expect(page.locator('[data-auto-notice]')).toHaveCount(0);
-  expect(posted).toEqual([{ seen: true }]);
+  await expect.poll(() => posted).toEqual([{ seen: true }]);
 
   // Options: per app what the last round came to; an app with nothing new has no line.
   await openTab(page, 'Options');
