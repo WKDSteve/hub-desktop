@@ -27,9 +27,9 @@ const OWN_USAGE: [(&str, &str); 10] = [
     (
         "start",
         "  hub-desktop start --all                  also start the hubs of the apps of the kit that are
-                                           installed (tasks, rules, testing; each in the background,
-                                           without a page; one that is not set up waits for its
-                                           first start in its page)\n",
+                                           installed (tasks, rules, testing, telemetry, pult; each in
+                                           the background, without a page; one that is not set up
+                                           waits for its first start in its page)\n",
     ),
     (
         "stop",
