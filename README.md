@@ -124,8 +124,9 @@ own entry back, so that each still starts with your login; `autostart status` sh
 
 Whether an app starts with your login is one state, shown and switched in two places that always agree: the menu of
 its tile here ("Start at login", tasks, rules, testing, telemetry and pult) and the app itself (its `autostart on|off` and the
-switch of its page). Switched on while hub-desktop starts with your login, an app goes into `start_with_hub`; otherwise
-it gets its own entry. Switched off, it leaves both.
+switch of its page). Switched on while hub-desktop starts with your login, `tasks`, `rules` and `testing` go into
+`start_with_hub`; every other app, and each of the three otherwise, gets its
+own entry. Switched off, it leaves both.
 
 ## In the terminal
 
