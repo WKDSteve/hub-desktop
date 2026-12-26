@@ -14,7 +14,7 @@ Nur da, wenn es etwas zu zeigen gibt: ein Testing-Export-Ordner in `config.json`
 
 ## Optionen
 
-Das Aussehen der Seite, ihre Sprache und der CI-Beobachter (an oder aus, Minuten zwischen zwei Runden).
+Das Aussehen der Seite, ihre Sprache, der CI-Beobachter (an oder aus, Minuten zwischen zwei Runden) und die automatischen Updates.
 
 ## Über
 

@@ -234,7 +234,7 @@ newer schema (`hub-catalog/2`) is refused, keys it does not know are ignored, an
 cannot be put in it. A file that cannot be used is reported in the console of the hub and ignored. A hidden app is
 not listed, not started and its page is not served.
 
-An app built on the kit (Tasks, Rules) that runs has a **Stop** entry in the menu of its tile: the hub runs
+An app built on the kit (Tasks, Rules, Testing, Telemetry, pult) that runs has a **Stop** entry in the menu of its tile: the hub runs
 `<program> stop` of that app, nothing else.
 
 ## Update the apps
