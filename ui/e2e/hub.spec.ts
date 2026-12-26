@@ -846,6 +846,35 @@ test('Help: the menu by keyboard, the shortcuts, the question mark, in both lang
   await expect(page.getByRole('dialog', { name: 'Dokumentation' }).getByRole('article')).toContainText('das Menü der Kachel');
 });
 
+// APG modal dialog, for the one dialog of the hub: the focus goes in, Tab never reaches the page behind it, Escape
+// closes it, and the focus is back where it was.
+test('the help window holds the focus and gives it back', async ({ page, hub }) => {
+  await hub.open(page);
+  const opener = page.getByRole('menuitem', { name: 'Help', exact: true });
+  await opener.focus();
+  await page.keyboard.press('?');
+  const help = page.getByRole('dialog', { name: 'Documentation' });
+  await expect(help).toBeVisible();
+  const at = (): Promise<string> =>
+    help.evaluate((d) => {
+      const el = document.activeElement;
+      // between the last and the first field the browser has the focus itself, which the page sees as its body
+      return el === null || el === document.body ? 'browser' : d.contains(el) ? 'inside' : 'outside';
+    });
+  await expect.poll(at).toBe('inside');
+  const seen: string[] = [];
+  for (const key of ['Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab']) {
+    await page.keyboard.press(key);
+    seen.push(await at());
+  }
+  expect(seen).not.toContain('outside');
+  expect(seen).toContain('inside');
+  await page.keyboard.press('Escape');
+  if (await help.isVisible()) await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
 test('the areas behind Apps are loaded with the first one that is opened, not with the start', async ({ page, hub }) => {
   const asked: string[] = [];
   page.on('request', (r) => {
