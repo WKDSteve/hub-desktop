@@ -554,6 +554,11 @@ LOCALAPPDATA={:?}",
         assert!(help.status.success(), "{word}: {help:?}");
         assert!(text(&help).contains(expect), "{word}: {}", text(&help));
     }
+    // `start --all` starts every app of the kit: its help names each one.
+    let help = text(&run(&env, &["help", "start"]));
+    for entry in catalog::CATALOG.iter().filter(|e| e.is_kit_hub()) {
+        assert!(help.contains(entry.id), "{}: {help}", entry.id);
+    }
 }
 
 #[test]
