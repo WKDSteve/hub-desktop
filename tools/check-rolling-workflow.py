@@ -3,7 +3,8 @@
 
 The rolling build (.github/workflows/rolling.yml) builds Windows on the self-hosted runner and
 Linux and macOS on hosted runners; all three legs are required (macOS since 2026-11-30, after 10 green
-runs in a row). Three things went wrong or nearly so and are checked here as text, since a workflow
+runs in a row). The one exception of the rolling build, a Mac GitHub does not have, is decided by
+tools/rolling-files.py. Three things went wrong or nearly so and are checked here as text, since a workflow
 cannot be run locally:
 
   * publish must not run when a required leg failed, and never from a cancelled run:
@@ -14,10 +15,12 @@ cannot be run locally:
   * an archive listing is never piped into `grep -q`: GNU tar dies of SIGPIPE when a line follows
     the match, and pipefail turns that into a red Linux leg (the first run failed so).
 
-In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows, the Linux
-and the macOS file with `test -f` before it counts, and the Linux and the macOS leg are `experimental: false`. The
-rolling build expects exactly 3 files; the release 4, the bare Windows program beside its archive (a hub of a tag
-release updates itself from it), required with `test -f` too.
+In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows and the Linux
+file with `test -f`, and the Linux and the macOS leg are `experimental: false`. The rolling build asks
+tools/rolling-files.py, with the jobs of its own run, what goes up (`expect:` and the words of the page come from
+it; reading the jobs needs `actions: read`). The release requires the macOS file with `test -f` too and expects
+exactly 4 files: the three archives and the bare Windows program beside them (a hub of a tag release updates itself
+from it).
 
 The channel of a build (crates/hub-desktop/src/channel.rs) is compiled in by these workflows: every build of the
 release sets `HUB_DESKTOP_RELEASE: "1"` (both build jobs) and none sets `HUB_DESKTOP_BUILD`; the rolling build never
@@ -157,7 +160,7 @@ def release_problems(text: str) -> list[str]:
 
 
 def all_legs_required(build: str, job_name: str, publish: str,
-                      files: tuple[tuple[str, str], ...] = ROLLING_FILES) -> list[str]:
+                      files: tuple[tuple[str, str], ...]) -> list[str]:
     """Linux and macOS are no experimental legs, publish requires every file and expects exactly that many."""
     found = leg_required(build, job_name, "linux") + leg_required(build, job_name, "macos")
     found += required_files(publish, files)
@@ -168,13 +171,31 @@ def all_legs_required(build: str, job_name: str, publish: str,
     return found
 
 
+def files_decided(publish: str) -> list[str]:
+    """publish asks tools/rolling-files.py what goes up, about this very run, and does what it answers."""
+    wanted = (
+        (r"^      actions: read\b", "publish: it may not read the jobs of the run (actions: read)"),
+        (r"^        id: files$", "publish: no step has the id files"),
+        (r"^\s+gh api \"repos/\$GITHUB_REPOSITORY/actions/runs/\$GITHUB_RUN_ID/jobs\?per_page=100\" > jobs\.json$",
+         "publish: it does not ask for the jobs of this run"),
+        (r"^\s+python3 tools/rolling-files\.py --dist dist --notes \.github/rolling-notes\.md --notes-out rolling-notes\.md"
+         r" \\\n\s+< jobs\.json >> \"\$GITHUB_OUTPUT\"$",
+         "publish: tools/rolling-files.py does not decide which files go up"),
+        (r"^\s+expect: \$\{\{ steps\.files\.outputs\.expect \}\}$",
+         "publish: expect is not the number tools/rolling-files.py gives"),
+        (r"^\s+notes-file: rolling-notes\.md$", "publish: the page does not get the words of tools/rolling-files.py"),
+    )
+    return [problem for pattern, problem in wanted if not re.search(pattern, publish, re.M)]
+
+
 def problems(text: str) -> list[str]:
     publish = job(text, "publish")
     if not publish:
         return ["no publish job"]
     found = publish_guard(publish, "build")
     build = job(text, "build")
-    found += all_legs_required(build, "build", publish)
+    found += leg_required(build, "build", "linux") + leg_required(build, "build", "macos")
+    found += required_files(publish) + files_decided(publish)
     upload = re.search(r"^\s+name: (rolling-.*)$", build, re.M)
     if not upload or "needs.prepare.outputs.short" not in upload.group(1):
         found.append("build: the artifact name is not bound to needs.prepare.outputs.short")

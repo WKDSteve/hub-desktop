@@ -1,11 +1,13 @@
 """Tests of tools/check-rolling-workflow.py: each guard, taken out of a good workflow, is reported."""
 
 import importlib.util
+import json
 import os
 import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -39,20 +41,27 @@ GOOD = """jobs:
   publish:
     needs: [prepare, build]
     if: ${{ !cancelled() && needs.prepare.outputs.current == 'true' && needs.build.result != 'failure' }}
+    permissions:
+      actions: read
     steps:
       - uses: actions/download-artifact@x
         with:
           pattern: rolling-*-${{ needs.prepare.outputs.short }}
-      - run: |
+      - name: Which files go up
+        id: files
+        run: |
           test -f dist/hub-desktop-windows-x86_64.exe
           test -f dist/hub-desktop-x86_64-unknown-linux-gnu.tar.gz
-          test -f dist/hub-desktop-aarch64-apple-darwin.tar.gz
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
+          python3 tools/rolling-files.py --dist dist --notes .github/rolling-notes.md --notes-out rolling-notes.md \\
+            < jobs.json >> "$GITHUB_OUTPUT"
       - run: |
           tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
-          expect: 3
+          expect: ${{ steps.files.outputs.expect }}
           notices: notices/THIRD_PARTY_NOTICES.md
+          notes-file: rolling-notes.md
 """
 
 
@@ -241,17 +250,22 @@ class CheckRollingRequiredLegs(unittest.TestCase):
         text = GOOD.replace("- name: macos\n            experimental: false", "- name: macos\n            experimental: true")
         self.assertIn("build: the macos leg is not experimental: false", check.problems(text))
 
-    def test_rolling_without_the_macos_file_check(self):
-        text = GOOD.replace("          test -f dist/hub-desktop-aarch64-apple-darwin.tar.gz\n", "")
-        self.assertIn("publish: no test -f requires the macOS file", check.problems(text))
-
-    def test_rolling_that_counts_its_files(self):
-        text = GOOD.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
-        self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
-                      check.problems(text))
+    def test_rolling_publish_that_does_not_let_the_tool_decide(self):
+        for old, new, words in (
+            ("      actions: read\n", "", "may not read the jobs"),
+            ("        id: files\n", "", "no step has the id files"),
+            ("actions/runs/$GITHUB_RUN_ID/jobs", "actions/runs/1/jobs", "does not ask for the jobs"),
+            ("< jobs.json >>", "< other.json >>", "does not decide which files go up"),
+            ("expect: ${{ steps.files.outputs.expect }}", "expect: 3", "not the number"),
+            ("notes-file: rolling-notes.md", "notes-file: .github/rolling-notes.md", "does not get the words"),
+        ):
+            with self.subTest(words=words):
+                self.assertEqual(GOOD.count(old), 1, old)
+                found = check.problems(GOOD.replace(old, new))
+                self.assertTrue(any(words in line for line in found), found)
 
     def test_a_rolling_build_with_the_mark_of_a_tag_release(self):
-        text = GOOD.replace("expect: 3", 'expect: 3\n        env:\n          HUB_DESKTOP_RELEASE: "1"')
+        text = GOOD.replace("          notes-file:", '        env:\n          HUB_DESKTOP_RELEASE: "1"\n          notes-file:')
         self.assertIn("the rolling build sets HUB_DESKTOP_RELEASE (the mark of a tag release)", check.problems(text))
 
 
@@ -264,39 +278,57 @@ def git_bash() -> str | None:
 
 
 @unittest.skipUnless(git_bash(), "n/a  no bash here")
-class RunWhichFilesAreThere(unittest.TestCase):
-    """The step of the real rolling.yml, run on a folder: a missing leg stops publish and is named."""
+class RunWhichFilesGoUp(unittest.TestCase):
+    """The step of the real rolling.yml, run on a folder, with `gh` answering the jobs of a run."""
 
     FILES = {
         "windows": "hub-desktop-windows-x86_64.exe",
         "linux": "hub-desktop-x86_64-unknown-linux-gnu.tar.gz",
         "macos": "hub-desktop-aarch64-apple-darwin.tar.gz",
     }
+    NOT_ACQUIRED = {"conclusion": "cancelled", "runner_id": 0, "steps": []}
 
-    def run_step(self, legs: list[str]) -> tuple[int, str]:
+    def run_step(self, legs: list[str], **changed) -> tuple[int, str]:
         text = (HERE.parent / ".github" / "workflows" / "rolling.yml").read_text(encoding="utf-8")
-        found = re.search(r"^      - name: Which files are there\n        run: \|\n((?:          .*\n)+)", text, re.M)
-        assert found, "rolling.yml has no step 'Which files are there'"
+        found = re.search(r"^      - name: Which files go up\n(?:        .*\n)*?        run: \|\n((?:          .*\n)+)",
+                          text, re.M)
+        assert found, "rolling.yml has no step 'Which files go up'"
+        jobs = [{"name": f"build ({leg})", "conclusion": "success", "runner_id": 7, "steps": [{}],
+                 **changed.get(leg, {})} for leg in self.FILES]
         with tempfile.TemporaryDirectory() as folder:
-            os.mkdir(os.path.join(folder, "dist"))
+            root = pathlib.Path(folder)
+            for part in ("dist", "tools", ".github"):
+                (root / part).mkdir()
+            shutil.copy(HERE / "rolling-files.py", root / "tools")
+            shutil.copy(HERE.parent / ".github" / "rolling-notes.md", root / ".github")
+            (root / "answer.json").write_text(json.dumps({"jobs": jobs}), encoding="utf-8")
             for leg in legs:
-                pathlib.Path(folder, "dist", self.FILES[leg]).write_bytes(b"x")
-            done = subprocess.run([git_bash(), "--noprofile", "--norc", "-e", "-o", "pipefail", "-c",
-                                   textwrap.dedent(found.group(1))],
-                                  cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=60)
-        return done.returncode, done.stdout
+                (root / "dist" / self.FILES[leg]).write_bytes(b"x")
+            python = pathlib.Path(sys.executable).as_posix()
+            script = f'gh() {{ cat answer.json; }}\npython3() {{ "{python}" "$@"; }}\n' + textwrap.dedent(found.group(1))
+            env = {**os.environ, "GITHUB_OUTPUT": "output", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1"}
+            done = subprocess.run([git_bash(), "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+                                  cwd=folder, env=env, capture_output=True, timeout=60)
+            out = root / "output"
+            return done.returncode, out.read_text(encoding="utf-8") if out.exists() else ""
 
-    def test_all_three_files_pass(self):
-        code, out = self.run_step(["windows", "linux", "macos"])
-        self.assertEqual(code, 0, out)
-        self.assertNotIn("::error::", out)
+    def test_all_three_files_go_up(self):
+        self.assertEqual(self.run_step(["windows", "linux", "macos"]), (0, "expect=3\nmacos=true\n"))
 
-    def test_each_missing_leg_stops_and_is_named(self):
-        for leg in self.FILES:
+    def test_a_mac_github_did_not_have_is_left_out(self):
+        self.assertEqual(self.run_step(["windows", "linux"], macos=self.NOT_ACQUIRED), (0, "expect=2\nmacos=false\n"))
+
+    def test_a_red_mac_stops_the_step(self):
+        code, out = self.run_step(["windows", "linux"], macos={"conclusion": "failure"})
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, "")
+
+    def test_windows_and_linux_are_never_left_out(self):
+        for leg in ("windows", "linux"):
             with self.subTest(leg=leg):
-                code, out = self.run_step([other for other in self.FILES if other != leg])
-                self.assertEqual(code, 1, out)
-                self.assertEqual(re.findall(r"::error::no file of the (\w+) leg", out), [leg])
+                code, out = self.run_step([other for other in self.FILES if other != leg], **{leg: self.NOT_ACQUIRED})
+                self.assertNotEqual(code, 0)
+                self.assertEqual(out, "")
 
 
 class CheckMain(unittest.TestCase):

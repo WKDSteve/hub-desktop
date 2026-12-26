@@ -433,3 +433,6 @@ The rolling build has one channel, `latest`: the newest commit of `main` whose C
 green CI run and only ever moving forward. Releases are separate (`vX.Y.Z`). The channels an app has switched on
 are the `channels:` line of the prepare step in `.github/workflows/rolling.yml`; `nightly` (the tip of `main`) and
 `stable` (a `latest` that has stayed up for 14 days) are not switched on.
+
+Every build holds the files for Windows, Linux and macOS, with one exception: when GitHub has no Mac to build on,
+`latest` goes up without the macOS file, and its page says so. A later build brings the file back.
