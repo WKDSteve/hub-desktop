@@ -14,7 +14,7 @@ Shown only when there is something to show: a testing export folder named in `co
 
 ## Options
 
-The look of the page, its language, and the CI watcher (on or off, the minutes between two rounds).
+The look of the page, its language, the CI watcher (on or off, the minutes between two rounds) and the automatic updates.
 
 ## About
 
