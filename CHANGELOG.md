@@ -34,6 +34,9 @@ The notable changes of hub-desktop, newest first. The notes of a release are in 
 
 - A tagged install refuses a file that is not the build of its tag.
 - `uninstall.ps1` names the file it cannot remove.
+- The hub does not install a build of itself that has no attestation.
+- An update of the hub keeps `--no-path`, downloads nothing when GitHub does not answer the comparison, and a
+  failed install no longer blocks the updates of the apps until a restart.
 
 ## 0.1.0 - 2026-11-16
 

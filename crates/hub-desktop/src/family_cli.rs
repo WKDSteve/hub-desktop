@@ -84,6 +84,44 @@ fn path_store(env: &Env) -> Option<Option<&'static dyn UserPath>> {
     Some(Some(&cli_entry::SystemPath))
 }
 
+/// Whether hub-desktop was installed here with `install --no-path`: its starter is there, and the folder of the
+/// starters is not on the `PATH` of the user. Anything that cannot be told is no.
+#[must_use]
+pub fn path_declined(env: &Env, store: &dyn UserPath) -> bool {
+    let Some(dir) = cli_entry::starter_dir(env) else {
+        return false;
+    };
+    if !cli_entry::starter_files(&dir, OWN_COMMAND)
+        .iter()
+        .any(|file| file.is_file())
+    {
+        return false;
+    }
+    let Ok(now) = store.read() else {
+        return false;
+    };
+    let value = now.map(|(value, _)| value).unwrap_or_default();
+    let local = env
+        .get("LOCALAPPDATA")
+        .map(|v| v.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let fold = |text: &str| {
+        text.trim()
+            .replace("%LOCALAPPDATA%", &local)
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase()
+    };
+    let want = fold(&dir.to_string_lossy());
+    !value.split(';').any(|entry| fold(entry) == want)
+}
+
+/// [`path_declined`] with the `PATH` this system keeps for the user; no where it keeps none (and in a test).
+#[must_use]
+pub fn path_declined_here(env: &Env) -> bool {
+    matches!(path_store(env), Some(Some(store)) if path_declined(env, store))
+}
+
 /// The apps of the family that are installed here, with the command each gets: hub-desktop itself first (when its
 /// installed program is there), then the catalog in its order. A look at files and ports, nothing is started.
 pub async fn wanted(env: &Env) -> Vec<Wanted> {
@@ -739,5 +777,39 @@ mod tests {
         };
         assert!(!none.healthy());
         assert!(none.text().contains("no folder"));
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    struct Stored(&'static str);
+
+    impl UserPath for Stored {
+        fn read(&self) -> Result<Option<(String, bool)>, String> {
+            Ok(Some((self.0.to_owned(), true)))
+        }
+
+        fn write(&self, _value: &str, _expand: bool) -> Result<(), String> {
+            Err("not written in this test".to_owned())
+        }
+    }
+
+    #[test]
+    fn the_choice_no_path_is_read_from_the_starter_and_the_path_of_the_user() {
+        let scratch = appkit_scratch::Scratch::new("hub-path-declined");
+        let env = Env::from_pairs([(family::FAMILY_DIR_VAR, scratch.path().as_os_str())]);
+        let dir = cli_entry::starter_dir(&env).expect("a starter folder");
+        // no starter: never installed with a command, nothing was declined
+        assert!(!path_declined(&env, &Stored("C:/other")));
+        std::fs::create_dir_all(&dir).expect("the folder");
+        for file in cli_entry::starter_files(&dir, OWN_COMMAND) {
+            std::fs::write(file, "starter").expect("a starter");
+        }
+        assert!(path_declined(&env, &Stored("C:/other")));
+        let listed: &'static str =
+            Box::leak(format!("C:/other;{}/", dir.display()).into_boxed_str());
+        assert!(!path_declined(&env, &Stored(listed)));
     }
 }

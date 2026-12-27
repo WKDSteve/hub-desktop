@@ -159,6 +159,8 @@ pub enum Verdict {
     Attested,
     /// `gh` says the attestation is wrong: the file is not what that workflow built.
     Wrong,
+    /// GitHub has no attestation for the file.
+    Missing,
     /// It could not be checked (no attestation, no network, not signed in, out of time): the line that says
     /// why, if there is one.
     NotChecked(Option<String>),
@@ -182,6 +184,8 @@ pub fn verdict(ran: &Ran) -> Verdict {
     .any(|sign| said.contains(sign));
     if wrong && ran.code.is_some() {
         Verdict::Wrong
+    } else if ran.code.is_some() && said.contains("http 404") && said.contains("/attestations/") {
+        Verdict::Missing
     } else {
         Verdict::NotChecked(ran.lines.iter().find(|l| !l.trim().is_empty()).cloned())
     }
@@ -588,6 +592,10 @@ pub struct UpdateConfig {
     /// A build whose attestation could not be checked is not installed (`update.require_attestation` in
     /// `config.json`; off: it is installed with a note).
     pub require_attestation: bool,
+    /// The hub was installed with `install --no-path`: its own update leaves the `PATH` of the user alone too.
+    pub no_path: bool,
+    /// How long after a hand-over the hub may still be there before the install counts as failed.
+    pub hand_over_wait: Duration,
     /// The hub itself: where its update comes from. A local build unless told ([`UpdateConfig::for_hub`]).
     pub hub: SelfBuild,
     /// A person may ask which releases of the hub there are (`gh release list`). Off unless told: a hub of a test
@@ -605,6 +613,8 @@ impl UpdateConfig {
             step_timeout: Duration::from_secs(600),
             attest_timeout: Duration::from_secs(60),
             require_attestation: false,
+            no_path: false,
+            hand_over_wait: crate::update_lock::HAND_OVER,
             hub: SelfBuild::this(Channel::Local),
             ask_releases: false,
         }
@@ -628,6 +638,20 @@ impl UpdateConfig {
     #[must_use]
     pub fn requiring_attestation(mut self, require: bool) -> Self {
         self.require_attestation = require;
+        self
+    }
+
+    /// With the choice of the person at `install` ([`UpdateConfig::no_path`]).
+    #[must_use]
+    pub fn without_path(mut self, no_path: bool) -> Self {
+        self.no_path = no_path;
+        self
+    }
+
+    /// With another [`UpdateConfig::hand_over_wait`].
+    #[must_use]
+    pub fn handing_over_within(mut self, wait: Duration) -> Self {
+        self.hand_over_wait = wait;
         self
     }
 
@@ -1322,9 +1346,25 @@ impl Updater {
             self.run_app(next).await;
             if next == SELF_ID && self.replaced() {
                 self.leave_the_queue();
+                let this = Arc::clone(&self);
+                tokio::spawn(async move { this.give_up_hand_over().await });
                 return;
             }
         }
+    }
+
+    /// The install that was handed over stops this hub. Still here after [`UpdateConfig::hand_over_wait`]: it failed,
+    /// and the updates of the apps (and another try of the hub) are open again.
+    async fn give_up_hand_over(self: Arc<Self>) {
+        tokio::time::sleep(self.cfg.hand_over_wait).await;
+        self.say(
+            SELF_ID,
+            "This hub was not stopped: the install of the new build failed.".to_owned(),
+        );
+        self.change(SELF_ID, |job| {
+            job.state = JobState::Failed;
+            job.parts = vec![PartView::of("native", Outcome::Failed("install_failed"))];
+        });
     }
 
     /// After the hand-over of the install of the hub: what is still queued is not started (it would end with this
@@ -1782,11 +1822,24 @@ impl Updater {
             .then(|| ran.lines.last().cloned().unwrap_or_default())
     }
 
+    /// The arguments of the `install` of a new build of the hub.
+    pub(crate) fn own_install_args(&self) -> &'static [&'static std::ffi::OsStr] {
+        static PLAIN: std::sync::LazyLock<[&std::ffi::OsStr; 1]> =
+            std::sync::LazyLock::new(|| ["install".as_ref()]);
+        static NO_PATH: std::sync::LazyLock<[&std::ffi::OsStr; 2]> =
+            std::sync::LazyLock::new(|| ["install".as_ref(), "--no-path".as_ref()]);
+        if self.cfg.no_path {
+            NO_PATH.as_slice()
+        } else {
+            PLAIN.as_slice()
+        }
+    }
+
     /// Start the `install` of a new build apart from this process, which it needs gone: it stops the hub that runs, and
     /// it cannot replace the file of a program that runs.
     pub fn hand_over(&self, ready: Prepared, held: Option<&Held>) -> Outcome {
         let id = SELF_ID;
-        let install = Step::new(&ready.program, &["install".as_ref()], &ready.dir).keeping();
+        let install = Step::new(&ready.program, self.own_install_args(), &ready.dir).keeping();
         self.change(id, |job| job.step = Some("handing_over"));
         self.say(id, install.shown());
         // Said before it runs: it ends this process, or this process ends for it.
@@ -1902,9 +1955,10 @@ impl Updater {
             ],
             dir,
         );
+        // Without an answer the rolling build may be the older one: nothing is downloaded on a guess.
         let said = match self.step_in(id, "looking", compare, RELEASES_TIMEOUT).await {
             Ok(ran) if ran.ok() => ran.lines.last().cloned().unwrap_or_default(),
-            _ => String::new(),
+            _ => return Err("no_answer"),
         };
         Ok(match said.trim() {
             "ahead" => Stand::Newer(format!("the rolling build {newest}")),
@@ -2182,7 +2236,15 @@ impl Updater {
                 );
                 ("failed", Err("attestation_failed"))
             }
-            Verdict::NotChecked(_) if strict => {
+            // Every build of the hub is attested: one without is not its own.
+            Verdict::Missing if id == SELF_ID => {
+                self.say(
+                    id,
+                    format!("{name}: there is no attestation for this file: nothing is run."),
+                );
+                ("failed", Err("attestation_failed"))
+            }
+            Verdict::NotChecked(_) | Verdict::Missing if strict => {
                 let why = if self.cfg.require_attestation {
                     "update.require_attestation is set"
                 } else {
@@ -2196,7 +2258,7 @@ impl Updater {
                 );
                 ("not_checked", Err("attestation_required"))
             }
-            Verdict::NotChecked(_) => {
+            Verdict::NotChecked(_) | Verdict::Missing => {
                 self.say(
                     id,
                     format!("{name}: its attestation could not be checked (see above); installing on its sums."),

@@ -187,6 +187,10 @@ struct Setup {
     build: Option<&'static str>,
     /// The releases of the hub may be asked for (a hub of a person; off in a hub of a test).
     ask_releases: bool,
+    /// The hub was installed with `--no-path`.
+    no_path: bool,
+    /// How long a handed-over hub may stay before the install counts as failed.
+    hand_over_wait: std::time::Duration,
 }
 
 impl Default for Setup {
@@ -201,6 +205,8 @@ impl Default for Setup {
             version: "0.1.0",
             build: None,
             ask_releases: true,
+            no_path: false,
+            hand_over_wait: std::time::Duration::from_secs(120),
         }
     }
 }
@@ -256,6 +262,8 @@ impl Hub {
                 Arc::clone(&launcher),
                 UpdateConfig::new(setup.role, tools, Some(machine.path("cfg-hub/updates")))
                     .requiring_attestation(setup.require_attestation)
+                    .without_path(setup.no_path)
+                    .handing_over_within(setup.hand_over_wait)
                     .asking_releases(setup.ask_releases)
                     .for_hub(SelfBuild {
                         channel: setup.channel,
@@ -1942,6 +1950,114 @@ async fn a_hub_of_a_tag_release_updates_itself_to_the_newest_higher_tag_release(
             "install".to_owned()
         )]
     );
+    hub.server.shutdown().await;
+}
+
+/// Every build of the hub is attested: a file GitHub has no attestation for is not installed.
+#[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
+async fn a_hub_build_without_any_attestation_is_not_installed() {
+    let hub = Hub::new(
+        "hub-update-self-unattested",
+        Setup {
+            tasks_web: false,
+            channel: Channel::Tag,
+            version: "0.9.0",
+            ..Setup::default()
+        },
+        Box::new(|name, step| {
+            if name == "gh" && arg(step, 0) == "release" && arg(step, 1) == "list" {
+                return ok(&["v0.10.0"]);
+            }
+            if name == "gh" && arg(step, 0) == "attestation" {
+                return fail(&["Error: HTTP 404: Not Found (https://api.github.com/repos/WKDSteve/hub-desktop/attestations/sha256:0a)"]);
+            }
+            hub_release(name, step, false, &ok(&["hub-desktop 0.10.0"]))
+        }),
+    )
+    .await;
+    let reply = hub.post("/api/hub/update-self", "{}").await;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    let job = hub.self_finished().await;
+    assert_eq!(
+        part(&job, "native")["result"],
+        "attestation_failed",
+        "{job}"
+    );
+    assert_eq!(hub.apart(), [], "nothing is started");
+    hub.server.shutdown().await;
+}
+
+/// `install --no-path` stays chosen over an update, and a hand-over that left the hub running ends as a failure that
+/// can be tried again.
+#[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
+async fn a_hand_over_keeps_no_path_and_fails_when_the_hub_stays() {
+    let hub = Hub::new(
+        "hub-update-self-stays",
+        Setup {
+            tasks_web: false,
+            channel: Channel::Tag,
+            version: "0.9.0",
+            no_path: true,
+            hand_over_wait: std::time::Duration::from_millis(100),
+            ..Setup::default()
+        },
+        tag_releases(&["v0.10.0"]),
+    )
+    .await;
+    let reply = hub.post("/api/hub/update-self", "{}").await;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    let job = hub.self_finished().await;
+    assert_eq!(part(&job, "native")["result"], "handed_over", "{job}");
+    assert_eq!(
+        hub.apart(),
+        [(
+            "hub-desktop-windows-x86_64.exe".to_owned(),
+            "install --no-path".to_owned()
+        )]
+    );
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        if hub.updates().await["hub"]["job"]["state"] == "failed" {
+            break;
+        }
+    }
+    let doc = hub.updates().await;
+    assert_eq!(doc["hub"]["job"]["state"], "failed", "{doc}");
+    let again = hub.post("/api/hub/update-self", "{}").await;
+    assert_eq!(again.json()["result"], "queued", "{again:?}");
+    hub.server.shutdown().await;
+}
+
+/// A comparison GitHub does not answer downloads nothing: the rolling build could be the older one.
+#[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
+async fn a_comparison_without_an_answer_downloads_nothing() {
+    let hub = Hub::new(
+        "hub-update-self-no-compare",
+        Setup {
+            tasks_web: false,
+            build: Some("aaaaaaa"),
+            ..Setup::default()
+        },
+        Box::new(|name, step| {
+            if name == "gh" && arg(step, 0) == "release" && arg(step, 1) == "view" {
+                return ok(&["Rolling build (bbbbbbb)"]);
+            }
+            if name == "gh" && arg(step, 0) == "api" {
+                return fail(&["error connecting to api.github.com"]);
+            }
+            hub_release(name, step, false, &ok(&["hub-desktop 0.1.0"]))
+        }),
+    )
+    .await;
+    let reply = hub.post("/api/hub/update-self", "{}").await;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    let job = hub.self_finished().await;
+    assert_eq!(part(&job, "native")["result"], "no_answer", "{job}");
+    let seen = hub.seen();
+    assert_eq!(seen.len(), 2, "{seen:?}");
     hub.server.shutdown().await;
 }
 

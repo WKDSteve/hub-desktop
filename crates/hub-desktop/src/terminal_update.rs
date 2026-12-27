@@ -177,6 +177,7 @@ pub async fn run(env: &Env, what: What) -> Result<i32, String> {
     let file = crate::config::load_file(&dir).map_err(|e| e.to_string())?;
     let cfg = UpdateConfig::new(Role::of(env), Tools::find(env), Some(dir.join("updates")))
         .requiring_attestation(file.app.update.require_attestation)
+        .without_path(crate::family_cli::path_declined_here(env))
         .for_hub(SelfBuild::this(Channel::of(env)));
     let voice: Voice = Box::new(|line| println!("{line}"));
     let updater = updater(env, cfg, Arc::new(SystemRunner), voice);
@@ -321,7 +322,7 @@ async fn install_and_wait(
 ) -> Result<i32, String> {
     let failed = |code: &str| format!("not updated: {}", reason(code));
     // The hub it starts again stays.
-    let step = Step::new(&ready.program, &["install".as_ref()], &ready.dir).keeping();
+    let step = Step::new(&ready.program, updater.own_install_args(), &ready.dir).keeping();
     match updater.step(SELF_ID, "installing", step).await {
         Ok(ran) if ran.ok() => {}
         _ => return Err(failed("install_failed")),
