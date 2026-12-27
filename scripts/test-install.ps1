@@ -173,6 +173,7 @@ try {
     try {
         $r = Invoke-Script 'uninstall.ps1' @()
         Write-Check ($r.Code -ne 0 -and $r.Text -notmatch '(?m)^removed ') 'a program that cannot be removed is an error'
+        Write-Check ($r.Text -match 'cannot remove') 'and the message says which file'
         Write-Check (Test-Path -LiteralPath $exe) 'and it is still there'
     }
     finally {

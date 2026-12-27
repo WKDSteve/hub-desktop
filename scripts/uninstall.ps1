@@ -89,8 +89,8 @@ foreach ($name in 'hub-desktop.exe', 'hub-desktop.exe.new') {
     $file = Join-Path $dir $name
     if (Test-Path -LiteralPath $file) {
         try { Remove-Item -LiteralPath $file -Force }
-        catch { Stop-Uninstall "cannot remove ${file}: $($_.Exception.Message)" }
-        if (Test-Path -LiteralPath $file) { Stop-Uninstall "$file is still there" }
+        catch { Exit-Uninstall "cannot remove ${file}: $($_.Exception.Message)" }
+        if (Test-Path -LiteralPath $file) { Exit-Uninstall "$file is still there" }
     }
 }
 if (-not (Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) {
