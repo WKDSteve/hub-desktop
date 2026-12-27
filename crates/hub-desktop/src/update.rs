@@ -1748,6 +1748,19 @@ impl Updater {
             .version_of(id, &program, &dir)
             .await
             .ok_or(Outcome::Failed("install_failed"))?;
+        // A tag release is what its tag says: another file under it (an older build, attested all the same) would
+        // take the hub back.
+        if self.cfg.hub.channel == Channel::Tag
+            && version != crate::version_line_of(tag.trim_start_matches('v'), None)
+        {
+            self.say(
+                id,
+                format!(
+                    "The file of the release {tag} is not its build ({version}): nothing is run."
+                ),
+            );
+            return Err(Outcome::Failed("install_failed"));
+        }
         Ok(Prepared {
             program,
             dir,

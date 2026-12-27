@@ -1945,6 +1945,30 @@ async fn a_hub_of_a_tag_release_updates_itself_to_the_newest_higher_tag_release(
     hub.server.shutdown().await;
 }
 
+/// The file under a tag must be the build of that tag: an older one, attested all the same, is not installed.
+#[tokio::test]
+#[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
+async fn a_file_that_is_not_the_build_of_its_tag_is_not_installed() {
+    let hub = Hub::new(
+        "hub-update-self-tag-other",
+        Setup {
+            tasks_web: false,
+            channel: Channel::Tag,
+            version: "0.9.0",
+            ..Setup::default()
+        },
+        // the newest tag is v0.11.0, the file answers 0.10.0
+        tag_releases(&["v0.11.0", "v0.9.0"]),
+    )
+    .await;
+    let reply = hub.post("/api/hub/update-self", "{}").await;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    let job = hub.self_finished().await;
+    assert_eq!(part(&job, "native")["result"], "install_failed", "{job}");
+    assert_eq!(hub.apart(), [], "nothing is started");
+    hub.server.shutdown().await;
+}
+
 /// A hub of the newest tag release is up to date (nothing downloaded, nothing started, no jump to `latest`); a list
 /// that cannot be read is a failure before anything is downloaded.
 #[tokio::test]
