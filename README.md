@@ -337,6 +337,9 @@ What protects the hub, how a session ends and what is not covered is in [docs/SE
 
 ## Testing monitor
 
+What a report file must be, and which plugin writes what where: the
+[report contract](https://github.com/WKDSteve/lib.nvim/blob/main/docs/report-contract.md) of lib.nvim.
+
 Name the export folder of [testing.nvim](https://github.com/WKDSteve/testing.nvim) in `config.json`
 (`{ "testing_export": "C:/results/export" }`, an absolute folder) and the page shows a **Testing** section with a
 light for each repository: red, check (partly run, outdated, CI running or unknown), green, or no result. Next to
