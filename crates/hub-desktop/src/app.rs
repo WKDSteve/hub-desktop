@@ -21,7 +21,6 @@ use crate::overlay::Overlay;
 use crate::prefs::Prefs;
 use crate::releases::Releases;
 use crate::server::{self, ServerConfig};
-use crate::ui::UiFiles;
 use crate::update::{SelfBuild, SystemRunner, Tools, UpdateConfig, Updater};
 use crate::webserve::{self, WebServer};
 use appkit_hub::Limits;
@@ -247,7 +246,7 @@ pub async fn serve_until(
         pairing_ttl: Duration::from_secs(60),
         control_secret: control.clone(),
         instance: instance.clone(),
-        ui: Arc::new(UiFiles::embedded()),
+        ui: Arc::new(crate::ui::embedded()),
         detector: Arc::clone(&detector),
         launcher: Arc::clone(&launcher),
         prefs: Arc::clone(&prefs),
