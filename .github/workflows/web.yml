@@ -47,6 +47,10 @@ jobs:
         working-directory: ui
         env:
           WEB_BUILD: ${{ github.ref_name }}
+          # What the window "Versions" says of this build (ui/src/lib/buildInfo.ts); a branch is no tag and is left out there.
+          APP_COMMIT: ${{ github.sha }}
+          APP_TAG: ${{ github.ref_name }}
+          APP_BUILD_NUMBER: ${{ github.run_number }}
         run: pnpm web:build
       # The built file itself, from disk, in Chrome: what is published is what was tested.
       - name: Open the file from disk in Chrome

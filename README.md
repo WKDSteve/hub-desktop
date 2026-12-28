@@ -70,7 +70,8 @@ only); its `install.sh` installs exactly that release.
 - **Updates** with one click per tile, or all at once with **Update all**: the program from its release, the web
   variant from its clone (see below).
 - **About** (its own tab): the version and build, the repository and license, the newest version release and the
-  update of the hub itself.
+  update of the hub itself. **Versions** there and in the Help menu shows what the hub is made of (version, commit,
+  release, the kit it is built with) and copies it as text for a report.
 - **Help**: the menu **Help** in the bar (also `Alt`+`H`, or `?` for the documentation window) explains the tabs, the
   actions of a tile, updating and the keys, in English and German, with no network.
 - Later: handing work from one app to another, and report viewers.

@@ -18,6 +18,10 @@ export const DE: Record<string, string> = {
   'Start at login': 'Beim Anmelden starten',
   'An update is on its way': 'Eine Aktualisierung läuft schon',
 
+  // The window "Versions"
+  Versions: 'Versionen',
+  'The versions could not be loaded. Load the page again.': 'Die Versionen ließen sich nicht laden. Lade die Seite neu.',
+
   // The bar
   'Filter the apps': 'Apps filtern',
   'Filter  (/)': 'Filter  (/)',

@@ -183,8 +183,9 @@ jobs:
       # start. Over it: find what grew before raising it. Measured 354 kB on 2026-12-21 (180 kB before the help): the
       # documentation window of the kit is 112 kB of it (markdown-it and its entity table), in a file of its own that
       # is read when the help opens; the menu bar and texts of the kit and the pages of the help are the rest.
+      # 390 -> 410 kB on 2026-12-28, measured 390.6 kB: the window "Versions" (9.7 kB, a file of its own, read when it opens).
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist --budget 390
+        run: python3 ../tools/check-dist-size.py dist --budget 410
       # The script every start reads, without the documentation window and the areas behind the first one (src/areas.ts,
       # read when one of them opens): measured 207 kB on 2026-12-25.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -400,6 +401,6 @@ jobs:
       - run: pnpm web:test
       - run: pnpm web:build
       # hub.html is parsed at every start from disk: measured 362 kB (2026-12-21; 177 kB before the help, whose
-      # Markdown reader is in the one file), budget with a tenth on top.
-      - run: python ../tools/check-dist-size.py dist-web/hub.html --budget 398
+      # Markdown reader is in the one file). 398 -> 415 kB on 2026-12-28, measured 397.7 kB with the window "Versions".
+      - run: python ../tools/check-dist-size.py dist-web/hub.html --budget 415
       - run: pnpm web:e2e

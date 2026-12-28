@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { area, expect, FULL, launchRequests, test, until, type Machine, openTab } from './fixture';
 import { appColors, colorsOf } from './hubmark';
 
@@ -784,6 +785,30 @@ test('About: the links, and the hub of a test asks GitHub for nothing', async ({
   await page.getByRole('button', { name: 'Check the hub for updates' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'This hub does not ask GitHub.' })).toBeVisible();
   expect(outside).toEqual([]);
+});
+
+test('Versions: from the Help menu and from About, with the kit, and Escape gives the focus back', async ({ page, hub }) => {
+  await hub.open(page);
+  await page.getByRole('menuitem', { name: 'Help' }).click();
+  await page.getByRole('menuitem', { name: 'Versions' }).click();
+  const versions = page.getByRole('dialog', { name: 'Versions' });
+  await expect(versions).toBeVisible();
+  await expect(versions).toContainText('hub-desktop');
+  await expect(versions).toContainText(/appkit\s*v\d+\.\d+\.\d+/);
+  await expect(versions).toContainText('Desktop app');
+  const seen = await new AxeBuilder({ page }).include('dialog.versions').analyze();
+  expect(seen.violations.map((v) => v.id)).toEqual([]);
+  // The keys of the page stay quiet while the window is open.
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Documentation' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(versions).toHaveCount(0);
+  await openTab(page, 'About');
+  const button = page.getByRole('button', { name: 'Versions' });
+  await button.click();
+  await versions.getByRole('button', { name: 'Close' }).click();
+  await expect(versions).toHaveCount(0);
+  await expect(button).toBeFocused();
 });
 
 test('About: the hub is asked for its releases, and the newest version release is a link', async ({ page, hub }) => {

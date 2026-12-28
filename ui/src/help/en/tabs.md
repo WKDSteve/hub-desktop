@@ -18,4 +18,4 @@ The look of the page, its language, the CI watcher (on or off, the minutes betwe
 
 ## About
 
-The version and build of the hub, the repository and license, the newest version release, and the update of the hub itself.
+The version and build of the hub, the repository and license, the newest version release, and the update of the hub itself. **Versions** (also in the Help menu) copies it as text.

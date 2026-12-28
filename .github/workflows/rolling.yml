@@ -129,6 +129,11 @@ jobs:
       # The interface is part of the binary (NREL-04): it is built first, then the program.
       - name: Build the interface
         working-directory: ui
+        # What the window "Versions" of the page says of this build (ui/src/lib/buildInfo.ts).
+        env:
+          APP_COMMIT: ${{ needs.prepare.outputs.sha }}
+          APP_CHANNEL: latest
+          APP_BUILD_NUMBER: ${{ github.run_number }}
         run: |
           pnpm install --frozen-lockfile
           pnpm build

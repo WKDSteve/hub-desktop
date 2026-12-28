@@ -15,6 +15,7 @@
   import { helpDocs } from './help';
   import { hubStatus } from './lib/about';
   import { LICENSE, REPO_URL } from './lib/project';
+  import type { VersionsAsked } from './lib/versions';
   import { ciLines, settingsOf } from './lib/ci';
   import { effectiveTab, TAB_NAMES, type Tab, tabAfterKey, visibleTabs } from './lib/tabs';
   import { applyTheme, loadTheme, saveTheme, type Theme } from './lib/theme';
@@ -189,6 +190,16 @@
     docsAt = id;
     docsOpen = true;
   }
+  // The window "Versions": it comes with its first opening, from the Help menu or from About.
+  let versions = $state.raw<{ Dialog: typeof import('./VersionsDialog.svelte').default; asked: VersionsAsked } | null>(null);
+  async function openVersions(): Promise<void> {
+    try {
+      const Dialog = (await import('./VersionsDialog.svelte')).default;
+      versions = { Dialog, asked: { web: !app.canUpdate, version: app.hubSelf?.version ?? app.version, build: app.build } };
+    } catch {
+      app.toast = { kind: 'error', text: t('The versions could not be loaded. Load the page again.') };
+    }
+  }
   const menus = $derived<Menu[]>([
     {
       id: 'help',
@@ -207,6 +218,7 @@
           shortcut: '?',
           onselect: () => void openDocs('keys'),
         },
+        { kind: 'action', label: t('Versions'), onselect: () => void openVersions() },
         // The shortcuts have an entry of their own above (with the key shown); the list holds the other pages.
         ...helpItems({
           text: kit,
@@ -276,8 +288,8 @@
 
   function onWindowKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-    // The documentation window is modal: its keys are its own.
-    if (docsOpen) return;
+    // The documentation window and the window "Versions" are modal: their keys are their own.
+    if (docsOpen || versions !== null) return;
     if (typing(event.target)) {
       if (event.key === 'Escape' && event.target === filterBox) {
         app.filter = '';
@@ -523,6 +535,7 @@
           problem={app.hubCheckProblem}
           onCheck={() => void app.checkHub()}
           onUpdateHub={() => void app.updateHub()}
+          onVersions={() => void openVersions()}
         />
       </div>
     {/if}
@@ -542,6 +555,9 @@
         close: kit('kit.dismiss'),
       }}
     />
+  {/if}
+  {#if versions}
+    <versions.Dialog asked={versions.asked} onclose={() => (versions = null)} />
   {/if}
   <!-- Inside the landmark: the menu is drawn at the pointer, but its content belongs to the page (axe: region). -->
   <ContextMenu {registry} label={t('Other ways to open the app')} />

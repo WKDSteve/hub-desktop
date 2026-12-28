@@ -4,3 +4,6 @@
 
 /** The version the page of the web variant tells (set by `vite build --mode web`). */
 declare const __WEB_VERSION__: string;
+
+/** What the build knows of itself (lib/buildInfo.ts; set by vite.config.ts). */
+declare const __BUILD__: import('./lib/buildInfo').BuildInfo;

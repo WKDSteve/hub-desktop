@@ -3,6 +3,14 @@
 import { readFileSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
+import { buildInfo } from './src/lib/buildInfo.ts';
+
+// What this build is made of, for the window "Versions": the kit from the lock files, the commit and the release from the
+// workflow that builds. The day of a build that names its commit is now; one on a developer's machine has none.
+const text = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+const built = process.env['APP_COMMIT'] ? { APP_DATE: new Date().toISOString() } : {};
+const build = buildInfo({ ...built, ...process.env }, { packageJson: text('./package.json'), pnpmLock: text('./pnpm-lock.yaml') });
+const define = { __BUILD__: JSON.stringify(build) };
 
 const test = {
   environment: 'node' as const,
@@ -17,6 +25,7 @@ const web = defineConfig({
   plugins: [svelte()],
   base: './',
   define: {
+    ...define,
     __WEB_VERSION__: JSON.stringify(process.env['WEB_BUILD'] ?? (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version),
   },
   build: {
@@ -39,6 +48,7 @@ const web = defineConfig({
 const hub = defineConfig({
   plugins: [svelte()],
   base: './',
+  define,
   build: {
     outDir: 'dist',
     target: 'es2022',

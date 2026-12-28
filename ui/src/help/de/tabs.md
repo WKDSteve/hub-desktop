@@ -18,4 +18,4 @@ Das Aussehen der Seite, ihre Sprache, der CI-Beobachter (an oder aus, Minuten zw
 
 ## Über
 
-Version und Build des Hubs, Repository und Lizenz, das neueste Versions-Release und die Aktualisierung des Hubs selbst.
+Version und Build des Hubs, Repository und Lizenz, das neueste Versions-Release und die Aktualisierung des Hubs selbst. **Versionen** (auch im Menü Hilfe) kopiert das als Text.

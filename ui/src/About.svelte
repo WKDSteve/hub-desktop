@@ -24,6 +24,7 @@
     problem = null,
     onCheck = () => {},
     onUpdateHub = () => {},
+    onVersions = () => {},
   }: {
     /** The version of the hub, as it said hello. */
     version?: string;
@@ -45,6 +46,8 @@
     onCheck?: () => void;
     /** The person asked for the update of the hub (the button is only there when it can run here). */
     onUpdateHub?: () => void;
+    /** The window "Versions". */
+    onVersions?: () => void;
   } = $props();
 
   const selfJob = $derived(self?.job ?? null);
@@ -64,6 +67,7 @@
       license={LICENSE}
       licenseLabel={t('License: {name}', { name: LICENSE.name })}
     />
+    <button type="button" onclick={() => onVersions()}>{t('Versions')}</button>
   </div>
   <div class="group" data-hub-release>
     <h3>{t('Updates')}</h3>

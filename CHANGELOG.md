@@ -2,6 +2,10 @@
 
 The notable changes of hub-desktop, newest first. The notes of a release are in `.github/release-notes.md`.
 
+## Unreleased
+
+- Help > Versions (also in About) shows version, commit, release and the kit of the hub, to copy as text.
+
 ## 0.2.0 - 2026-12-27
 
 ### Before you upgrade

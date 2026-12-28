@@ -39,6 +39,19 @@ test('the page lists the apps, asks nothing of the network and breaks no rule of
   expect(await site.violations(page)).toEqual([]);
 });
 
+test('Versions names the web hub and the kit, and asks nothing of the network', async ({ page, site }) => {
+  const seen = await site.watch(page);
+  await page.goto(site.url);
+  await page.getByRole('menuitem', { name: 'Help' }).click();
+  await page.getByRole('menuitem', { name: 'Versions' }).click();
+  const versions = page.getByRole('dialog', { name: 'Versions' });
+  await expect(versions).toContainText('hub-web');
+  await expect(versions).toContainText('Web page, without a program behind it');
+  await expect(versions).toContainText(/appkit\s*v\d+\.\d+\.\d+/);
+  expect(seen.requests).toEqual([]);
+  expect(await site.violations(page)).toEqual([]);
+});
+
 test('the web hub runs no update: it shows the lines to type in the folder of the clones', async ({ page, site }) => {
   const seen = await site.watch(page);
   await page.goto(site.url);
