@@ -8,10 +8,8 @@ use std::time::Duration;
 
 use appkit_core::authn::{Secret, SystemClock, CODE_BYTES, TOKEN_BYTES};
 use appkit_core::registry::{self, HubRecord};
-use serde_json::Value;
 
 use crate::channel::Channel;
-use crate::client;
 use crate::config::{self, Env};
 use crate::detect::Detector;
 use crate::launch::{Browser, LaunchConfig, Launcher};
@@ -23,7 +21,7 @@ use crate::releases::Releases;
 use crate::server::{self, ServerConfig};
 use crate::update::{SelfBuild, SystemRunner, Tools, UpdateConfig, Updater};
 use crate::webserve::{self, WebServer};
-use appkit_hub::Limits;
+use appkit_hub::{frame, Limits};
 
 /// The default port of the listener of the web variants (`appkit-testkit`'s list of ports).
 pub const WEB_PORT: u16 = 17611;
@@ -46,44 +44,16 @@ fn app_dir(env: &Env) -> Result<PathBuf, String> {
     appkit_hub::instance::config_folder(env, &crate::IDENTITY)
 }
 
-/// The port to try first: the option, the environment, the settings file, then the default.
+/// The port to try first (`appkit_hub::frame`): the option, the environment, the settings file, then the default. 0 in
+/// the environment is a free port (the link the hub prints names it), for runs side by side or one after the other.
 fn wanted_port(opts: &ServeOptions, file: &config::FileConfig, env: &Env) -> Result<u16, String> {
-    if let Some(p) = opts.port {
-        return Ok(p);
-    }
-    let port_var = crate::IDENTITY.var("PORT");
-    if let Some(v) = env.get(&port_var) {
-        let text = v.to_string_lossy();
-        // 0: a free port (the link the hub prints names it), for runs side by side or one after the other.
-        return text
-            .parse::<u16>()
-            .ok()
-            .filter(|p| *p == 0 || *p >= 1024)
-            .ok_or_else(|| format!("{port_var} is 0 or a port from 1024 to 65535: {text:?}"));
-    }
-    Ok(file.port.unwrap_or(crate::IDENTITY.default_port))
+    frame::wanted_port_or_free(&crate::IDENTITY, opts.port, file.port, env)
 }
 
 /// Is a hub of this app running according to `hub.json`? It is only believed when the process on
 /// that port says the same instance.
 pub(crate) async fn running_hub(dir: &std::path::Path) -> Option<HubRecord> {
     appkit_hub::instance::running_hub(dir, &crate::IDENTITY).await
-}
-
-/// Wait for Ctrl-C, or for SIGTERM where there is one.
-async fn wait_for_stop() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{signal, SignalKind};
-        if let Ok(mut term) = signal(SignalKind::terminate()) {
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => {}
-                _ = term.recv() => {}
-            }
-            return;
-        }
-    }
-    let _ = tokio::signal::ctrl_c().await;
 }
 
 /// What the hub hands to the icon in the notification area once it serves.
@@ -106,7 +76,7 @@ pub struct Ready {
 ///
 /// A text for the person at the terminal: what is missing or in the way.
 pub async fn serve(opts: ServeOptions) -> Result<(), String> {
-    serve_until(opts, wait_for_stop(), |_| {}).await
+    serve_until(opts, frame::wait_for_stop(), |_| {}).await
 }
 
 /// Run the server until `stop` resolves or `<program> stop` asks it to end (the control route); `ready`
@@ -503,28 +473,21 @@ async fn until_over(
     if !alone || !appkit_hub::background::runs_detached(&crate::background::APP, env) {
         return presence.asked_to_end().await;
     }
-    let stay = || {
-        let keep_running = match config::load_file(dir) {
-            Ok(file) => file.keep_running.unwrap_or(false),
-            // Settings that cannot be read are no reason to go: the order may stand in them.
-            Err(e) => {
-                println!("the settings cannot be read, so the hub stays: {e}");
-                true
-            }
-        };
-        appkit_hub::background::has_order(
-            &crate::background::APP,
-            env,
-            keep_running,
-            running.paired_devices(),
-        )
+    let keep_running = || {
+        config::load_file(dir)
+            .map(|file| file.keep_running.unwrap_or(false))
+            .map_err(|e| e.to_string())
     };
-    tokio::select! {
-        () = presence.asked_to_end() => {}
-        () = appkit_hub::background::left_alone(&crate::background::APP, env, presence, stay) => {
-            println!("no page is connected and nothing asks the hub to stay: it ends");
-        }
-    }
+    let paired = || running.paired_devices();
+    frame::left_alone(
+        &crate::background::APP,
+        env,
+        presence,
+        paired,
+        || false,
+        keep_running,
+    )
+    .await;
 }
 
 /// The port of the listener of the web variants: `HUB_DESKTOP_WEB_PORT` (0: a free one), else the default.
@@ -545,60 +508,6 @@ async fn stop_web(web: Option<WebServer>) {
     if let Some(web) = web {
         web.shutdown().await;
     }
-}
-
-/// What a double click on the window program does (the release build, and the link `install` makes): it
-/// has no window to run the hub in, so the hub goes into the background (log in the config folder) unless
-/// one runs, and the browser opens with a one-time link, as `start --open` does.
-///
-/// # Errors
-///
-/// A text for the person: the console of the terminal, or a message box.
-pub async fn click_in_background() -> Result<(), String> {
-    start_and_open().await
-}
-
-/// `start --open`, and the double click of the window program: the hub in the background, then the page. A hub this
-/// call started for the page does not stay behind when the page cannot be opened: nobody would see it (on Windows its
-/// icon would, but a start that failed to show anything is not what the person asked for). One that ran already is not
-/// this call's to stop.
-///
-/// # Errors
-///
-/// A text for the person at the terminal.
-pub async fn start_and_open() -> Result<(), String> {
-    let started = crate::background::start().await?;
-    print!("{started}");
-    open_or_stop(
-        &started,
-        async { open().await.and_then(|url| deliver(&url)) },
-        crate::background::stop,
-    )
-    .await
-}
-
-/// Open the page (`page`) of the hub that was just started or found (`started` is what the start printed); when it
-/// cannot be opened and the start started the hub, `stop` it again.
-///
-/// # Errors
-///
-/// Why the page was not opened, and what came of the stop.
-pub async fn open_or_stop<P, S, F>(started: &str, page: P, stop: S) -> Result<(), String>
-where
-    P: std::future::Future<Output = Result<(), String>>,
-    S: FnOnce() -> F,
-    F: std::future::Future<Output = Result<String, String>>,
-{
-    let Err(why) = page.await else {
-        return Ok(());
-    };
-    if !appkit_hub::background::started_now(started) {
-        return Err(why);
-    }
-    Err(match stop().await {
-        Ok(_) => format!("{why}; the hub that was started for the page is stopped again"),
-        Err(left) => format!("{why}; the hub that was started for the page still runs: {left}"),
-    })
 }
 
 /// What a double click on a console program does (a debug build): the hub runs in this window and the
@@ -629,12 +538,8 @@ pub async fn click() -> Result<(), String> {
 ///
 /// The link is not the hub's own, or the program that opens links could not be started.
 pub fn deliver(url: &str) -> Result<(), String> {
-    if std::env::var_os(crate::IDENTITY.var("NO_LAUNCH")).is_some() {
-        println!("{url}");
-        Ok(())
-    } else {
-        launch(url)
-    }
+    // The page has no place another app asks for: nothing may follow the code of the link.
+    frame::show(&crate::IDENTITY, url, |_| false)
 }
 
 /// Ask the running hub for a pairing code and return the link for it.
@@ -643,91 +548,8 @@ pub fn deliver(url: &str) -> Result<(), String> {
 ///
 /// A text for the person at the terminal.
 pub async fn open() -> Result<String, String> {
-    let env = Env::from_process();
-    let dir = app_dir(&env)?;
-    let record = registry::read_record(&dir)
-        .map_err(|e| e.to_string())?
-        .ok_or("no hub is running (no hub.json)")?;
-    if record.app != crate::IDENTITY.app {
-        return Err("hub.json is not from this app".to_owned());
-    }
-    let secret = registry::read_secret(&dir)
-        .map_err(|e| e.to_string())?
-        .ok_or("no control secret: the hub is not running")?;
-
-    // The secret goes only to the process that says it is this hub.
-    let hello = client::request(record.port, "GET", &crate::IDENTITY.route("hello"), &[], "")
-        .await
-        .map_err(|e| format!("the hub does not answer on port {}: {e}", record.port))?;
-    let doc: Value = serde_json::from_str(&hello.body).map_err(|_| "not a hub on that port")?;
-    if doc["app"] != crate::IDENTITY.app
-        || doc["instance"].as_str() != Some(record.instance.as_str())
-    {
-        return Err(format!(
-            "port {} is not the hub of hub.json (a stale file, or another program)",
-            record.port
-        ));
-    }
-
-    let auth = format!("Bearer {secret}");
-    let reply = client::request(
-        record.port,
-        "POST",
-        "/api/control/pair",
-        &[
-            ("Content-Type", "application/json"),
-            ("Authorization", &auth),
-        ],
-        "{}",
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-    if reply.status != 200 {
-        return Err(format!(
-            "the hub refused the request (HTTP {})",
-            reply.status
-        ));
-    }
-    let doc: Value = serde_json::from_str(&reply.body).map_err(|e| e.to_string())?;
-    let code = doc["code"].as_str().ok_or("the hub sent no code")?;
-    Ok(format!("http://127.0.0.1:{}/#pair={code}", record.port))
-}
-
-/// Is this the link `link` prints: the loopback address, a port, `/#pair=` and hex, and nothing else a
-/// program could take as an option or a path?
-#[must_use]
-pub fn is_own_link(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("http://127.0.0.1:") else {
-        return false;
-    };
-    let Some((port, code)) = rest.split_once("/#pair=") else {
-        return false;
-    };
-    !port.is_empty()
-        && port.len() <= 5
-        && port.bytes().all(|b| b.is_ascii_digit())
-        && !code.is_empty()
-        && code.len() <= 128
-        && code.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-/// Open a link of `link` in the default browser. The link is the hub's own
-/// (`http://127.0.0.1:<port>/#pair=<hex>`), and nothing else is passed.
-///
-/// # Errors
-///
-/// The link is not the hub's own, or the program that opens links could not be started.
-pub fn launch(url: &str) -> Result<(), String> {
-    if !is_own_link(url) {
-        return Err("the link is not the hub's own: not opened".to_owned());
-    }
-    // The port of the link is the only one the browser helper is allowed to open.
-    let port = url
-        .strip_prefix("http://127.0.0.1:")
-        .and_then(|rest| rest.split_once('/'))
-        .and_then(|(port, _)| port.parse::<u16>().ok())
-        .ok_or("the link has no port: not opened")?;
-    appkit_hub::browser::open(url, &[port])
+    let dir = app_dir(&Env::from_process())?;
+    Ok(frame::pairing(&crate::IDENTITY, &dir).await?.link())
 }
 
 #[cfg(test)]
@@ -749,51 +571,16 @@ mod tests {
         }
     }
 
-    /// The hub a start started for the page is stopped again when the page cannot be opened; one that ran already, or a
-    /// page that opened, leaves the hub as it is.
-    #[tokio::test]
-    async fn a_hub_started_for_a_page_that_cannot_be_opened_is_stopped_again() {
-        use std::cell::Cell;
-        let stops = Cell::new(0);
-        let stop = || {
-            stops.set(stops.get() + 1);
-            async { Ok::<_, String>("stopped".to_owned()) }
-        };
-        let started = "the hub runs in the background (port 1, process 2)";
-        let failed = open_or_stop(started, async { Err("no browser".to_owned()) }, stop)
-            .await
-            .unwrap_err();
-        assert!(failed.contains("stopped again"), "{failed}");
-        assert_eq!(stops.get(), 1);
-        let running = "a hub is already running (port 1, process 2)";
-        let kept = open_or_stop(running, async { Err("no browser".to_owned()) }, stop)
-            .await
-            .unwrap_err();
-        assert_eq!(kept, "no browser");
-        open_or_stop(started, async { Ok(()) }, stop).await.unwrap();
-        assert_eq!(stops.get(), 1);
-    }
-
     use super::*;
 
     #[test]
-    fn only_the_pairing_link_of_the_loopback_is_the_hubs_own() {
-        assert!(is_own_link("http://127.0.0.1:17610/#pair=00ff"));
+    fn a_link_with_more_than_the_code_or_of_another_place_is_not_opened() {
         for bad in [
-            "",
-            "http://127.0.0.1:17610/",
-            "http://127.0.0.1:17610/#pair=",
-            "http://127.0.0.1:17610/#pair=xyz",
-            "http://127.0.0.1:/#pair=00",
-            "http://127.0.0.1:123456/#pair=00",
-            "http://127.0.0.1:17610/#pair=00 --new-window",
+            "http://127.0.0.1:17610/#pair=00ff&page=apps",
             "http://localhost:17610/#pair=00",
-            "https://127.0.0.1:17610/#pair=00",
             "file:///C:/Windows/System32/calc.exe",
-            "http://127.0.0.1:17610@evil.example/#pair=00",
         ] {
-            assert!(!is_own_link(bad), "{bad:?}");
-            assert!(launch(bad).is_err(), "{bad:?}");
+            assert!(deliver(bad).is_err(), "{bad:?}");
         }
     }
 
