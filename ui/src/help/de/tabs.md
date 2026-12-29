@@ -1,6 +1,6 @@
 # Die Reiter des Hubs
 
-Die Leiste hat eine Zeile: das Logo, dann Apps, Testing, Optionen, das Menü Hilfe und Über, rechts Abmelden. Der Bereich vorn ist markiert. Jeder Bereich zeigt einen Teil des Hubs.
+Die Leiste hat eine Zeile: das Logo, die Bereiche Apps und Testing, Optionen, das Menü Hilfe, rechts Abmelden. Der Bereich vorn ist markiert. Optionen öffnet ein Fenster über der Seite, und die Seite bleibt bedienbar.
 
 ## Apps
 
@@ -14,8 +14,13 @@ Nur da, wenn es etwas zu zeigen gibt: ein Testing-Export-Ordner in `config.json`
 
 ## Optionen
 
-Das Aussehen der Seite, ihre Sprache, der CI-Beobachter (an oder aus, Minuten zwischen zwei Runden) und die automatischen Updates.
+Ein Fenster mit eigenen Reitern. `Esc` schließt es. Was du eingetragen und nicht gespeichert hast, ist beim nächsten Öffnen noch da.
+
+- **Allgemein**: Sprache und Aussehen der Seite
+- **Updates**: die automatischen Updates
+- **CI-Beobachter**: an oder aus, und die Minuten zwischen zwei Runden
+- **Über**: siehe unten
 
 ## Über
 
-Version und Build des Hubs, Repository und Lizenz, das neueste Versions-Release und die Aktualisierung des Hubs selbst. **Versionen** (auch im Menü Hilfe) kopiert das als Text.
+Ein Reiter der Optionen, auch im Menü Hilfe (**Über den Hub**). Er zeigt Version und Build des Hubs, Repository und Lizenz, das neueste Versions-Release und die Aktualisierung des Hubs selbst. **Versionen** (auch im Menü Hilfe) kopiert das als Text.

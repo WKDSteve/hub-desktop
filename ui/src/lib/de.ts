@@ -161,6 +161,8 @@ export const DE: Record<string, string> = {
   Options: 'Optionen',
   Appearance: 'Darstellung',
   Language: 'Sprache',
+  General: 'Allgemein',
+  'Close the options': 'Optionen schließen',
   'CI watcher': 'CI-Beobachter',
   'CI watcher: write the verdict of the hosted CI into finished tasks':
     'CI-Beobachter: das Urteil der gehosteten CI in erledigte Tasks schreiben',
@@ -451,6 +453,7 @@ export const DE: Record<string, string> = {
   'About the hub': 'Über den Hub',
   'Keyboard shortcuts': 'Tastenkürzel',
   'The help could not be loaded. Load the page again.': 'Die Hilfe ließ sich nicht laden. Lade die Seite neu.',
+  'The options could not be loaded. Load the page again.': 'Die Optionen ließen sich nicht laden. Lade die Seite neu.',
   'This area could not be loaded. Load the page again.': 'Dieser Bereich ließ sich nicht laden. Lade die Seite neu.',
   'Loading …': 'Lädt …',
   'GitHub repository': 'GitHub-Repository',

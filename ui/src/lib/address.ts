@@ -10,7 +10,7 @@ import { hasPairing, readRoute, routeHash } from 'appkit-ui/route';
 import type { Tab } from './tabs';
 
 /** The areas an address may name (the `Tab` of tabs.ts). */
-const VIEWS: readonly Tab[] = ['apps', 'testing', 'options', 'about'];
+const VIEWS: readonly Tab[] = ['apps', 'testing'];
 /** The area of an address that names none. */
 export const START_VIEW: Tab = 'apps';
 

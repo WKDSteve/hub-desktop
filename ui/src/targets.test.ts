@@ -10,7 +10,8 @@ const COMPONENTS = import.meta.glob('./**/*.svelte', { query: '?raw', import: 'd
 const SMALL: Record<string, string[]> = {
   './Tile.svelte': ['.do-update', '.more'],
   './Monitor.svelte': ['.toggle'],
-  './Options.svelte': ['.save'],
+  './CiOptions.svelte': ['.save'],
+  './AutoUpdates.svelte': ['.save'],
 };
 
 /** The body of the first rule of `selector` (a plain `selector {`), or `''`. */

@@ -282,17 +282,24 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   wer ein Update ausführt, hält sie, der andere bekommt `update_elsewhere`. Eine Übergabe gilt 120 s weiter oder bis ein
   Hub startet (`sweep_self`). Tests: `tests/it/terminal_update.rs` (Fake-Runner; dazu das echte Debug-Programm in Ordnern
   des Tests mit `fake-app` als `gh`).
-- Kopfzeile (`App.svelte`): eine Zeile aus Logo, den Bereichen Apps, Testing (nur wenn es etwas zu zeigen gibt),
-  Options, dem Menü Help und About, rechts Sign out. Die Bereiche sind Knöpfe in einer `nav` (`aria-current="page"`,
-  Pfeiltasten gehen nur über die Bereiche, das Menü steht dazwischen); es gibt keinen Reiter "Updates" mehr: die
+- Kopfzeile (`App.svelte`): eine Zeile aus Logo, den Bereichen Apps, Testing (nur wenn es etwas zu zeigen gibt), dem
+  Knopf Options (`#open-options`), dem Menü Help, rechts Sign out. Die Bereiche sind Knöpfe in einer `nav`
+  (`aria-current="page"`, Pfeiltasten gehen nur über die Bereiche); es gibt keinen Reiter "Updates" mehr: die
   Ausgabe je App und die Zeilen für die Web-Varianten stehen unter den Kacheln (`Updates.svelte`, nur wenn es etwas zu
   zeigen gibt, ein laufendes Update markiert Apps in der Zeile). Filter und die Knöpfe Neu suchen, Nach Updates
   suchen, Alles aktualisieren stehen in einer eigenen Zeile darunter, nur unter Apps. Ids der Knöpfe: `#tab-<bereich>`.
-- Reiter "About" (`About.svelte`, `lib/about.ts`): Version, Links (`AboutLinks`), Stand des Hubs, Release-Knopf, Grund,
+- Optionen (`Options.svelte`): ein Float (`OptionsFloat` aus appkit-ui, nicht modal, neben `main`) mit den Reitern
+  General (`GeneralOptions.svelte`), Updates (`AutoUpdates.svelte`, nur mit `app.auto`), CI watcher
+  (`CiOptions.svelte`, nur mit Einstellungen des Hubs) und About. `App.openOptions(<reiter>)` öffnet ihn. Das Kit
+  zeichnet einen Reiter bei jedem Öffnen neu: Ungespeichertes und das `warnBeforeUnload` liegen darum in
+  `Options.svelte`, nie im Reiter. Text bleibt unter `70ch` (`.measure`). Meldungen liegen in `.messages` über dem Float
+  (auf schmalen Fenstern steht er als Blatt dort, wo die Meldung steht). Optionen sind kein Bereich und stehen nicht in
+  der Adresse.
+- Reiter "About" der Optionen (`About.svelte`, `lib/about.ts`): Version, Links (`AboutLinks`), Stand des Hubs, Release-Knopf, Grund,
   warum hier nichts installiert wird. "Check the hub for updates" ist `POST /api/hub/check-self` (in `MUTATION_ROUTES`,
   `Updater::hub_releases`): nur auf Knopfdruck `gh release list` auf `SELF_REPO`, lädt nichts. Ein Test-Hub fragt nie
   (`app.rs`: `asking_releases(ciwatch::allowed)`, sonst `not_available`). Die Seite fragt GitHub dafür nie selbst.
-- Testing, Options und About liegen in einem eigenen Chunk (`ui/src/areas.ts`), den die Seite beim ersten Öffnen eines
+- Testing und die Optionen liegen in einem eigenen Chunk (`ui/src/areas.ts`), den die Seite beim ersten Öffnen eines
   davon lädt; das Start-Skript trägt nur Apps (Budget in `ci.yml`). Ein neuer Bereich kommt dort hinein.
 - Hilfe: Menü "Help" (`MenuBar`, `DocsDialog` aus appkit-ui, erst beim Öffnen geladen), Taste `?`; Texte je Sprache in
   `ui/src/help/{en,de}/*.md` (`help.test.ts` hält beide Sprachen gleich). Wer Reiter, Kachel-Aktionen, Update oder
@@ -377,7 +384,7 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   (`tasks set <id> ci=green|red --by=hub-desktop`), nie in eine Datei. Standardmäßig an, `"ci_watch": false` in
   `config.json` schaltet ihn ab; `"ci_watch_interval_min"` (Standard 5, 1 bis 60; außerhalb: Standard mit Hinweis im
   Log, `ciwatch::schedule_of`) ist der Takt. Beides liest die Schleife alle 30 s (`TICK`) über `Prefs::ci_schedule`
-  neu: wirkt ohne Neustart; die Seite setzt beides unter „Options“ (`Options.svelte`, `POST /api/hub/ci/settings`
+  neu: wirkt ohne Neustart; die Seite setzt beides unter „Options“, „CI watcher“ (`CiOptions.svelte`, `POST /api/hub/ci/settings`
   in `MUTATION_ROUTES`, schreibt über `Prefs::set_ci`, Standardwerte als fehlende Schlüssel). **Nie in einem Testlauf** (`ciwatch::allowed`): ist `HUB_DESKTOP_CONFIG_DIR`,
   `HUB_DESKTOP_NO_LAUNCH` oder `HUB_DESKTOP_NO_LOGIN_SYNC` gesetzt, läuft er nicht, egal was `config.json` sagt, denn
   ein Hub eines Tests hat die Umgebung der Person (`REPOS_DIR`, `TASKS_VAULT`). Ein neuer Test, der das echte Binary

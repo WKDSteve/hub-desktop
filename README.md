@@ -64,14 +64,17 @@ only); its `install.sh` installs exactly that release.
   Without one (an older ai-desktop, a stale `hub.json`) the page opens as before and says it is not signed in.
 - **Apps that are not installed** appear darkened in a separate area, *Install or download*, with a
   link to the release page and its checksums. An app that does not exist yet (`Takt Player`) says it is planned.
-- **One header row**: the logo, then Apps, Testing (only when there is something to show), Options, the Help menu and
-  About, and Sign out at the right end. Under Apps a row of tools follows: the filter, Look again, Check for updates,
+- **One header row**: the logo, then the areas Apps and Testing (only when there is something to show), Options, the
+  Help menu, and Sign out at the right end. Under Apps a row of tools follows: the filter, Look again, Check for updates,
   Update all. The output of the updates stands under the tiles, only when there is something to show.
 - **Updates** with one click per tile, or all at once with **Update all**: the program from its release, the web
   variant from its clone (see below).
-- **About** (its own tab): the version and build, the repository and license, the newest version release and the
-  update of the hub itself. **Versions** there and in the Help menu shows what the hub is made of (version, commit,
-  release, the kit it is built with) and copies it as text for a report.
+- **Options**: one window over the page, as wide as what it shows; the page behind it stays usable. Its tabs are General
+  (language, appearance), Updates (the automatic updates), CI watcher and About. `Esc` closes it, and what was typed
+  and not saved is still there when it is opened again.
+- **About** (a tab of the options, also in the Help menu): the version and build, the repository and license, the newest
+  version release and the update of the hub itself. **Versions** there and in the Help menu shows what the hub is made
+  of (version, commit, release, the kit it is built with) and copies it as text for a report.
 - **Help**: the menu **Help** in the bar (also `Alt`+`H`, or `?` for the documentation window) explains the tabs, the
   actions of a tile, updating and the keys, in English and German, with no network.
 - Later: handing work from one app to another, and report viewers.
@@ -191,7 +194,7 @@ nothing and warns when the checkout is behind `origin/main`;
 install or remove in a Claude session and in an elevated one (`-AllowElevated` for a build machine); `-BuildOnly` works
 in either.
 
-Which hub runs: the tab "About" shows its version and, for a rolling build or one of `build-install.ps1`, the commit
+Which hub runs: "About" in the options shows its version and, for a rolling build or one of `build-install.ps1`, the commit
 it was built from (`Hub 0.1.0 (build abc1234)`; "with uncommitted changes" when the checkout had some). A release shows
 the version alone; `hub-desktop --version` says the same. **Check for updates** asks about such a hub too: when the
 rolling release names a newer commit, "About" says so and links to it; on the private machine it also offers **Update
@@ -208,10 +211,10 @@ hub is stopped again at once and the message says so; a hub that ran already is 
 
 ## The address of an area
 
-The area in front is in the address of the page, after the `#`: `#view=testing`, `#view=options`, `#view=about`; Apps,
-where the hub starts, has none. A reload opens the same area, Back and Forward of the browser walk the areas that were
-open, and a link from `hub-desktop link` may carry one (`...#pair=<code>&view=options`). An address that names no area
-of the hub opens Apps. Testing without anything to show opens Apps too, and comes to the front once there is. The part
+The area in front is in the address of the page, after the `#`: `#view=testing`; Apps, where the hub
+starts, has none. A reload opens the same area, Back and Forward of the browser walk the areas that were
+open, and a link from `hub-desktop link` may carry one (`...#pair=<code>&view=testing`). An address that names no area
+of the hub opens Apps; the options and About are no areas (an old `#view=options` opens Apps). Testing without anything to show opens Apps too, and comes to the front once there is. The part
 after the `#` never leaves the browser. The web hub (`hub.html`) does the same.
 
 ## License
@@ -281,7 +284,7 @@ by the request.
 ### Update the hub itself
 
 The hub is not one of its tiles and not part of **Update all**. When **Check for updates** found a newer rolling build
-of the hub, or **Check the hub for updates** in the tab "About" did, "About" offers **Update the hub** (Windows,
+of the hub, or **Check the hub for updates** in "About" of the options did, "About" offers **Update the hub** (Windows,
 private machine, as for the programs above). **Check the hub for updates** asks the hub, which runs `gh release list`;
 the page itself fetches nothing from GitHub for it. It names the newest version release (`vX.Y.Z`), with a link, or
 says there is none.
@@ -394,7 +397,7 @@ for your release (`testing ci trust`). A run that has waited more than 30 minute
 
 The section **Testing** of the page says what the watcher is at and lists its hints (no runner, a checkout that was
 not fetched, a repository without hosted CI, ...); the icon in the notification area shows **CI: n hints** when
-there are some. Under **Options** you switch it on or off and set the minutes between two of its rounds (1 to 60,
+there are some. Under **Options**, **CI watcher** you switch it on or off and set the minutes between two of its rounds (1 to 60,
 default 5); **Save** writes them into `config.json`:
 
 ```json

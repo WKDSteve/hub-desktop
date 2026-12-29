@@ -69,14 +69,31 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 export { expect };
 
 /** The requests of the page that start something: `POST /api/hub/apps/<id>/launch`. */
-/** The button of an area in the one row of the bar (Apps, Testing, Options, About). */
+/** The button of an area in the one row of the bar (Apps, Testing). */
 export const area = (page: Page, name: string) =>
   page.getByRole('navigation', { name: /Areas of the hub|Bereiche des Hubs/ }).getByRole('button', { name });
 
-/** Bring an area of the page to the front (Apps, Testing, Options, About). */
+/** Bring an area of the page to the front (Apps, Testing). */
 export async function openTab(page: Page, name: string): Promise<void> {
   await area(page, name).click();
   await expect(area(page, name)).toHaveAttribute('aria-current', 'page');
+}
+
+/** The options of the hub: one float over the page, its pages are the tabs General, Updates, CI watcher and About. */
+export const options = (page: Page) => page.getByRole('dialog', { name: /^(Options|Optionen)$/ });
+
+/** Open the options (they may be open already) on one of their pages. */
+export async function openOptions(page: Page, name: string): Promise<void> {
+  await page.locator('#open-options').click();
+  const tab = options(page).getByRole('tab', { name, exact: true });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+/** Close the options: they lie over the upper left part of the page. */
+export async function closeOptions(page: Page): Promise<void> {
+  await options(page).locator('[data-options-close]').click();
+  await expect(options(page)).toBeHidden();
 }
 
 export function launchRequests(page: Page): string[] {

@@ -14,6 +14,6 @@ In **Options**, **Automatic updates** has a box for every app and one per instal
 
 ## The hub itself
 
-In the tab **About**, **Check the hub for updates** asks which releases there are. When a newer one is named, **Update the hub** installs it: the hub stops, the new one starts, and this page has to be paired again. Where the hub cannot update itself, About says why.
+Under **Options**, **About**, **Check the hub for updates** asks which releases there are. When a newer one is named, **Update the hub** installs it: the hub stops, the new one starts, and this page has to be paired again. Where the hub cannot update itself, About says why.
 
 In a terminal, `hub-desktop update` does the same, whether the hub runs or not. `hub-desktop update --check` only says whether there is a newer version. `hub-desktop update --build` pulls the clone of the hub, builds it and installs that. While an update runs in a terminal, this page starts none.

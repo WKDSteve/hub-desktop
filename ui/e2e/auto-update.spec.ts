@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, TestInfo } from '@playwright/test';
-import { expect, openTab, test } from './fixture';
+import { closeOptions, expect, openOptions, options, test } from './fixture';
 
 // Updates without a click, as the page shows them: the boxes (clear until a person ticks them), the note of the
 // first start, what a round came to and what it installed. The hub of a test never runs a round and never installs
@@ -46,6 +46,9 @@ test('every box is clear at first, the page says so once, and a ticked box is ke
   await noViolation(page);
   await hint.getByRole('button', { name: 'Open the options' }).click();
 
+  // The options open on the page of the boxes.
+  await expect(options(page).getByRole('tab', { name: 'Updates' })).toHaveAttribute('aria-selected', 'true');
+
   // Nothing is ticked, and nothing can be saved until a box changed.
   const form = page.locator('[data-auto-updates]');
   const all = form.getByRole('checkbox', { name: 'Update all apps automatically' });
@@ -79,7 +82,7 @@ test('every box is clear at first, the page says so once, and a ticked box is ke
   await noViolation(page);
 
   // The note of the first start goes for good with its button: the hub remembers it for every page.
-  await openTab(page, 'Apps');
+  await closeOptions(page);
   await page.locator('[data-auto-hint]').getByRole('button', { name: 'Do not show again' }).click();
   await expect(page.locator('[data-auto-notice]')).toHaveCount(0);
   await expect.poll(() => sent.at(-1)).toEqual({ hint_shown: true });
@@ -88,7 +91,7 @@ test('every box is clear at first, the page says so once, and a ticked box is ke
   await page.reload();
   await expect(page.locator('[data-tile="tasks"]')).toBeVisible();
   await expect(page.locator('[data-auto-notice]')).toHaveCount(0);
-  await openTab(page, 'Options');
+  await openOptions(page, 'Updates');
   await expect(page.locator('[data-auto-updates]').getByRole('checkbox', { name: 'Update all apps automatically' })).toBeChecked();
 });
 
@@ -131,7 +134,7 @@ test('the page says what waited and why, and what was installed until a person c
   await expect.poll(() => posted).toEqual([{ seen: true }]);
 
   // Options: per app what the last round came to; an app with nothing new has no line.
-  await openTab(page, 'Options');
+  await openOptions(page, 'Updates');
   const round = page.locator('[data-auto-round]');
   await expect(round.locator('[data-auto-line="waits"]').first()).toHaveText('Automatic update: waits until the app is closed');
   await expect(round.locator('[data-auto-line="ok"]')).toHaveText('Updated automatically to abc1234');
@@ -154,7 +157,7 @@ test('a choice that cannot be read is off: the boxes are locked and the page say
   // Nothing can be chosen, so the note of the first start has nothing to point at.
   await expect(page.locator('[data-tile="tasks"]')).toBeVisible();
   await expect(page.locator('[data-auto-notice]')).toHaveCount(0);
-  await openTab(page, 'Options');
+  await openOptions(page, 'Updates');
   const form = page.locator('[data-auto-updates]');
   await expect(form.locator('[data-auto-note]')).toContainText('Automatic updates are off: The file of the choice cannot be read.');
   await expect(form.getByRole('checkbox', { name: 'Update all apps automatically' })).toBeDisabled();

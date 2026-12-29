@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator } from '@playwright/test';
-import { expect, FULL, openTab, test } from './fixture';
+import { expect, FULL, openOptions, openTab, test } from './fixture';
 
 // Accessibility of the page (axe), light and dark, and with the pieces that open: the menu of the second action and
 // the dialog of the setup. The scan is of the page as it is; a rule that does not apply is not a pass for another.
@@ -73,7 +73,7 @@ for (const scheme of ['light', 'dark'] as const) {
     // Save button shows the pointer.
     test('the options of the CI watcher', async ({ page, hub }) => {
       await hub.open(page);
-      await openTab(page, 'Options');
+      await openOptions(page, 'CI watcher');
       const options = page.getByRole('form', { name: 'CI watcher' });
       const minutes = options.getByRole('spinbutton', { name: 'Minutes between two rounds' });
       await expect(minutes).toHaveValue('5');
@@ -94,16 +94,24 @@ for (const scheme of ['light', 'dark'] as const) {
       await axe();
     });
 
-    test('the tab About and the help of the hub', async ({ page, hub }) => {
+    test('the other pages of the options, and the help over them', async ({ page, hub }) => {
       await hub.open(page);
       const axe = async () => {
         const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
         expect(result.violations, JSON.stringify(result.violations.map((v) => [v.id, v.nodes.map((n) => n.html)]), null, 1)).toEqual([]);
       };
-      await openTab(page, 'About');
-      await axe();
+      for (const name of ['General', 'Updates', 'About']) {
+        await openOptions(page, name);
+        await axe();
+      }
+      // A narrow window: a sheet at the lower edge, the tabs in a row.
+      await page.setViewportSize({ width: 390, height: 800 });
+      for (const name of ['General', 'Updates', 'CI watcher', 'About']) {
+        await openOptions(page, name);
+        await axe();
+      }
       await page.keyboard.press('?');
-      await expect(page.getByRole('dialog')).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Documentation' })).toBeVisible();
       await axe();
     });
 

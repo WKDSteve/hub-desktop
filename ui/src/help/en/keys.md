@@ -15,5 +15,6 @@
 
 ## Tabs and menus
 
-- Left and right arrow, `Home`, `End`: move between the tabs
-- `Esc`: close a menu or this window
+- Left and right arrow, `Home`, `End`: move between the areas
+- Up and down arrow, `Home`, `End`: move between the tabs of the options
+- `Esc`: close a menu, the options or this window

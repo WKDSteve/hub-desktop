@@ -32,8 +32,7 @@ describe('forms', () => {
   });
 
   it('the form helpers are the ones of the ui kit, not a copy of the app', () => {
-    const options = COMPONENTS['./Options.svelte'];
-    expect(options).toMatch(/import \{ focusFirstInvalid \} from 'appkit-ui\/formErrors'/);
-    expect(options).toMatch(/import \{ warnBeforeUnload \} from 'appkit-ui\/unsaved'/);
+    expect(COMPONENTS['./CiOptions.svelte']).toMatch(/import \{ focusFirstInvalid \} from 'appkit-ui\/formErrors'/);
+    expect(COMPONENTS['./Options.svelte']).toMatch(/import \{ warnBeforeUnload \} from 'appkit-ui\/unsaved'/);
   });
 });

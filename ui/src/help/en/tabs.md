@@ -1,6 +1,6 @@
 # The tabs of the hub
 
-The bar has one row: the logo, then Apps, Testing, Options, the Help menu and About, and Sign out on the right. The area in front is marked. Each area shows one part of the hub.
+The bar has one row: the logo, the areas Apps and Testing, Options, the Help menu, and Sign out on the right. The area in front is marked. Options opens a window over the page, and the page stays usable.
 
 ## Apps
 
@@ -14,8 +14,13 @@ Shown only when there is something to show: a testing export folder named in `co
 
 ## Options
 
-The look of the page, its language, the CI watcher (on or off, the minutes between two rounds) and the automatic updates.
+A window with its own tabs. `Esc` closes it. What you typed and did not save is still there when you open it again.
+
+- **General**: the language and the look of the page
+- **Updates**: the automatic updates
+- **CI watcher**: on or off, and the minutes between two rounds
+- **About**: see below
 
 ## About
 
-The version and build of the hub, the repository and license, the newest version release, and the update of the hub itself. **Versions** (also in the Help menu) copies it as text.
+A tab of the options, also in the Help menu (**About the hub**). It shows the version and build of the hub, the repository and license, the newest version release, and the update of the hub itself. **Versions** (also in the Help menu) copies it as text.

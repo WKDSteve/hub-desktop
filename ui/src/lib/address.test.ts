@@ -5,8 +5,8 @@ import type { Tab } from './tabs';
 describe('addressView', () => {
   it('reads the area of a fragment', () => {
     expect(addressView('#view=testing')).toBe('testing');
-    expect(addressView('view=options')).toBe('options');
-    expect(addressView('#other=1&view=about')).toBe('about');
+    expect(addressView('view=testing')).toBe('testing');
+    expect(addressView('#other=1&view=testing')).toBe('testing');
   });
 
   it('is the start for no area, an unknown one and a broken fragment', () => {
@@ -15,8 +15,13 @@ describe('addressView', () => {
     }
   });
 
+  it('is the start for the options and About, which were areas once and are a float now', () => {
+    expect(addressView('#view=options')).toBe('apps');
+    expect(addressView('#view=about')).toBe('apps');
+  });
+
   it('takes the first area of two and never a name of Object', () => {
-    expect(addressView('#view=options&view=about')).toBe('options');
+    expect(addressView('#view=testing&view=apps')).toBe('testing');
     expect(addressView('#view=constructor')).toBe('apps');
     expect(addressView('#view=__proto__')).toBe('apps');
   });
@@ -36,15 +41,15 @@ describe('addressStep', () => {
   });
 
   it('is a new entry when the area changes', () => {
-    expect(addressStep('', 'options')).toEqual({ hash: '#view=options', how: 'push' });
-    expect(addressStep('#view=options', 'apps')).toEqual({ hash: '', how: 'push' });
+    expect(addressStep('', 'testing')).toEqual({ hash: '#view=testing', how: 'push' });
+    expect(addressStep('#view=testing', 'apps')).toEqual({ hash: '', how: 'push' });
   });
 
   it('puts an address right in place when it names the same area in another form', () => {
     expect(addressStep('#view=nowhere', 'apps')).toEqual({ hash: '', how: 'replace' });
-    expect(addressStep('#view=about&junk', 'about')).toEqual({ hash: '#view=about', how: 'replace' });
+    expect(addressStep('#view=testing&junk', 'testing')).toEqual({ hash: '#view=testing', how: 'replace' });
     // A part of another page's route does not stay: the address of this page holds its area and nothing else.
-    expect(addressStep('#view=about&foo=bar', 'about')).toEqual({ hash: '#view=about', how: 'replace' });
+    expect(addressStep('#view=testing&foo=bar', 'testing')).toEqual({ hash: '#view=testing', how: 'replace' });
     expect(addressStep('#foo=bar', 'apps')).toEqual({ hash: '', how: 'replace' });
   });
 });
@@ -94,10 +99,10 @@ describe('followAddress', () => {
   it('writes one entry per area and none for the same area twice', () => {
     const win = fakeWindow();
     const address = followAddress(win, () => undefined);
-    address.show('options');
-    address.show('options');
-    address.show('about');
-    expect(win.entries).toEqual(['', '#view=options', '#view=about']);
+    address.show('testing');
+    address.show('testing');
+    address.show('apps');
+    expect(win.entries).toEqual(['', '#view=testing', '']);
   });
 
   it('tells the page the area of Back and Forward, and writes no entry for it', () => {
@@ -108,13 +113,13 @@ describe('followAddress', () => {
       // The page then says what is in front, as its effect does.
       address.show(view);
     });
-    address.show('options');
-    address.show('about');
+    address.show('testing');
+    address.show('apps');
     win.go(1);
     win.go(0);
     win.go(2);
-    expect(heard).toEqual(['options', 'apps', 'about']);
-    expect(win.entries).toEqual(['', '#view=options', '#view=about']);
+    expect(heard).toEqual(['testing', 'apps', 'apps']);
+    expect(win.entries).toEqual(['', '#view=testing', '']);
   });
 
   it('puts an unknown area right without a new entry', () => {
@@ -135,19 +140,19 @@ describe('followAddress', () => {
 
   it('leaves an address with a pairing code alone until the code is taken out', () => {
     const pair = `#pair=${'a'.repeat(32)}`;
-    const win = fakeWindow('#view=options');
+    const win = fakeWindow();
     const heard: Tab[] = [];
     const address = followAddress(win, (view) => heard.push(view));
     // A pairing link pasted into the tab: the page hears the area, and its effect says what is in front now.
-    win.entries[0] = `${pair}&view=about`;
+    win.entries[0] = `${pair}&view=testing`;
     win.go(0);
-    address.show('about');
-    expect(heard).toEqual(['about']);
-    expect(win.entries).toEqual([`${pair}&view=about`]);
+    address.show('testing');
+    expect(heard).toEqual(['testing']);
+    expect(win.entries).toEqual([`${pair}&view=testing`]);
     // The entry takes the code out (keepRoute) and says the area again.
-    win.entries[0] = '#view=about';
-    address.show('about');
-    expect(win.entries).toEqual(['#view=about']);
+    win.entries[0] = '#view=testing';
+    address.show('testing');
+    expect(win.entries).toEqual(['#view=testing']);
   });
 
   it('keeps working when the history may not be written', () => {
@@ -156,7 +161,7 @@ describe('followAddress', () => {
       throw new Error('SecurityError');
     };
     const address = followAddress(win, () => undefined);
-    expect(() => address.show('options')).not.toThrow();
+    expect(() => address.show('testing')).not.toThrow();
   });
 
   it('stops listening', () => {

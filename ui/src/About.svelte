@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "About": which hub this is, its links, and its update: the newest version release, whether there is a newer build,
+  // The page "About" of the options: which hub this is, its links, and its update: the newest version release, whether there is a newer build,
   // and the button that installs it (or why it cannot here). The page asks GitHub for nothing here: "Check the hub for
   // updates" asks the hub.
   import AboutLinks from 'appkit-ui/AboutLinks.svelte';
@@ -57,8 +57,7 @@
   const releasePage = (tag: string): string => `${REPO_URL}/releases/tag/${tag}`;
 </script>
 
-<section aria-labelledby="about-heading" data-about>
-  <h2 id="about-heading">{t('About')}</h2>
+<div data-about>
   <div class="group">
     <p class="line">{t('Hub')}{version ? ` ${aboutHub(version, build)}` : ''}</p>
     <AboutLinks
@@ -129,20 +128,15 @@
       {/if}
     {/if}
   </div>
-</section>
+</div>
 
 <style>
-  h2 {
-    font-size: 1.1em;
-    margin: 1rem 0 0.5rem;
-  }
   .group {
     display: grid;
     gap: 0.4rem;
     justify-items: start;
     margin: 0 0 0.75rem;
     padding: 0.6rem;
-    background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
   }

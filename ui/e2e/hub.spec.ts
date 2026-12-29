@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { area, expect, FULL, launchRequests, test, until, type Machine, openTab } from './fixture';
+import { area, closeOptions, expect, FULL, launchRequests, openOptions, openTab, options, test, until, type Machine } from './fixture';
 import { appColors, colorsOf } from './hubmark';
 
 const tile = (page: import('@playwright/test').Page, id: string) => page.locator(`[data-tile="${id}"]`);
@@ -113,15 +113,15 @@ test('the hub itself: the button asks about its own build too, and About names t
     });
   });
   await hub.open(page);
-  await openTab(page, 'About');
+  await openOptions(page, 'About');
   await expect(page.locator('[data-about]')).toContainText('(build abc1234)');
   await expect(page.locator('[data-hub-update]')).toContainText('Not checked yet.');
 
-  await openTab(page, 'Apps');
+  await closeOptions(page);
   await page.getByRole('button', { name: 'Check for updates' }).click();
   await expect(page.getByRole('status')).toContainText('The hub itself has a newer build (see About).');
   expect(asked).toEqual(['https://api.github.com/repos/WKDSteve/hub-desktop/releases/tags/latest']);
-  await openTab(page, 'About');
+  await openOptions(page, 'About');
   await expect(page.locator('[data-hub-update]')).toContainText('GitHub has a newer build of the hub: 1234567.');
   await expect(page.getByRole('link', { name: 'Rolling release of the hub' })).toHaveAttribute(
     'href',
@@ -171,7 +171,7 @@ test('the hub itself: the button under About says the page must pair again, and 
   });
   await hub.open(page);
   await page.getByRole('button', { name: 'Check for updates' }).click();
-  await openTab(page, 'About');
+  await openOptions(page, 'About');
   const button = page.getByRole('button', { name: 'Update the hub' });
   // Before the click the page says what the update does to it.
   await expect(button).toHaveAccessibleDescription(
@@ -479,66 +479,174 @@ test('the tiles fill the width, and what is not installed stands below what is',
   expect(installed.width).toBeGreaterThan(1000);
 });
 
-test('one row holds the areas and the Help menu, the arrow keys walk the areas, and About holds the version', async ({ page, hub }) => {
+test('one row holds the areas, Options and the Help menu; the arrow keys walk the areas', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...FULL, testingExport: 'fleet' });
   await hub.open(page);
-  const row = page.getByRole('navigation', { name: 'Areas of the hub' });
-  // Logo, Apps, Options, Help (a menu), About, and Sign out at the right end: all in the one header row.
-  await expect(row.getByRole('button')).toHaveText(['Apps', 'Options', 'About']);
-  await expect(row.getByRole('menuitem', { name: 'Help' })).toBeVisible();
-  const bar = await page.locator('header.bar').boundingBox();
-  for (const name of ['Apps', 'Options', 'Help', 'About', 'Sign out']) {
-    const mark = page.locator('header.bar').getByRole(name === 'Help' ? 'menuitem' : 'button', { name, exact: true });
-    const box = await mark.boundingBox();
+  // Logo, Apps, Testing, Options (a float), Help (a menu), and Sign out at the right end: all in the one header row.
+  await expect(page.getByRole('navigation', { name: 'Areas of the hub' }).getByRole('button')).toHaveText(['Apps', 'Testing']);
+  const header = page.locator('header.bar');
+  const bar = await header.boundingBox();
+  let left = 0;
+  for (const name of ['Apps', 'Testing', 'Options', 'Help', 'Sign out']) {
+    const box = await header.getByRole(name === 'Help' ? 'menuitem' : 'button', { name, exact: true }).boundingBox();
     expect(box && bar && box.y >= bar.y && box.y + box.height <= bar.y + bar.height, name).toBe(true);
+    expect(box?.x, name).toBeGreaterThan(left);
+    left = box?.x ?? 0;
   }
   await area(page, 'Apps').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(area(page, 'Options')).toHaveAttribute('aria-current', 'page');
-  await page.keyboard.press('End');
-  await expect(page.getByRole('region', { name: 'About' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Testing' })).toBeVisible();
   // The row of the tools is for Apps only: the filter is gone from the other areas, and back with Apps.
   await expect(page.getByRole('searchbox')).toHaveCount(0);
   await page.keyboard.press('Home');
   await expect(page.getByRole('searchbox')).toBeVisible();
   await page.keyboard.press('End');
-  await expect(page.locator('[data-about]')).toContainText(/Hub \S+/);
-  await openTab(page, 'Options');
+  await expect(area(page, 'Testing')).toHaveAttribute('aria-current', 'page');
+});
+
+test('the look is picked in the options, shows at once, and is kept over a reload', async ({ page, hub }) => {
+  await hub.open(page);
+  await openOptions(page, 'General');
   await page.getByRole('radio', { name: 'Dark' }).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await openTab(page, 'Options');
+  await openOptions(page, 'General');
   await page.getByRole('radio', { name: 'Follow the system' }).check();
   await expect(page.locator('html')).not.toHaveAttribute('data-theme');
 });
 
+test('the options are one float: the page stays usable, Escape gives the focus back, a tab walks with the arrow keys', async ({ page, hub }) => {
+  await hub.open(page);
+  const opener = page.getByRole('button', { name: 'Options', exact: true });
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(options(page).getByRole('tab')).toHaveText(['General', 'Updates', 'CI watcher', 'About']);
+  await expect(options(page).getByRole('tab', { name: 'General' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(options(page).getByRole('tabpanel', { name: 'Updates' })).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(page.locator('[data-about]')).toContainText(/Hub \S+/);
+  // Apps stays the area in front, and the address names no page of the options.
+  await expect(area(page, 'Apps')).toHaveAttribute('aria-current', 'page');
+  expect(new URL(page.url()).hash).toBe('');
+  // Not modal: the filter behind it takes text while the options are open.
+  await page.getByRole('searchbox').fill('rules');
+  await expect(tile(page, 'tasks')).toHaveCount(0);
+  await expect(options(page)).toBeVisible();
+  // Asked for again, the focus goes back into the float; Escape closes it and gives the focus to what opened it first.
+  await opener.click();
+  await expect(options(page).getByRole('tab', { name: 'About' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(options(page)).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+test('the options are as wide as their content, and no text is wider than it reads well', async ({ page, hub }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await hub.open(page);
+  const width = async (locator: import('@playwright/test').Locator) => (await locator.boundingBox())?.width ?? 0;
+  await openOptions(page, 'General');
+  const general = await width(options(page));
+  await openOptions(page, 'About');
+  const about = await width(options(page));
+  expect(general).toBeGreaterThan(200);
+  expect(general).toBeLessThan(about);
+  expect(about).toBeLessThan(800);
+  for (const name of ['General', 'Updates', 'CI watcher', 'About']) {
+    await openOptions(page, name);
+    // 70 characters of the page's own font (`ch`), and a pixel for rounding.
+    const wide = await options(page).getByRole('tabpanel').evaluate((panel) => {
+      const probe = document.createElement('div');
+      probe.style.width = '70ch';
+      panel.append(probe);
+      const limit = probe.getBoundingClientRect().width;
+      probe.remove();
+      return [...panel.querySelectorAll('p, label, legend')].filter((el) => el.getBoundingClientRect().width > limit + 1).length;
+    });
+    expect(wide, name).toBe(0);
+  }
+});
+
+test('what was typed in the options and not saved is still there on another tab and after closing them', async ({ page, hub }) => {
+  await hub.open(page);
+  const minutes = page.getByRole('spinbutton', { name: 'Minutes between two rounds' });
+  const tasks = page.locator('[data-auto-updates]').getByRole('checkbox', { name: 'Tasks', exact: true });
+  const asks = () =>
+    page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+  await openOptions(page, 'CI watcher');
+  await expect(minutes).toHaveValue('5');
+  await minutes.fill('7');
+  await openOptions(page, 'Updates');
+  await tasks.check();
+  await openOptions(page, 'CI watcher');
+  await expect(minutes).toHaveValue('7');
+  await closeOptions(page);
+  // The browser asks before the tab goes, also while the options are closed.
+  expect(await asks()).toBe(true);
+  await openOptions(page, 'Updates');
+  await expect(tasks).toBeChecked();
+  await tasks.uncheck();
+  await openOptions(page, 'CI watcher');
+  await expect(minutes).toHaveValue('7');
+  await minutes.fill('5');
+  expect(await asks()).toBe(false);
+});
+
+test('in a narrow window the options are a sheet at the lower edge, and a message stands above it', async ({ page, hub }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await hub.open(page);
+  await openOptions(page, 'CI watcher');
+  const sheet = await options(page).boundingBox();
+  expect(sheet?.x).toBe(0);
+  expect(sheet?.width).toBe(390);
+  expect((sheet?.y ?? 0) + (sheet?.height ?? 0)).toBe(700);
+  // The box of the switch stands beside its words, not above them.
+  const label = await options(page).locator('label.switch').boundingBox();
+  const box = await options(page).getByRole('checkbox', { name: /CI watcher/ }).boundingBox();
+  const middle = (b: typeof box) => (b ? b.y + b.height / 2 : 0);
+  expect(Math.abs(middle(box) - middle(label))).toBeLessThan(3);
+  await page.getByRole('spinbutton', { name: 'Minutes between two rounds' }).fill('12');
+  await options(page).getByRole('button', { name: 'Save' }).click();
+  const message = page.getByText('The CI watcher runs every 12 min.');
+  await expect(message).toBeVisible();
+  // "Visible" does not say that nothing lies over it: what is drawn at its middle is the message.
+  const onTop = await message.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  });
+  expect(onTop).toBe(true);
+});
+
 test('the language is picked in the options, kept over a reload, and speaks German', async ({ page, hub }) => {
   await hub.open(page);
-  await openTab(page, 'Options');
+  await openOptions(page, 'General');
   await page.getByRole('radio', { name: 'Deutsch' }).check();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  // The tabs, the headings and a tile's words follow at once, without a reload.
-  await expect(area(page, 'Optionen')).toHaveAttribute('aria-current', 'page');
+  // The options, the headings and a tile's words follow at once, without a reload.
+  await expect(options(page).getByRole('heading', { name: 'Optionen' })).toBeVisible();
+  await expect(options(page).getByRole('button', { name: 'Optionen schließen' })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Dunkel' })).toBeVisible();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  // The reload opens the area the address names; the tiles are in Apps.
-  await expect(area(page, 'Optionen')).toHaveAttribute('aria-current', 'page');
-  await openTab(page, 'Apps');
   await expect(page.getByRole('region', { name: 'Installiert' })).toBeVisible();
   await expect(tile(page, 'tasks')).toContainText('Beendet');
   await expect(page.getByRole('button', { name: 'Alles aktualisieren' })).toBeVisible();
-  await openTab(page, 'Optionen');
+  await openOptions(page, 'Allgemein');
   await page.getByRole('radio', { name: 'Dem Browser folgen' }).check();
   // The browser of the test speaks English: that is what the page follows now.
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(area(page, 'Options')).toBeVisible();
+  await expect(options(page).getByRole('tab', { name: 'General' })).toBeVisible();
 });
 
 test('a reason the hub sends is shown in the language of the page', async ({ page, hubOn }) => {
   const hub = await hubOn({ ...FULL, testingExport: 'broken' });
   await hub.open(page);
-  await openTab(page, 'Options');
+  await openOptions(page, 'General');
   await page.getByRole('radio', { name: 'Deutsch' }).check();
   await openTab(page, 'Testing');
   const monitor = page.getByRole('region', { name: 'Testing' });
@@ -550,7 +658,7 @@ test('a reason the hub sends is shown in the language of the page', async ({ pag
 
 test('a refusal of the hub at the start is said in the language of the page', async ({ page, hub }) => {
   await hub.open(page);
-  await openTab(page, 'Options');
+  await openOptions(page, 'General');
   await page.getByRole('radio', { name: 'Deutsch' }).check();
   await page.route('**/api/hub/apps', (route) =>
     route.fulfill({
@@ -608,7 +716,7 @@ test('a hub of a test says in its section Testing that the CI watcher does not r
 
 test('the options save the interval and the switch of the CI watcher into config.json', async ({ page, hub }) => {
   await hub.open(page);
-  await openTab(page, 'Options');
+  await openOptions(page, 'CI watcher');
   const options = page.getByRole('form', { name: 'CI watcher' });
   const minutes = options.getByRole('spinbutton', { name: 'Minutes between two rounds' });
   const save = options.getByRole('button', { name: 'Save' });
@@ -639,7 +747,7 @@ test('the options save the interval and the switch of the CI watcher into config
   expect(hub.settings()['ci_watch']).toBeUndefined();
   // The page shows what the hub kept, after a new load as well.
   await page.reload();
-  await openTab(page, 'Options');
+  await openOptions(page, 'CI watcher');
   await expect(options.getByRole('spinbutton', { name: 'Minutes between two rounds' })).toHaveValue('12');
 
   await options.getByRole('checkbox', { name: /CI watcher/ }).uncheck();
@@ -652,7 +760,7 @@ test('the options save the interval and the switch of the CI watcher into config
 
 test('the page asks before the tab is left while an option is changed and not saved', async ({ page, hub }) => {
   await hub.open(page);
-  await openTab(page, 'Options');
+  await openOptions(page, 'CI watcher');
   const asks = () =>
     page.evaluate(() => {
       const event = new Event('beforeunload', { cancelable: true });
@@ -779,7 +887,7 @@ test('About: the links, and the hub of a test asks GitHub for nothing', async ({
     if (/^https?:$/.test(url.protocol) && url.hostname !== '127.0.0.1') outside.push(r.url());
   });
   await hub.open(page);
-  await openTab(page, 'About');
+  await openOptions(page, 'About');
   await expect(page.getByRole('link', { name: 'GitHub repository' })).toHaveAttribute('href', 'https://github.com/WKDSteve/hub-desktop');
   await expect(page.getByRole('link', { name: 'License: MIT' })).toHaveAttribute(
     'href',
@@ -806,7 +914,7 @@ test('Versions: from the Help menu and from About, with the kit, and Escape give
   await expect(page.getByRole('dialog', { name: 'Documentation' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(versions).toHaveCount(0);
-  await openTab(page, 'About');
+  await openOptions(page, 'About');
   const button = page.getByRole('button', { name: 'Versions' });
   await button.click();
   await versions.getByRole('button', { name: 'Close' }).click();
@@ -828,7 +936,7 @@ test('About: the hub is asked for its releases, and the newest version release i
   });
   await page.route('**/api/hub/check-self', (route) => route.fulfill({ json: answer }));
   await hub.open(page);
-  await openTab(page, 'About');
+  await openOptions(page, 'About');
   const check = page.getByRole('button', { name: 'Check the hub for updates' });
   await check.click();
   await expect(page.locator('[data-hub-update]')).toHaveText('The hub is current.');
@@ -863,11 +971,12 @@ test('Help: the menu by keyboard, the shortcuts, the question mark, in both lang
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(help).toBeHidden();
-  // The About entry of the menu brings the tab to the front.
+  // The About entry of the menu opens the options on that page, with the focus there.
   await page.getByRole('menuitem', { name: 'Help' }).click();
   await page.getByRole('menuitem', { name: 'About the hub' }).click();
-  await expect(area(page, 'About')).toHaveAttribute('aria-current', 'page');
-  await openTab(page, 'Options');
+  await expect(page.locator('[data-about]')).toBeVisible();
+  await expect(options(page).getByRole('tab', { name: 'About' })).toBeFocused();
+  await openOptions(page, 'General');
   await page.getByRole('radio', { name: 'Deutsch' }).check();
   await page.getByRole('menuitem', { name: 'Hilfe' }).click();
   await page.getByRole('menuitem', { name: 'Tastenkürzel' }).click();
@@ -903,7 +1012,7 @@ test('the help window holds the focus and gives it back', async ({ page, hub }) 
   await expect(opener).toBeFocused();
 });
 
-test('the areas behind Apps are loaded with the first one that is opened, not with the start', async ({ page, hub }) => {
+test('Testing and the options are loaded with the first opening, not with the start', async ({ page, hub }) => {
   const asked: string[] = [];
   page.on('request', (r) => {
     if (/\/assets\/areas-[^/]+\.js$/.test(r.url())) asked.push(r.url());
@@ -911,18 +1020,19 @@ test('the areas behind Apps are loaded with the first one that is opened, not wi
   await hub.open(page);
   await expect(page.locator('[data-tile="tasks"]')).toBeVisible();
   expect(asked).toEqual([]);
-  await openTab(page, 'Options');
-  await expect(page.getByRole('region', { name: 'Options' })).toBeVisible();
-  await openTab(page, 'About');
-  await expect(page.getByRole('region', { name: 'About' })).toBeVisible();
+  await openOptions(page, 'General');
+  await openOptions(page, 'About');
   expect(asked).toHaveLength(1);
 });
 
-test('an area that could not be loaded says so, and the page stays usable', async ({ page, hub }) => {
+test('an area or the options that could not be loaded say so, and the page stays usable', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...FULL, testingExport: 'fleet' });
   await page.route(/\/assets\/areas-[^/]+\.js$/, (route) => route.abort());
   await hub.open(page);
-  await openTab(page, 'Options');
-  // in main: the toast of the kit keeps an empty alert region of its own
+  await page.locator('#open-options').click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The options could not be loaded. Load the page again.' })).toBeVisible();
+  await openTab(page, 'Testing');
+  // in main: the toast of the kit keeps an alert region of its own
   await expect(page.getByRole('main').getByRole('alert')).toHaveText('This area could not be loaded. Load the page again.');
   await openTab(page, 'Apps');
   await expect(page.locator('[data-tile="tasks"]')).toBeVisible();
@@ -938,29 +1048,30 @@ test('opening the page waits for the hub, however long its first answers take', 
   await expect(page.locator('[data-tile="tasks"]')).toBeVisible();
 });
 
-test('the area in front is in the address: a reload opens it again, Back and Forward walk the areas', async ({ page, hub }) => {
+test('the area in front is in the address: a reload opens it again, Back and Forward walk the areas', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...FULL, testingExport: 'fleet' });
   await hub.open(page);
   // The pairing code left the address, and the start names no area.
   expect(new URL(page.url()).hash).toBe('');
-  await openTab(page, 'Options');
-  expect(new URL(page.url()).hash).toBe('#view=options');
-  await openTab(page, 'About');
-  expect(new URL(page.url()).hash).toBe('#view=about');
+  await openTab(page, 'Testing');
+  expect(new URL(page.url()).hash).toBe('#view=testing');
 
   await page.reload();
-  await expect(area(page, 'About')).toHaveAttribute('aria-current', 'page');
-  expect(new URL(page.url()).hash).toBe('#view=about');
+  await expect(area(page, 'Testing')).toHaveAttribute('aria-current', 'page');
+  expect(new URL(page.url()).hash).toBe('#view=testing');
 
+  await openTab(page, 'Apps');
+  expect(new URL(page.url()).hash).toBe('');
   await page.goBack();
-  await expect(area(page, 'Options')).toHaveAttribute('aria-current', 'page');
+  await expect(area(page, 'Testing')).toHaveAttribute('aria-current', 'page');
   await page.goBack();
   await expect(area(page, 'Apps')).toHaveAttribute('aria-current', 'page');
   expect(new URL(page.url()).hash).toBe('');
+  // Walking the history wrote no entry of its own: Forward still leads to Testing and to Apps after it.
   await page.goForward();
-  await expect(area(page, 'Options')).toHaveAttribute('aria-current', 'page');
-  // Walking the history wrote no entry of its own: Forward still leads to About.
+  await expect(area(page, 'Testing')).toHaveAttribute('aria-current', 'page');
   await page.goForward();
-  await expect(area(page, 'About')).toHaveAttribute('aria-current', 'page');
+  await expect(area(page, 'Apps')).toHaveAttribute('aria-current', 'page');
 });
 
 test('an address that names no area of the hub opens Apps and is put right; a hidden area waits in the address', async ({ page, hub }) => {
@@ -970,6 +1081,11 @@ test('an address that names no area of the hub opens Apps and is put right; a hi
   });
   await expect.poll(() => new URL(page.url()).hash).toBe('');
   await expect(area(page, 'Apps')).toHaveAttribute('aria-current', 'page');
+  // The options and About were areas once: an old link opens Apps.
+  await page.evaluate(() => {
+    window.location.hash = '#view=options';
+  });
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
   // Testing has nothing to show on this machine: the page shows Apps, the address keeps what was asked for.
   await page.evaluate(() => {
     window.location.hash = '#view=testing';
@@ -979,22 +1095,23 @@ test('an address that names no area of the hub opens Apps and is put right; a hi
   await expect(area(page, 'Testing')).toHaveCount(0);
 });
 
-test('a pairing link pasted into the open tab pairs again and opens its area', async ({ page, hub }) => {
+test('a pairing link pasted into the open tab pairs again and opens its area', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...FULL, testingExport: 'fleet' });
   await hub.open(page);
-  await openTab(page, 'Options');
   // The session is gone (as after a restart of the hub), and a new link is pasted into the same tab.
   await page.evaluate(() => window.sessionStorage.clear());
   const paired = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/auth/exchange') && r.request().method() === 'POST');
   await page.evaluate((to) => {
     window.location.hash = to;
-  }, `${new URL(hub.link()).hash}&view=about`);
+  }, `${new URL(hub.link()).hash}&view=testing`);
   expect((await paired).ok()).toBe(true);
-  await expect(area(page, 'About')).toHaveAttribute('aria-current', 'page');
-  await expect.poll(() => new URL(page.url()).hash).toBe('#view=about');
+  await expect(area(page, 'Testing')).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => new URL(page.url()).hash).toBe('#view=testing');
 });
 
-test('a link with an area opens it once the page is paired', async ({ page, hub }) => {
-  await page.goto(`${hub.link()}&view=options`);
-  await expect(area(page, 'Options')).toHaveAttribute('aria-current', 'page');
-  expect(new URL(page.url()).hash).toBe('#view=options');
+test('a link with an area opens it once the page is paired', async ({ page, hubOn }) => {
+  const hub = await hubOn({ ...FULL, testingExport: 'fleet' });
+  await page.goto(`${hub.link()}&view=testing`);
+  await expect(area(page, 'Testing')).toHaveAttribute('aria-current', 'page');
+  expect(new URL(page.url()).hash).toBe('#view=testing');
 });

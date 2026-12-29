@@ -15,5 +15,6 @@
 
 ## Reiter und Menüs
 
-- Pfeil links und rechts, `Pos1`, `Ende`: zwischen den Reitern wechseln
-- `Esc`: ein Menü oder dieses Fenster schließen
+- Pfeil links und rechts, `Pos1`, `Ende`: zwischen den Bereichen wechseln
+- Pfeil hoch und runter, `Pos1`, `Ende`: zwischen den Reitern der Optionen wechseln
+- `Esc`: ein Menü, die Optionen oder dieses Fenster schließen

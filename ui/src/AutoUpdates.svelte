@@ -1,16 +1,13 @@
 <script lang="ts">
   // The boxes for updates without a click: one for every app and one per installed app, clear until a person ticks
   // them. The hub holds the choice (one file for the family), decides and installs; this form shows it, sends what
-  // the person changed on "Save", and says what the last round of the hub came to and why something waited.
-  import { untrack } from 'svelte';
-
-  import { warnBeforeUnload } from 'appkit-ui/unsaved';
+  // the person changed on "Save", and says what the last round of the hub came to and why something waited. What is
+  // ticked and not saved is held by the options (Options.svelte): it outlives this page.
   import {
     type AutoUpdateView,
     boxLabel,
     boxNote,
     changeable,
-    changesOf,
     linesOf,
     roundNote,
   } from './lib/autoupdate';
@@ -19,41 +16,27 @@
   let {
     view,
     apps,
+    all = $bindable(),
+    own = $bindable(),
+    changed,
     saving = false,
-    onsave = () => {},
+    onsave,
   }: {
     /** What the hub holds and what its last round came to. */
     view: AutoUpdateView;
     /** The installed apps, in the order of the tiles. */
     apps: { id: string; name: string }[];
+    /** What the boxes hold: the one for every app, and one per app. */
+    all: boolean;
+    own: Record<string, boolean>;
+    /** The boxes hold something the hub does not have yet. */
+    changed: boolean;
     /** The save is on its way: the button says so and the form is busy. */
     saving?: boolean;
-    onsave?: (all: boolean, apps: Record<string, boolean>) => void;
+    onsave: (all: boolean, apps: Record<string, boolean>) => void;
   } = $props();
 
-  // The boxes follow the hub until the person changes one; a saved change comes back from the hub.
-  let all = $state(false);
-  let own = $state<Record<string, boolean>>({});
-  let shown: string | null = null;
-  $effect(() => {
-    // Only what the hub says is tracked: the boxes of the person are not.
-    // A choice that cannot be used is off, whatever its file says: no box is shown ticked.
-    const on = view.off === null;
-    const key = JSON.stringify([on, view.all, view.apps, apps.map((a) => a.id)]);
-    untrack(() => {
-      if (key === shown) return;
-      shown = key;
-      all = on && view.all;
-      own = Object.fromEntries(apps.map((a) => [a.id, on && view.apps[a.id] === true]));
-    });
-  });
-
   const usable = $derived(changeable(view));
-  const changed = $derived(usable && changesOf(view, all, own).length > 0);
-  // A box that is ticked and not saved is lost with the tab: the browser asks first.
-  $effect(() => {
-    if (changed) return warnBeforeUnload();
-  });
 
   const rounds = $derived(
     apps.flatMap((a) => {
@@ -130,7 +113,6 @@
     gap: 0.5rem;
     justify-items: start;
     padding: 0.6rem;
-    background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
   }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Brand from 'appkit-ui/Brand.svelte';
   import SignOutButton from 'appkit-ui/SignOutButton.svelte';
   import { logoFor } from './lib/icons';
@@ -18,7 +18,7 @@
   import type { VersionsAsked } from './lib/versions';
   import { ciLines, settingsOf } from './lib/ci';
   import type { Address } from './lib/address';
-  import { effectiveTab, TAB_NAMES, type Tab, tabAfterKey, visibleTabs } from './lib/tabs';
+  import { effectiveTab, type OptionsPageId, TAB_NAMES, type Tab, tabAfterKey, visibleTabs } from './lib/tabs';
   import { applyTheme, loadTheme, saveTheme, type Theme } from './lib/theme';
   import { lang, loadChoice, type LangChoice, resolveLang, saveChoice, setLang, t } from './lib/i18n.svelte';
   import Tile from './Tile.svelte';
@@ -48,8 +48,8 @@
     if (tab !== 'apps' && app.updateFocus !== null) app.updateFocus = null;
   });
 
-  // The other areas come with the first opening of one of them, not with the start of the page. A failed load is tried
-  // again when the next area is opened.
+  // Testing and the options come with the first opening of one of them, not with the start of the page. A failed load
+  // is tried again with the next opening.
   let Areas = $state.raw<typeof import('./areas') | null>(null);
   let areasFailed = $state(false);
   async function loadAreas(): Promise<void> {
@@ -64,8 +64,28 @@
     if (app.phase === 'ready' && tab !== 'apps' && Areas === null) void loadAreas();
   });
 
-  // The areas stand in one row with the Help menu between Options and About: the arrow keys walk the areas only.
-  const before = $derived(shown.filter((name) => name !== 'about'));
+  // The options are one float over the page (Options.svelte): the button in the header, Help > About the hub and the
+  // note above the tiles open it, each on the page it is about.
+  let optionsOpen = $state(false);
+  let optionsPage = $state<OptionsPageId>('general');
+  let options: { focus(): void } | undefined = $state();
+  async function openOptions(page?: OptionsPageId): Promise<void> {
+    if (Areas === null) await loadAreas();
+    if (Areas === null) {
+      app.toast = { kind: 'error', text: t('The options could not be loaded. Load the page again.') };
+      return;
+    }
+    if (page) optionsPage = page;
+    const again = optionsOpen;
+    optionsOpen = true;
+    // Open already: the focus goes to the page that was asked for.
+    if (again) {
+      await tick();
+      options?.focus();
+    }
+  }
+
+  // The arrow keys walk the areas; Options and Help stand in the same row and are no areas.
   function onAreaKey(event: KeyboardEvent): void {
     if (!(event.target instanceof HTMLElement) || !event.target.closest('.area')) return;
     const to = tabAfterKey(shown, tab, event.key);
@@ -193,7 +213,7 @@
     docsAt = id;
     docsOpen = true;
   }
-  // The window "Versions": it comes with its first opening, from the Help menu or from About.
+  // The window "Versions": it comes with its first opening, from the Help menu or from the page About of the options.
   let versions = $state.raw<{ Dialog: typeof import('./VersionsDialog.svelte').default; asked: VersionsAsked } | null>(null);
   async function openVersions(): Promise<void> {
     try {
@@ -213,7 +233,7 @@
           kind: 'action',
           label: t('About the hub'),
           disabled: app.phase !== 'ready',
-          onselect: () => (app.tab = 'about'),
+          onselect: () => void openOptions('about'),
         },
         {
           kind: 'action',
@@ -358,15 +378,19 @@
   <Brand label="Hub"><span class="brand-mark"><img src={mark} alt="" width="20" height="20" />Hub</span></Brand>
   <h1 class="sr-only">Hub</h1>
   {#if app.phase === 'ready'}
-    <!-- One row: the areas, and the Help menu between Options and About. The area in front says so (aria-current). -->
-    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <nav class="area-row" aria-label={t('Areas of the hub')} onkeydown={onAreaKey}>
-      {#each before as name (name)}
-        {@render area(name)}
-      {/each}
+    <!-- One row: the areas, Options (a float over the page) and the Help menu. The area in front says so (aria-current). -->
+    <div class="area-row">
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <nav class="area-row" aria-label={t('Areas of the hub')} onkeydown={onAreaKey}>
+        {#each shown as name (name)}
+          {@render area(name)}
+        {/each}
+      </nav>
+      <button type="button" id="open-options" class="area" aria-haspopup="dialog" onclick={() => void openOptions()}>
+        {t('Options')}
+      </button>
       <MenuBar {menus} label={t('Menu of the hub')} />
-      {@render area('about')}
-    </nav>
+    </div>
   {:else}
     <MenuBar {menus} label={t('Menu of the hub')} />
   {/if}
@@ -425,7 +449,7 @@
       <AutoNotice
         view={app.auto}
         apps={app.apps}
-        onOptions={() => (app.tab = 'options')}
+        onOptions={() => void openOptions('updates')}
         onHintSeen={() => void app.autoHintSeen()}
         onSeen={() => void app.autoSeen()}
       />
@@ -492,7 +516,7 @@
       {:else}
         <p role="status">{t('Loading …')}</p>
       {/if}
-    {:else if tab === 'testing'}
+    {:else}
       <div id="panel-testing">
         <Areas.Monitor
           monitor={app.monitor}
@@ -502,43 +526,6 @@
           ontoggle={(key) => void app.toggleCases(key)}
           canRun={app.canRun}
           onrun={(name, key, file) => void app.runTests(name, key, file)}
-        />
-      </div>
-    {:else if tab === 'options'}
-      <div id="panel-options">
-        <Areas.Options
-          settings={settingsOf(app.ci)}
-          onsave={(on, minutes) => void app.saveCi(on, minutes)}
-          saving={app.savingCi}
-          {theme}
-          onTheme={setTheme}
-          {langChoice}
-          onLang={pickLang}
-        />
-        {#if app.auto}
-          <Areas.AutoUpdates
-            view={app.auto}
-            apps={installedApps}
-            saving={app.savingAuto}
-            onsave={(all, apps) => void app.saveAuto(all, apps)}
-          />
-        {/if}
-      </div>
-    {:else}
-      <div id="panel-about">
-        <Areas.About
-          version={app.version}
-          build={app.build}
-          self={app.hubSelf}
-          web={!app.canUpdate}
-          status={hubStatus(app.hubSelf?.channel, app.build, app.hubSelf?.version ?? app.version, app.hubCheck, app.hubUpdate)}
-          release={app.hubCheck?.release ?? null}
-          checked={app.hubCheck !== null}
-          checking={app.hubChecking}
-          problem={app.hubCheckProblem}
-          onCheck={() => void app.checkHub()}
-          onUpdateHub={() => void app.updateHub()}
-          onVersions={() => void openVersions()}
         />
       </div>
     {/if}
@@ -566,19 +553,56 @@
   <ContextMenu {registry} label={t('Other ways to open the app')} />
 </main>
 
-<Toast
-  toast={app.toast}
-  onundo={() => undefined}
-  ondismiss={() => app.dismissToast()}
-  labels={{ undo: t('Undo'), dismiss: t('Dismiss the message') }}
-/>
+{#if Areas}
+  <Areas.Options
+    bind:this={options}
+    open={optionsOpen && app.phase === 'ready'}
+    bind:page={optionsPage}
+    onclose={() => (optionsOpen = false)}
+    general={{ theme, onTheme: setTheme, langChoice, onLang: pickLang }}
+    auto={app.auto}
+    apps={installedApps}
+    savingAuto={app.savingAuto}
+    onsaveAuto={(all, apps) => void app.saveAuto(all, apps)}
+    ci={settingsOf(app.ci)}
+    savingCi={app.savingCi}
+    onsaveCi={(on, minutes) => void app.saveCi(on, minutes)}
+    about={{
+      version: app.version,
+      build: app.build,
+      self: app.hubSelf,
+      web: !app.canUpdate,
+      status: hubStatus(app.hubSelf?.channel, app.build, app.hubSelf?.version ?? app.version, app.hubCheck, app.hubUpdate),
+      release: app.hubCheck?.release ?? null,
+      checked: app.hubCheck !== null,
+      checking: app.hubChecking,
+      problem: app.hubCheckProblem,
+      onCheck: () => void app.checkHub(),
+      onUpdateHub: () => void app.updateHub(),
+      onVersions: () => void openVersions(),
+    }}
+  />
+{/if}
 
+<!-- Above the options: in a narrow window they are a sheet at the lower edge, where the message stands. -->
+<div class="messages">
+  <Toast
+    toast={app.toast}
+    onundo={() => undefined}
+    ondismiss={() => app.dismissToast()}
+    labels={{ undo: t('Undo'), dismiss: t('Dismiss the message') }}
+  />
+</div>
 
 <style>
   .brand-mark {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
+  }
+  .messages {
+    position: relative;
+    z-index: 41;
   }
   .problem {
     overflow-wrap: anywhere;

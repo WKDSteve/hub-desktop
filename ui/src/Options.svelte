@@ -1,223 +1,159 @@
 <script lang="ts">
-  // The options of the hub that a person may change on the page: the CI watcher (on or off, the minutes between two
-  // of its rounds). The hub writes them into `config.json`; the watcher reads them before its next round, without a
-  // new start. A page of a file (the web hub) has no watcher and shows nothing.
-  import { tick, untrack } from 'svelte';
+  // The options of the hub in one float (`OptionsFloat` of the kit): General, Updates, CI watcher and About are its
+  // pages. The page behind it stays usable, so a change of the look shows at once.
+  //
+  // The kit draws a page anew each time its tab is opened. What a person typed and did not save therefore lives here
+  // and not in the page: another tab, or closing the float, loses nothing. This component stays mounted while the
+  // float is closed.
+  import { type ComponentProps, untrack } from 'svelte';
 
-  import { type CiSettings, intervalProblem } from './lib/ci';
-  import { focusFirstInvalid } from 'appkit-ui/formErrors';
+  import OptionsFloat, { type OptionsPage } from 'appkit-ui/OptionsFloat.svelte';
+  import type { ShellKey } from 'appkit-ui/shell';
   import { warnBeforeUnload } from 'appkit-ui/unsaved';
-  import { type Theme, THEMES } from './lib/theme';
-  import { LANG_NAMES, LANGS, type LangChoice, msg, t } from './lib/i18n.svelte';
-
-  const THEME_WORDS: Record<Theme, string> = {
-    system: msg('Follow the system'),
-    light: msg('Light'),
-    dark: msg('Dark'),
-  };
-  const LANG_WORDS: Record<LangChoice, string> = { system: msg('Follow the browser'), en: LANG_NAMES.en, de: LANG_NAMES.de };
+  import About from './About.svelte';
+  import AutoUpdates from './AutoUpdates.svelte';
+  import CiOptions from './CiOptions.svelte';
+  import GeneralOptions from './GeneralOptions.svelte';
+  import { type AutoUpdateView, changeable, changesOf } from './lib/autoupdate';
+  import type { CiSettings } from './lib/ci';
+  import { msg, t } from './lib/i18n.svelte';
+  import type { OptionsPageId } from './lib/tabs';
 
   let {
-    settings,
-    onsave = () => {},
-    theme = 'system',
-    onTheme = () => {},
-    langChoice = 'system',
-    onLang = () => {},
-    saving = false,
+    open,
+    page = $bindable('general'),
+    onclose,
+    general,
+    auto,
+    apps,
+    savingAuto = false,
+    onsaveAuto = () => {},
+    ci,
+    savingCi = false,
+    onsaveCi = () => {},
+    about,
   }: {
-    /** The save is on its way: the button says so and the form is busy. */
-    saving?: boolean;
-    /** The look of the page, and what happens when the person picks another. */
-    theme?: Theme;
-    onTheme?: (theme: Theme) => void;
-    /** The language the person picked (`system`: the browser's), and what happens when they pick another. */
-    langChoice?: LangChoice;
-    onLang?: (choice: LangChoice) => void;
-    /** What `config.json` says now; `null`: there is nothing to set here. */
-    settings: CiSettings | null;
-    onsave?: (on: boolean, intervalMin: number) => void;
+    open: boolean;
+    /** The page in front. One that is not there (no watcher, no updates) gives way to the first. */
+    page?: OptionsPageId;
+    onclose: () => void;
+    general: ComponentProps<typeof GeneralOptions>;
+    /** The updates without a click, as the hub says them; `null`: this hub has none, and there is no page for them. */
+    auto: AutoUpdateView | null;
+    /** The installed apps, in the order of the tiles. */
+    apps: { id: string; name: string }[];
+    savingAuto?: boolean;
+    onsaveAuto?: (all: boolean, apps: Record<string, boolean>) => void;
+    /** What `config.json` says of the CI watcher; `null`: there is nothing to set here, and no page for it. */
+    ci: CiSettings | null;
+    savingCi?: boolean;
+    onsaveCi?: (on: boolean, intervalMin: number) => void;
+    about: ComponentProps<typeof About>;
   } = $props();
 
-  // The fields follow the hub until the person changes one; a saved change comes back from the hub.
-  let on = $state(true);
+  // The word the float shows, in the catalog of the hub: `shellTexts` of the kit would bring the thirty words of a shell
+  // the hub does not have. It asks for the words of its move button too, which is only there with `float`
+  // (`floatingIn` of the kit, 5.5 kB): the float of the hub stays where it opens.
+  const FLOAT_WORDS: Partial<Record<ShellKey, string>> = {
+    'kit.options.close': msg('Close the options'),
+  };
+  const words = (key: ShellKey): string => t(FLOAT_WORDS[key] ?? key);
+  let options: { focus(): void } | undefined = $state();
+  /** To the open tab: the options were asked for again while they are open. */
+  export function focus(): void {
+    options?.focus();
+  }
+
+  // The fields of the CI watcher follow the hub until the person changes one; a saved change comes back from the hub.
+  let ciOn = $state(true);
   // `bind:value` of a number field is a number, or null while it is empty or no number.
-  let minutes = $state<number | null>(5);
-  const text = $derived(minutes === null ? '' : String(minutes));
-  let shown: string | null = null;
+  let ciMinutes = $state<number | null>(5);
+  let ciShown: string | null = null;
   $effect(() => {
     // Only what the hub says is tracked: the fields of the person are not.
-    const key = settings ? `${settings.on}:${settings.interval_min}` : null;
+    const key = ci ? `${ci.on}:${ci.interval_min}` : null;
     untrack(() => {
-      if (!settings || key === shown) return;
-      shown = key;
-      on = settings.on;
-      minutes = settings.interval_min;
+      if (!ci || key === ciShown) return;
+      ciShown = key;
+      ciOn = ci.on;
+      ciMinutes = ci.interval_min;
     });
   });
+  const ciChanged = $derived(ci !== null && (ciOn !== ci.on || ciMinutes !== ci.interval_min));
 
-  const problem = $derived(settings ? intervalProblem(text, settings) : null);
-  const changed = $derived(
-    settings !== null && (on !== settings.on || minutes !== settings.interval_min),
-  );
-
-  let form: HTMLFormElement | undefined = $state();
-  // A change that is typed and not saved is lost with the tab: the browser asks first.
+  // The boxes of the updates likewise. A choice that cannot be used is off, whatever its file says: no box is shown
+  // ticked.
+  let autoAll = $state(false);
+  let autoOwn = $state<Record<string, boolean>>({});
+  let autoShown: string | null = null;
   $effect(() => {
-    if (changed) return warnBeforeUnload();
+    const usable = auto !== null && auto.off === null;
+    const key = auto ? JSON.stringify([usable, auto.all, auto.apps, apps.map((a) => a.id)]) : null;
+    untrack(() => {
+      if (!auto || key === autoShown) return;
+      autoShown = key;
+      autoAll = usable && auto.all;
+      autoOwn = Object.fromEntries(apps.map((a) => [a.id, usable && auto.apps[a.id] === true]));
+    });
+  });
+  const autoChanged = $derived(auto !== null && changeable(auto) && changesOf(auto, autoAll, autoOwn).length > 0);
+
+  // A change that is not saved is lost with the tab of the browser: it asks first, whatever page is in front.
+  $effect(() => {
+    if (ciChanged || autoChanged) return warnBeforeUnload();
   });
 
-  // A wrong interval can be sent: the field says what is wrong (`aria-invalid`, the help text it points to) and the
-  // focus goes there, instead of a button that is locked for no visible reason.
-  function save(event: SubmitEvent): void {
-    event.preventDefault();
-    if (!settings) return;
-    if (problem || minutes === null) {
-      void tick().then(() => focusFirstInvalid(form));
-      return;
-    }
-    onsave(on, minutes);
-  }
+  const pages = $derived<OptionsPage[]>([
+    { id: 'general', label: t('General'), content: generalPage },
+    ...(auto ? [{ id: 'updates', label: t('Updates'), content: updatesPage }] : []),
+    ...(ci ? [{ id: 'ci', label: t('CI watcher'), content: ciPage }] : []),
+    { id: 'about', label: t('About'), content: aboutPage, apart: true },
+  ]);
 </script>
 
-<section aria-labelledby="options-heading" data-options>
-  <h2 id="options-heading">{t('Options')}</h2>
-  <fieldset class="group" data-theme-options>
-    <legend>{t('Appearance')}</legend>
-    {#each THEMES as th (th)}
-      <label class="choice">
-        <input type="radio" name="theme" value={th} checked={theme === th} onchange={() => onTheme(th)} />
-        {t(THEME_WORDS[th])}
-      </label>
-    {/each}
-  </fieldset>
-  <fieldset class="group" data-lang-options>
-    <legend>{t('Language')}</legend>
-    {#each ['system', ...LANGS] as choice (choice)}
-      <label class="choice">
-        <input
-          type="radio"
-          name="lang"
-          value={choice}
-          checked={langChoice === choice}
-          onchange={() => onLang(choice as LangChoice)}
-        />
-        {t(LANG_WORDS[choice as LangChoice])}
-      </label>
-    {/each}
-  </fieldset>
-  {#if settings}
-    <form class="ci-options" bind:this={form} novalidate onsubmit={save} aria-label={t('CI watcher')} aria-busy={saving}>
-      <label class="switch">
-        <input type="checkbox" bind:checked={on} />
-        {t('CI watcher: write the verdict of the hosted CI into finished tasks')}
-      </label>
-      <label class="interval">
-        {t('Minutes between two rounds')}
-        <input
-          type="number"
-          inputmode="numeric"
-          min={settings.min}
-          max={settings.max}
-          step="1"
-          bind:value={minutes}
-          aria-invalid={problem !== null ? 'true' : undefined}
-          aria-describedby="ci-interval-help"
-          disabled={!on}
-        />
-      </label>
-      <p id="ci-interval-help" class="help" class:bad={problem !== null}>
-        {problem ??
-          t('{min} to {max}, default {default}. It counts from the next round.', {
-            min: settings.min,
-            max: settings.max,
-            default: settings.default,
-          })}
-      </p>
-      <button type="submit" class="save" disabled={!changed}>{saving ? t('Saving …') : t('Save')}</button>
-    </form>
+{#snippet generalPage()}
+  <div class="measure"><GeneralOptions {...general} /></div>
+{/snippet}
+{#snippet updatesPage()}
+  {#if auto}
+    <div class="measure">
+      <AutoUpdates
+        view={auto}
+        {apps}
+        bind:all={autoAll}
+        bind:own={autoOwn}
+        changed={autoChanged}
+        saving={savingAuto}
+        onsave={onsaveAuto}
+      />
+    </div>
   {/if}
-</section>
+{/snippet}
+{#snippet ciPage()}
+  {#if ci}
+    <div class="measure">
+      <CiOptions
+        settings={ci}
+        bind:on={ciOn}
+        bind:minutes={ciMinutes}
+        changed={ciChanged}
+        saving={savingCi}
+        onsave={onsaveCi}
+      />
+    </div>
+  {/if}
+{/snippet}
+{#snippet aboutPage()}
+  <div class="measure"><About {...about} /></div>
+{/snippet}
+
+<OptionsFloat bind:this={options} {open} title={t('Options')} {pages} bind:current={
+  () => page, (next) => (page = (next ?? 'general') as OptionsPageId)
+} t={words} {onclose} />
 
 <style>
-  h2 {
-    font-size: 1.1em;
-    margin: 1rem 0 0.5rem;
-  }
-  .group {
-    display: grid;
-    gap: 0.4rem;
-    justify-items: start;
-    margin: 0 0 0.75rem;
-    padding: 0.6rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-  legend {
-    margin: 0;
-    padding: 0 0.25rem;
-  }
-  .ci-options {
-    margin-bottom: 0.75rem;
-    display: grid;
-    gap: 0.5rem;
-    justify-items: start;
-    padding: 0.6rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-  label {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  input[type='number'] {
-    font: inherit;
-    width: 5rem;
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 0.1rem 0.4rem;
-  }
-  input[type='number']:disabled {
-    color: var(--muted);
-  }
-  input:focus-visible,
-  .save:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .help {
-    margin: 0;
-    color: var(--muted);
-  }
-  .help.bad {
-    color: var(--bad);
-  }
-  .save {
-    font: inherit;
-    color: var(--text);
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 0.1rem 0.75rem;
-    min-height: 1.5rem;
-    cursor: pointer;
-  }
-  .save:hover:not(:disabled) {
-    background: var(--line);
-  }
-  .save:disabled {
-    cursor: default;
-    color: var(--muted);
-  }
-  @media (pointer: coarse) {
-    .save {
-      min-height: 2.75rem;
-    }
+  /* The float is as wide as its content; its text is never wider than it reads well. */
+  .measure {
+    max-inline-size: 70ch;
   }
 </style>
