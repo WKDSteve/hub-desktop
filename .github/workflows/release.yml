@@ -307,7 +307,7 @@ jobs:
           set -eu
           mkdir notices
           tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
-      - uses: WKDSteve/appkit/release-kit/publish@7c0dc5c44e4841179970e62a90e498bfa3ed7664 # v0.123.0
+      - uses: WKDSteve/appkit/release-kit/publish@2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803 # v0.125.0
         with:
           token: ${{ github.token }}
           tag: ${{ github.ref_name }}
