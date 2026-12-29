@@ -976,6 +976,20 @@ test('an address that names no area of the hub opens Apps and is put right; a hi
   await expect(area(page, 'Testing')).toHaveCount(0);
 });
 
+test('a pairing link pasted into the open tab pairs again and opens its area', async ({ page, hub }) => {
+  await hub.open(page);
+  await openTab(page, 'Options');
+  // The session is gone (as after a restart of the hub), and a new link is pasted into the same tab.
+  await page.evaluate(() => window.sessionStorage.clear());
+  const paired = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/pair') && r.request().method() === 'POST');
+  await page.evaluate((to) => {
+    window.location.hash = to;
+  }, `${new URL(hub.link()).hash}&view=about`);
+  expect((await paired).ok()).toBe(true);
+  await expect(area(page, 'About')).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => new URL(page.url()).hash).toBe('#view=about');
+});
+
 test('a link with an area opens it once the page is paired', async ({ page, hub }) => {
   await page.goto(`${hub.link()}&view=options`);
   await expect(area(page, 'Options')).toHaveAttribute('aria-current', 'page');

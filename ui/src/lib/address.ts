@@ -6,7 +6,7 @@
 // page does not show right now (Testing without an export folder) stays in the address: the page shows Apps until
 // there is something to show, and then the area that was asked for.
 
-import { readRoute, routeHash } from 'appkit-ui/route';
+import { hasPairing, readRoute, routeHash } from 'appkit-ui/route';
 import type { Tab } from './tabs';
 
 /** The areas an address may name (the `Tab` of tabs.ts). */
@@ -20,10 +20,9 @@ export function addressView(hash: string): Tab {
   return VIEWS.find((view) => view === named) ?? START_VIEW;
 }
 
-/** The fragment `hash` with its area set to `view`; the other parts of the route stay. Empty when nothing is left. */
-export function withView(hash: string, view: Tab): string {
-  const { view: _old, ...rest } = readRoute(hash);
-  return routeHash(view === START_VIEW ? rest : { view, ...rest });
+/** The fragment that names `view`, empty for the start. The area is all the address of this page holds. */
+export function viewHash(view: Tab): string {
+  return routeHash(view === START_VIEW ? {} : { view });
 }
 
 /** How an address changes: a new entry of the history (the person went somewhere), or the same entry put right. */
@@ -34,11 +33,11 @@ export interface AddressStep {
 
 /**
  * What to do with the address `hash` so that it names `view`: nothing (null), a new entry when the area changes, or
- * the same entry rewritten when the address named this area already but not in the kit's form (an area nobody knows,
- * a part that is no route).
+ * the same entry rewritten when the address named this area already in another form (an area nobody knows, a part
+ * that is not the area).
  */
 export function addressStep(hash: string, view: Tab): AddressStep | null {
-  const want = withView(hash, view);
+  const want = viewHash(view);
   if (want === hash) return null;
   return { hash: want, how: addressView(hash) === view ? 'replace' : 'push' };
 }
@@ -57,7 +56,10 @@ export interface AddressWindow {
 
 /** The address of a page, kept in step with the area in front. */
 export interface Address {
-  /** The area in front is `view`: the address follows (a new entry of the history when the area changed). */
+  /**
+   * The area in front is `view`: the address follows (a new entry of the history when the area changed). An address
+   * that still carries a pairing code is left alone: the code is taken out first (`takePairingCode` of the entry).
+   */
   show(view: Tab): void;
   /** Stop listening. */
   stop(): void;
@@ -65,14 +67,13 @@ export interface Address {
 
 /**
  * Follow the address of `win`: `onView` hears the area whenever the address changes without the page having written it
- * (Back, Forward, a link pasted into the tab, the address edited by hand).
+ * (Back, Forward, a link pasted into the tab, the address edited by hand). An address that names the area in another
+ * form than the page writes it (an area nobody knows) is put right in the same entry.
  */
 export function followAddress(win: AddressWindow, onView: (view: Tab) => void): Address {
-  const read = (): void => onView(addressView(win.location.hash));
-  win.addEventListener('popstate', read);
-  win.addEventListener('hashchange', read);
-  return {
+  const address: Address = {
     show(view) {
+      if (hasPairing(win.location.hash)) return;
       const step = addressStep(win.location.hash, view);
       if (step === null) return;
       const url = `${win.location.pathname}${win.location.search}${step.hash}`;
@@ -88,4 +89,13 @@ export function followAddress(win: AddressWindow, onView: (view: Tab) => void): 
       win.removeEventListener('hashchange', read);
     },
   };
+  const read = (): void => {
+    const view = addressView(win.location.hash);
+    onView(view);
+    // The page may show this area already: then nothing of it changes, and the address is put right here.
+    address.show(view);
+  };
+  win.addEventListener('popstate', read);
+  win.addEventListener('hashchange', read);
+  return address;
 }

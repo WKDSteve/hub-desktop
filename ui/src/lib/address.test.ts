@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressStep, addressView, type AddressWindow, followAddress, withView } from './address';
+import { addressStep, addressView, type AddressWindow, followAddress, viewHash } from './address';
 import type { Tab } from './tabs';
 
 describe('addressView', () => {
@@ -22,20 +22,10 @@ describe('addressView', () => {
   });
 });
 
-describe('withView', () => {
+describe('viewHash', () => {
   it('writes the area and leaves the start out', () => {
-    expect(withView('', 'testing')).toBe('#view=testing');
-    expect(withView('#view=testing', 'apps')).toBe('');
-    expect(withView('#view=testing', 'about')).toBe('#view=about');
-  });
-
-  it('keeps the other parts of the route', () => {
-    expect(withView('#app=tasks', 'options')).toBe('#view=options&app=tasks');
-    expect(withView('#view=options&app=tasks', 'apps')).toBe('#app=tasks');
-  });
-
-  it('never writes the pairing code back', () => {
-    expect(withView(`#pair=${'a'.repeat(32)}&view=testing`, 'options')).toBe('#view=options');
+    expect(viewHash('testing')).toBe('#view=testing');
+    expect(viewHash('apps')).toBe('');
   });
 });
 
@@ -53,6 +43,9 @@ describe('addressStep', () => {
   it('puts an address right in place when it names the same area in another form', () => {
     expect(addressStep('#view=nowhere', 'apps')).toEqual({ hash: '', how: 'replace' });
     expect(addressStep('#view=about&junk', 'about')).toEqual({ hash: '#view=about', how: 'replace' });
+    // A part of another page's route does not stay: the address of this page holds its area and nothing else.
+    expect(addressStep('#view=about&foo=bar', 'about')).toEqual({ hash: '#view=about', how: 'replace' });
+    expect(addressStep('#foo=bar', 'apps')).toEqual({ hash: '', how: 'replace' });
   });
 });
 
@@ -129,6 +122,32 @@ describe('followAddress', () => {
     const address = followAddress(win, () => undefined);
     address.show(addressView(win.location.hash));
     expect(win.entries).toEqual(['']);
+  });
+
+  it('puts an address right that names the area in front in another form: the page hears nothing new', () => {
+    const win = fakeWindow();
+    // The page shows Apps and stays there: its effect has nothing to run for.
+    followAddress(win, () => undefined);
+    win.entries[0] = '#view=nowhere';
+    win.go(0);
+    expect(win.entries).toEqual(['']);
+  });
+
+  it('leaves an address with a pairing code alone until the code is taken out', () => {
+    const pair = `#pair=${'a'.repeat(32)}`;
+    const win = fakeWindow('#view=options');
+    const heard: Tab[] = [];
+    const address = followAddress(win, (view) => heard.push(view));
+    // A pairing link pasted into the tab: the page hears the area, and its effect says what is in front now.
+    win.entries[0] = `${pair}&view=about`;
+    win.go(0);
+    address.show('about');
+    expect(heard).toEqual(['about']);
+    expect(win.entries).toEqual([`${pair}&view=about`]);
+    // The entry takes the code out (keepRoute) and says the area again.
+    win.entries[0] = '#view=about';
+    address.show('about');
+    expect(win.entries).toEqual(['#view=about']);
   });
 
   it('keeps working when the history may not be written', () => {

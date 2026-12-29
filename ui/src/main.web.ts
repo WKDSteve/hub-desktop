@@ -5,7 +5,7 @@ import { mount } from 'svelte';
 import { t } from './lib/i18n.svelte';
 import './app.css';
 import App from './App.svelte';
-import { addressView } from './lib/address';
+import { addressView, followAddress } from './lib/address';
 import { App as AppState } from './lib/app.svelte';
 import { logo } from './lib/icons';
 import { installTooltips } from 'appkit-ui/tooltip';
@@ -26,5 +26,6 @@ const none = { getItem: () => null, setItem: () => undefined, removeItem: () => 
 const state = new AppState(hub, none, undefined, hub);
 // The page opens at the area its address names (a reload, a link with `#view=`).
 state.tab = addressView(window.location.hash);
+const address = followAddress(window, (view) => (state.tab = view));
 installTooltips(document, window, { regionLabel: () => t('Hints') });
-mount(App, { target: document.getElementById('app') as HTMLElement, props: { app: state, code: 'web' } });
+mount(App, { target: document.getElementById('app') as HTMLElement, props: { app: state, address, code: 'web' } });
