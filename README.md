@@ -206,6 +206,14 @@ that is left over. It ends itself once no page has been connected for ten minute
 never end by themselves. When `start --open` or a double click started the hub and the page then cannot be opened, the
 hub is stopped again at once and the message says so; a hub that ran already is left as it is.
 
+## The address of an area
+
+The area in front is in the address of the page, after the `#`: `#view=testing`, `#view=options`, `#view=about`; Apps,
+where the hub starts, has none. A reload opens the same area, Back and Forward of the browser walk the areas that were
+open, and a link from `hub-desktop link` may carry one (`...#pair=<code>&view=options`). An address that names no area
+of the hub opens Apps. Testing without anything to show opens Apps too, and comes to the front once there is. The part
+after the `#` never leaves the browser. The web hub (`hub.html`) does the same.
+
 ## License
 
 [MIT](LICENSE)

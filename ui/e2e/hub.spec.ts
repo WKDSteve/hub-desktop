@@ -934,3 +934,50 @@ test('opening the page waits for the hub, however long its first answers take', 
   await hub.open(page);
   await expect(page.locator('[data-tile="tasks"]')).toBeVisible();
 });
+
+test('the area in front is in the address: a reload opens it again, Back and Forward walk the areas', async ({ page, hub }) => {
+  await hub.open(page);
+  // The pairing code left the address, and the start names no area.
+  expect(new URL(page.url()).hash).toBe('');
+  await openTab(page, 'Options');
+  expect(new URL(page.url()).hash).toBe('#view=options');
+  await openTab(page, 'About');
+  expect(new URL(page.url()).hash).toBe('#view=about');
+
+  await page.reload();
+  await expect(area(page, 'About')).toHaveAttribute('aria-current', 'page');
+  expect(new URL(page.url()).hash).toBe('#view=about');
+
+  await page.goBack();
+  await expect(area(page, 'Options')).toHaveAttribute('aria-current', 'page');
+  await page.goBack();
+  await expect(area(page, 'Apps')).toHaveAttribute('aria-current', 'page');
+  expect(new URL(page.url()).hash).toBe('');
+  await page.goForward();
+  await expect(area(page, 'Options')).toHaveAttribute('aria-current', 'page');
+  // Walking the history wrote no entry of its own: Forward still leads to About.
+  await page.goForward();
+  await expect(area(page, 'About')).toHaveAttribute('aria-current', 'page');
+});
+
+test('an address that names no area of the hub opens Apps and is put right; a hidden area waits in the address', async ({ page, hub }) => {
+  await hub.open(page);
+  await page.evaluate(() => {
+    window.location.hash = '#view=nowhere';
+  });
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
+  await expect(area(page, 'Apps')).toHaveAttribute('aria-current', 'page');
+  // Testing has nothing to show on this machine: the page shows Apps, the address keeps what was asked for.
+  await page.evaluate(() => {
+    window.location.hash = '#view=testing';
+  });
+  await expect(area(page, 'Apps')).toHaveAttribute('aria-current', 'page');
+  expect(new URL(page.url()).hash).toBe('#view=testing');
+  await expect(area(page, 'Testing')).toHaveCount(0);
+});
+
+test('a link with an area opens it once the page is paired', async ({ page, hub }) => {
+  await page.goto(`${hub.link()}&view=options`);
+  await expect(area(page, 'Options')).toHaveAttribute('aria-current', 'page');
+  expect(new URL(page.url()).hash).toBe('#view=options');
+});

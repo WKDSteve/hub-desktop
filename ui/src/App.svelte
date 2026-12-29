@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import Brand from 'appkit-ui/Brand.svelte';
   import SignOutButton from 'appkit-ui/SignOutButton.svelte';
   import { logoFor } from './lib/icons';
@@ -17,6 +17,7 @@
   import { LICENSE, REPO_URL } from './lib/project';
   import type { VersionsAsked } from './lib/versions';
   import { ciLines, settingsOf } from './lib/ci';
+  import { followAddress } from './lib/address';
   import { effectiveTab, TAB_NAMES, type Tab, tabAfterKey, visibleTabs } from './lib/tabs';
   import { applyTheme, loadTheme, saveTheme, type Theme } from './lib/theme';
   import { lang, loadChoice, type LangChoice, resolveLang, saveChoice, setLang, t } from './lib/i18n.svelte';
@@ -40,6 +41,10 @@
   // The tabs: Testing only where there is something to show. A tab that went away gives way to the first.
   const shown = $derived(visibleTabs(app.monitor.state !== 'not_configured' || ciLines(app.ci).length > 0));
   const tab = $derived(effectiveTab(app.tab, shown));
+  // The area in front is in the address (`#view=testing`): a reload opens it again, Back and Forward walk the areas.
+  const address = followAddress(window, (view) => (app.tab = view));
+  $effect(() => address.show(app.tab));
+  onDestroy(() => address.stop());
   $effect(() => {
     // The focus on an update is for one visit of the list: leaving Apps drops it.
     if (tab !== 'apps' && app.updateFocus !== null) app.updateFocus = null;

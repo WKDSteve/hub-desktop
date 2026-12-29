@@ -5,6 +5,7 @@ import { t } from './lib/i18n.svelte';
 import './app.css';
 import App from './App.svelte';
 import { Hub } from './lib/api';
+import { addressView } from './lib/address';
 import { App as AppState, realClock } from './lib/app.svelte';
 import { UpdateChecker } from './lib/updates';
 import { takePairingCode } from 'appkit-ui/pair';
@@ -19,8 +20,8 @@ function storage(): Storage | null {
   }
 }
 
-// The code leaves the address bar before anything else happens.
-const code = takePairingCode(window.location, window.history);
+// The code leaves the address bar before anything else happens; the area the address names stays (lib/address.ts).
+const code = takePairingCode(window.location, window.history, undefined, { keepRoute: true });
 
 const state = new AppState(
   new Hub((input, init) => window.fetch(input, init)),
@@ -29,11 +30,13 @@ const state = new AppState(
   null,
   new UpdateChecker((input, init) => window.fetch(input, init), storage()),
 );
+// The page opens at the area its address names (a reload, a link with `#view=`).
+state.tab = addressView(window.location.hash);
 installTooltips(document, window, { regionLabel: () => t('Hints') });
 mount(App, { target: document.getElementById('app') as HTMLElement, props: { app: state, code } });
 
 // A link from `hub-desktop link` pasted into a tab that is already open changes only the fragment: no reload.
 window.addEventListener('hashchange', () => {
-  const later = takePairingCode(window.location, window.history);
+  const later = takePairingCode(window.location, window.history, undefined, { keepRoute: true });
   if (later) void state.start(later);
 });
