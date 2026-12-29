@@ -522,6 +522,9 @@ test('the language is picked in the options, kept over a reload, and speaks Germ
   await expect(page.getByRole('radio', { name: 'Dunkel' })).toBeVisible();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  // The reload opens the area the address names; the tiles are in Apps.
+  await expect(area(page, 'Optionen')).toHaveAttribute('aria-current', 'page');
+  await openTab(page, 'Apps');
   await expect(page.getByRole('region', { name: 'Installiert' })).toBeVisible();
   await expect(tile(page, 'tasks')).toContainText('Beendet');
   await expect(page.getByRole('button', { name: 'Alles aktualisieren' })).toBeVisible();
@@ -981,7 +984,7 @@ test('a pairing link pasted into the open tab pairs again and opens its area', a
   await openTab(page, 'Options');
   // The session is gone (as after a restart of the hub), and a new link is pasted into the same tab.
   await page.evaluate(() => window.sessionStorage.clear());
-  const paired = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/pair') && r.request().method() === 'POST');
+  const paired = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/auth/exchange') && r.request().method() === 'POST');
   await page.evaluate((to) => {
     window.location.hash = to;
   }, `${new URL(hub.link()).hash}&view=about`);
