@@ -585,24 +585,18 @@
 {/if}
 
 <!-- Above the options: in a narrow window they are a sheet at the lower edge, where the message stands. -->
-<div class="messages">
-  <Toast
-    toast={app.toast}
-    onundo={() => undefined}
-    ondismiss={() => app.dismissToast()}
-    labels={{ undo: t('Undo'), dismiss: t('Dismiss the message') }}
-  />
-</div>
+<Toast
+  toast={app.toast}
+  onundo={() => undefined}
+  ondismiss={() => app.dismissToast()}
+  labels={{ undo: t('Undo'), dismiss: t('Dismiss the message') }}
+/>
 
 <style>
   .brand-mark {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-  }
-  .messages {
-    position: relative;
-    z-index: 41;
   }
   .problem {
     overflow-wrap: anywhere;
