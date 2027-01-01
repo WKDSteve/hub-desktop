@@ -71,7 +71,7 @@ checksum = "fc7eb209b1518d6bb87b283c20095f5228ecda460da70b44f0802523dea6da04"
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.127.0#460b53b84928b5d758d4a6b00b0f7c283ed06b4c"
 dependencies = [
  "serde",
  "serde_json",
@@ -81,7 +81,7 @@ dependencies = [
 [[package]]
 name = "appkit-cli-entry"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.127.0#460b53b84928b5d758d4a6b00b0f7c283ed06b4c"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -89,7 +89,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.127.0#460b53b84928b5d758d4a6b00b0f7c283ed06b4c"
 dependencies = [
  "appkit-check-start",
  "appkit-cli-entry",
@@ -105,7 +105,7 @@ dependencies = [
 [[package]]
 name = "appkit-embed"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.127.0#460b53b84928b5d758d4a6b00b0f7c283ed06b4c"
 dependencies = [
  "flate2",
 ]
@@ -113,7 +113,7 @@ dependencies = [
 [[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.127.0#460b53b84928b5d758d4a6b00b0f7c283ed06b4c"
 dependencies = [
  "aes-gcm",
  "appkit-core",
@@ -137,7 +137,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.127.0#460b53b84928b5d758d4a6b00b0f7c283ed06b4c"
 dependencies = [
  "tempfile",
 ]
@@ -145,7 +145,7 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.127.0#460b53b84928b5d758d4a6b00b0f7c283ed06b4c"
 dependencies = [
  "appkit-core",
  "appkit-embed",
