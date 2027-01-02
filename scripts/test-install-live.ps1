@@ -37,10 +37,11 @@ $env:HUB_DESKTOP_CONFIG_DIR = $config
 $env:CLAUDECODE = $null
 
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+# DoNotVerify: on a fresh runner a folder may not be there yet, and its path would come back empty.
 $folders = @{
-    Desktop   = [Environment]::GetFolderPath('Desktop')
-    StartMenu = [Environment]::GetFolderPath('Programs')
-    Startup   = [Environment]::GetFolderPath('Startup')
+    Desktop   = [Environment]::GetFolderPath('Desktop', 'DoNotVerify')
+    StartMenu = [Environment]::GetFolderPath('Programs', 'DoNotVerify')
+    Startup   = [Environment]::GetFolderPath('Startup', 'DoNotVerify')
 }
 $shell = New-Object -ComObject WScript.Shell
 
