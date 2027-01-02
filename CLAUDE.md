@@ -60,6 +60,9 @@ python -m unittest discover -s tools -p "test_*.py"   # die Python-Werkzeuge sel
   nicht ausführen: Die Claude-App leitet AppData und HKCU um, ein Lauf würde die falschen Orte verändern. Das Binary
   nur gegen einen Fake-Ordner starten (`HUB_DESKTOP_CONFIG_DIR`, `HUB_DESKTOP_PORT`, `HUB_DESKTOP_NO_LAUNCH=1`, siehe
   `crates/hub-desktop/tests/it/cli.rs`); Tests mit Ordnern über `appkit_scratch::Scratch`, nie gegen den echten Rechner.
+- `scripts/test-install-live.ps1` (echte Links, Startup-Ordner, Run-Key) läuft nur im CI-Job `rust` auf dem gehosteten
+  Runner und lehnt jeden anderen Rechner ab; nie lokal „zum Probieren“ mit gesetzten CI-Variablen starten. Ein
+  Tag-Release prüft `python tools/check-tag-release.py vX.Y.Z [--files]`.
 - **Runner-Guard** (Rolling-Build und Release): Ein Lauf auf dem self-hosted Runner wird abgelehnt, bis der Nutzer den Commit freigibt. Nie
   selbst freigeben; dem Nutzer die Befehle nennen:
   `nvim -n -i NONE --headless -u NONE -l E:/repos/testing.nvim/scripts/testing.lua ci trust WKDSteve/hub-desktop <sha>`,

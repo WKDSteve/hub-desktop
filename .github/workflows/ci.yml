@@ -266,6 +266,11 @@ jobs:
       # strict: the child PowerShells may leave files of their own there.
       - name: The install scripts left nothing in the temp dir
         run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP" --prefix hub-desktop-test-install
+      # The real install folder, links, Startup folder and Run key: only on this hosted runner, which is thrown away
+      # (the script refuses any other machine).
+      - name: Install, autostart and uninstall for real
+        shell: pwsh
+        run: ./scripts/test-install-live.ps1 -Program target/debug/hub-desktop.exe
 
   # The same Rust checks under Linux, which the rolling build and the release build for (their legs only compile): the
   # branches for Unix, the paths and the rights. The release build as a window program, the install scripts and the

@@ -86,6 +86,8 @@ struct Release {
     installed: &'static str,
     /// A program and its first arguments that fail.
     fails: &'static str,
+    /// What `git status --porcelain` of the clone lists.
+    changed: &'static [&'static str],
 }
 
 const NEW: &str = "hub-desktop 0.1.0 (build bbbbbbb)";
@@ -98,6 +100,7 @@ const NEWER: Release = Release {
     version: NEW,
     installed: NEW,
     fails: "nothing",
+    changed: &[],
 };
 
 fn answers(release: Release) -> Answer {
@@ -130,6 +133,7 @@ fn answers(release: Release) -> Answer {
             ("gh", ["attestation", ..]) => ran(release.attestation.0, &[release.attestation.1]),
             ("git", ["symbolic-ref", ..]) => ok(&["main"]),
             ("git", ["rev-parse", "--short=7", "HEAD"]) => ok(&["bbbbbbb"]),
+            ("git", ["status", ..]) => ok(release.changed),
             ("git", _) => ok(&[]),
             ("node" | "cargo", _) => ok(&[]),
             ("hub-desktop-windows-x86_64", ["--version"]) => ok(&[release.version]),
@@ -719,6 +723,27 @@ mod on_windows {
             assert_eq!(world.seen().len(), steps, "{fails}: {:?}", world.seen());
             assert!(world.installed_nothing());
         }
+    }
+
+    #[tokio::test]
+    #[cfg_attr(not(windows), ignore = "n/a: the hub installs a build only on Windows")]
+    async fn build_leaves_a_clone_with_local_changes_and_the_installed_hub_alone() {
+        let release = Release {
+            changed: &[" M crates/hub-desktop/src/lib.rs"],
+            ..NEWER
+        };
+        let world = world("build-dirty", Setup { release, ..SETUP });
+        let said = world.update(What::Build).await.unwrap_err();
+        assert!(said.contains("the clone has local changes"), "{said}");
+        assert!(said.ends_with("the installed hub is as it was"), "{said}");
+        assert_eq!(
+            world.seen(),
+            [
+                "git symbolic-ref --quiet --short HEAD",
+                "git status --porcelain --untracked-files=no",
+            ]
+        );
+        assert!(world.installed_nothing());
     }
 
     #[tokio::test]
