@@ -55,7 +55,8 @@ function Write-Check([bool] $Passed, [string] $Name) {
 function Get-HubLink([string] $Folder) {
     @(Get-ChildItem -LiteralPath $Folder -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
             $link = $shell.CreateShortcut($_.FullName)
-            if ((Split-Path -Leaf $link.TargetPath) -eq 'hub-desktop.exe') {
+            # A link of the machine may have no target in the file system (a shell object): it is none of ours.
+            if ($link.TargetPath -and (Split-Path -Leaf $link.TargetPath) -eq 'hub-desktop.exe') {
                 [pscustomobject]@{ Path = $_.FullName; Target = $link.TargetPath; Arguments = $link.Arguments }
             }
         })
