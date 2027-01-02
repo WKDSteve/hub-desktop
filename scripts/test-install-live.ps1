@@ -13,7 +13,7 @@ It checks:
   - `autostart on` takes over the Run value of an app of the list (here a made one of tasks-desktop),
     puts hub-desktop.lnk into the Startup folder and lists the app in start_with_hub
   - `autostart status` says so, `autostart off` removes the link of hub-desktop
-  - `uninstall` removes the program and both links
+  - scripts/uninstall.ps1 removes the program and both links
 Exit 0 when all checks pass.
 
 .PARAMETER Program
@@ -112,9 +112,12 @@ try {
     $r = Invoke-Hub @('autostart', 'status')
     Write-Check ($r.Text -match '(?m)^off') 'autostart status says off'
 
-    $r = Invoke-Hub @('uninstall')
-    Write-Output $r.Text
-    Write-Check ($r.Code -eq 0) 'uninstall'
+    # The way a person removes it: `hub-desktop uninstall` takes the entries away, the script the program file.
+    # The runner is elevated. A child process, so that a refusal is an exit code here.
+    $shellExe = (Get-Process -Id $PID).Path
+    $removed = & $shellExe -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'uninstall.ps1') -AllowElevated 2>&1 | Out-String
+    Write-Output $removed
+    Write-Check ($LASTEXITCODE -eq 0) 'scripts/uninstall.ps1'
     Write-Check (@(Get-HubLink $folders.Desktop).Count -eq 0) 'the desktop link is gone'
     Write-Check (@(Get-HubLink $folders.StartMenu).Count -eq 0) 'the Start menu link is gone'
     Write-Check ($installed -ne '' -and -not (Test-Path -LiteralPath $installed)) 'the installed program is gone'
